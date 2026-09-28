@@ -895,7 +895,7 @@ module decoder
                 {
                   7'b001_1001, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64) begin
                     instruction_o.op = ariane_pkg::AES64ES;  // aes64es
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -903,7 +903,7 @@ module decoder
                 {
                   7'b001_1011, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64) begin
                     instruction_o.op = ariane_pkg::AES64ESM;  // aes64esm
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -911,7 +911,7 @@ module decoder
                 {
                   7'b011_1111, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64) begin
                     instruction_o.op = ariane_pkg::AES64KS2;  // aes64ks2
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -975,7 +975,7 @@ module decoder
                 {
                   7'b001_1101, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64) begin
                     instruction_o.op = ariane_pkg::AES64DS;  // aes64ds
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -983,7 +983,7 @@ module decoder
                 {
                   7'b001_1111, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64) begin
                     instruction_o.op = ariane_pkg::AES64DSM;  // aes64dsm
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -1176,10 +1176,10 @@ module decoder
                   instruction_o.op = ariane_pkg::BSETI;
                 else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32 && instr.instr[31:20] == 12'b000010001111)
                   instruction_o.op = ariane_pkg::ZIP;
-                else if (CVA6Cfg.ZKN && instr.instr[31:24] == 8'b00110001 && instr.instr[23:20] <= 4'b1010) begin
+                else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:24] == 8'b00110001 && instr.instr[23:20] <= 4'b1010) begin
                   instruction_o.op = ariane_pkg::AES64KS1I;
                   instruction_o.fu = AES;
-                end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b001100000000) begin
+                end else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:20] == 12'b001100000000) begin
                   instruction_o.op = ariane_pkg::AES64IM;
                   instruction_o.fu = AES;
                 end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000010) begin
@@ -1194,16 +1194,16 @@ module decoder
                 end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000001) begin
                   instruction_o.op = ariane_pkg::SHA256SUM1;
                   instruction_o.fu = AES;
-                end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000110) begin
+                end else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:20] == 12'b000100000110) begin
                   instruction_o.op = ariane_pkg::SHA512SIG0;
                   instruction_o.fu = AES;
-                end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000111) begin
+                end else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:20] == 12'b000100000111) begin
                   instruction_o.op = ariane_pkg::SHA512SIG1;
                   instruction_o.fu = AES;
-                end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000100) begin
+                end else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:20] == 12'b000100000100) begin
                   instruction_o.op = ariane_pkg::SHA512SUM0;
                   instruction_o.fu = AES;
-                end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000101) begin
+                end else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:20] == 12'b000100000101) begin
                   instruction_o.op = ariane_pkg::SHA512SUM1;
                   instruction_o.fu = AES;
                 end else illegal_instr_bm = 1'b1;
