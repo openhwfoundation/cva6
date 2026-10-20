@@ -2020,6 +2020,8 @@ CVA6Cfg.NrCommitPorts
                 riscv::CSR_PMPCFG14,
                 riscv::CSR_PMPCFG15: begin
           // index is calculated using PMPCFG0 as the offset
+          // younger loads and stores may already have been checked against the old PMP settings
+          flush_o = 1'b1;
 
           // if pmpcfg_index is not even and XLEN==64, raise exception
           if (CVA6Cfg.IS_XLEN64 && pmpcfg_index[0] == 1'b1) update_access_exception = 1'b1;
@@ -2095,6 +2097,8 @@ CVA6Cfg.NrCommitPorts
                 riscv::CSR_PMPADDR62,
                 riscv::CSR_PMPADDR63: begin
           // index is calculated using PMPADDR0 as the offset
+          // younger loads and stores may already have been checked against the old PMP settings
+          flush_o = 1'b1;
           // check if the entry or the entry above is locked
           // the successor entry only exists below the last pmpaddr_index, pmpcfg_q[64]
           // would be out of the declared array
