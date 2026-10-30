@@ -35,6 +35,10 @@
 //      - rejected head: commit_kill = 0 too. It traps (illegal instruction) but the coprocessor
 //        does not hold it, and commit_kill = 1 would also kill the younger instructions;
 //      - wait while a trigger is about to fire on the head: the trap flushes it (priority 1).
+//   4. Safe point (earlier than the head): safe_id is the oldest scoreboard entry that can
+//      still be killed, so every older entry will retire. An accepted instruction at safe_id
+//      gets commit_kill = 0 before it reaches the head (not while a trigger is pending on the
+//      head).
 //
 // A transaction that loses the priority is sent in a later cycle. A coprocessor result only
 // comes after the commit; the head of the scoreboard waits for it like for any other functional
@@ -60,6 +64,9 @@ module cvxif_commit_ctrl #(
     input logic [CVA6Cfg.TRANS_ID_BITS-1:0] cancel_id_i,
     // Head of the scoreboard - SCOREBOARD
     input scoreboard_entry_t head_i,
+    // Oldest entry that can still be killed (the safe point) - SCOREBOARD
+    input logic [CVA6Cfg.TRANS_ID_BITS-1:0] safe_id_i,
+    input logic safe_id_valid_i,
     // A trigger will trap the head when it retires - COMMIT_STAGE
     input logic head_trigger_pending_i,
     // The head is an offloaded instruction waiting for its commit transaction - COMMIT_STAGE
@@ -129,6 +136,13 @@ module cvxif_commit_ctrl #(
       commit_o.id          = head_id;
       commit_o.commit_kill = accepted_q[head_id] && head_i.ex.valid;
       pending_d[head_id]   = 1'b0;
+    end else if (safe_id_valid_i && !head_trigger_pending_i && pending_q[safe_id_i] &&
+                 accepted_q[safe_id_i]) begin
+      // Every older instruction will retire, so this one can no longer be killed
+      commit_valid_o       = 1'b1;
+      commit_o.id          = safe_id_i;
+      commit_o.commit_kill = 1'b0;
+      pending_d[safe_id_i] = 1'b0;
     end
     if (!flush_i && (x_accepted_i || x_rejected_i)) begin
       pending_d[x_id_i]  = 1'b1;
