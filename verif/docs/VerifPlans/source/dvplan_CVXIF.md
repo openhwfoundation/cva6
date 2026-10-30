@@ -1159,7 +1159,7 @@
 * **Link to Coverage:** uvme_cva6_pkg.cvxif_instr_cg
 * **Comments**
   
-  Directed test cvxif_stateful_long
+  Directed tests cvxif_stateful_long, cvxif_loop_throughput
 ### Sub-feature: 011_CUS_MACC_LONG
 
 #### Item: 000
@@ -1183,7 +1183,7 @@
 * **Link to Coverage:** uvme_cva6_pkg.cvxif_instr_cg
 * **Comments**
   
-  Directed test cvxif_stateful_long
+  Directed tests cvxif_stateful_long, cvxif_loop_throughput
 ### Sub-feature: 012_CUS_COMPRESSED
 
 #### Item: 000

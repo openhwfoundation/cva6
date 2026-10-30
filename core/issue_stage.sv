@@ -200,6 +200,7 @@ module issue_stage
   logic [CVA6Cfg.TRANS_ID_BITS-1:0] x_id_iro_sb;
   logic x_cancel_sb;
   logic [CVA6Cfg.TRANS_ID_BITS-1:0] x_cancel_id_sb;
+  logic [CVA6Cfg.NR_SB_ENTRIES-1:0] safe_prefix_sb;
 
   // ---------------------------------------------------------
   // 2. Manage instructions in a scoreboard
@@ -230,6 +231,7 @@ module issue_stage
       .safe_point_en_i,
       .safe_id_o,
       .safe_id_valid_o,
+      .safe_prefix_o           (safe_prefix_sb),
       .lsu_exc_free_valid_i,
       .lsu_exc_free_trans_id_i,
       .decoded_instr_i         (decoded_instr_i),
@@ -351,6 +353,7 @@ module issue_stage
         .head_i                (commit_instr_o[0]),
         .safe_id_i             (safe_id_o),
         .safe_id_valid_i       (safe_id_valid_o),
+        .safe_prefix_i         (safe_prefix_sb),
         .head_trigger_pending_i(head_trigger_pending_i),
         .head_offloaded_o      (x_head_offloaded_o),
         .commit_ack_i          (commit_ack_i),
