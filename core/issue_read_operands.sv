@@ -618,7 +618,12 @@ module issue_read_operands
       end
 
       if (CVA6Cfg.CvxifEn) begin
-        stall_raw[0] = x_transaction_rejected ? 1'b0 : stall_rs1[0] || stall_rs2[0] || stall_rs3[0];
+        // A completed CV-X-IF issue handshake (accepted or rejected) binds the core to the
+        // instruction: it must be allocated in the scoreboard in this cycle, otherwise the same id
+        // is offered again. The coprocessor only accepts once the registers it reads are valid
+        // (rs_valid); a pending RAW on a register it does not read must not block the allocation.
+        stall_raw[0] = (x_transaction_accepted_o || x_transaction_rejected) ? 1'b0 :
+            (stall_rs1[0] || stall_rs2[0] || stall_rs3[0]);
       end
     end
 
@@ -1091,6 +1096,14 @@ module issue_read_operands
         fu_data_q[i].operand_b
     )))
     else `ASSERT_WARNING("Got unknown value in one of the operands");
+  end
+
+  // A completed CV-X-IF issue handshake must allocate the instruction in the scoreboard, otherwise
+  // the same id is offered again while still in flight (CV-X-IF v1.0.0: in-flight ids are unique).
+  if (CVA6Cfg.CvxifEn) begin : gen_assert_cvxif_issue_ack
+    assert property (@(posedge clk_i) disable iff (!rst_ni)
+        (x_transaction_accepted_o || x_transaction_rejected) |-> issue_ack_o[0])
+    else `ASSERT_ERROR("CV-X-IF issue handshake completed without issue acknowledge");
   end
   //pragma translate_on
 
