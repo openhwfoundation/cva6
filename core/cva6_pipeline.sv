@@ -495,9 +495,17 @@ module cva6_pipeline
   logic icache_en_csr;
   logic debug_mode;
   logic single_step_csr_commit;
+  // Safe point allowed - CSR -> ISSUE
+  logic safe_point_en_csr_id;
   // Trigger trap pending on the head, and offloaded head - COMMIT <-> ISSUE
   logic head_trigger_pending_commit_id;
   logic x_head_offloaded_id_commit;
+  // Safe point of the scoreboard. No older instruction can trap or act at retirement - ISSUE -> EX
+  logic [CVA6Cfg.TRANS_ID_BITS-1:0] safe_id_id_ex;
+  logic safe_id_valid_id_ex;
+  // A store can no longer raise an exception, before its writeback - EX -> ISSUE
+  logic lsu_exc_free_valid_ex_id;
+  logic [CVA6Cfg.TRANS_ID_BITS-1:0] lsu_exc_free_trans_id_ex_id;
   riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg;
   logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr;
   logic [31:0] mcountinhibit_csr_perf;
@@ -779,70 +787,76 @@ CVA6Cfg.NrCommitPorts
   ) issue_stage_i (
       .clk_i,
       .rst_ni,
-      .sb_full_o             (sb_full),
-      .flush_unissued_instr_i(flush_unissued_instr_ctrl_id),
-      .flush_i               (flush_ctrl_id),
+      .sb_full_o              (sb_full),
+      .flush_unissued_instr_i (flush_unissued_instr_ctrl_id),
+      .flush_i                (flush_ctrl_id),
       // ID Stage
-      .decoded_instr_i       (issue_entry_id_issue),
-      .decoded_instr_i_prev  (issue_entry_id_issue_prev),
-      .orig_instr_i          (orig_instr_id_issue),
-      .decoded_instr_valid_i (issue_entry_valid_id_issue),
-      .is_ctrl_flow_i        (is_ctrl_fow_id_issue),
-      .decoded_instr_ack_o   (issue_instr_issue_id),
+      .decoded_instr_i        (issue_entry_id_issue),
+      .decoded_instr_i_prev   (issue_entry_id_issue_prev),
+      .orig_instr_i           (orig_instr_id_issue),
+      .decoded_instr_valid_i  (issue_entry_valid_id_issue),
+      .is_ctrl_flow_i         (is_ctrl_fow_id_issue),
+      .decoded_instr_ack_o    (issue_instr_issue_id),
       // Functional Units
-      .rs1_forwarding_o      (rs1_forwarding_id_ex),
-      .rs2_forwarding_o      (rs2_forwarding_id_ex),
-      .fu_data_o             (fu_data_id_ex),
-      .alu_bypass_o          (alu_bypass_id_ex),
-      .pc_o                  (pc_id_ex),
-      .is_zcmt_o             (zcmt_id_ex),
-      .instr_fragsize_m1_o   (instr_fragsize_m1_id_ex),
-      .tinst_o               (tinst_ex),
+      .rs1_forwarding_o       (rs1_forwarding_id_ex),
+      .rs2_forwarding_o       (rs2_forwarding_id_ex),
+      .fu_data_o              (fu_data_id_ex),
+      .alu_bypass_o           (alu_bypass_id_ex),
+      .pc_o                   (pc_id_ex),
+      .is_zcmt_o              (zcmt_id_ex),
+      .instr_fragsize_m1_o    (instr_fragsize_m1_id_ex),
+      .tinst_o                (tinst_ex),
       // fixed latency unit ready
-      .flu_ready_i           (flu_ready_ex_id),
+      .flu_ready_i            (flu_ready_ex_id),
       // ALU
-      .alu_valid_o           (alu_valid_id_ex),
-      .aes_valid_o           (aes_valid_id_ex),
+      .alu_valid_o            (alu_valid_id_ex),
+      .aes_valid_o            (aes_valid_id_ex),
       // Branches and Jumps
-      .branch_valid_o        (branch_valid_id_ex),              // branch is valid
-      .branch_predict_o      (branch_predict_id_ex),            // branch predict to ex
-      .resolve_branch_i      (resolve_branch_ex_id),            // in order to resolve the branch
+      .branch_valid_o         (branch_valid_id_ex),              // branch is valid
+      .branch_predict_o       (branch_predict_id_ex),            // branch predict to ex
+      .resolve_branch_i       (resolve_branch_ex_id),            // in order to resolve the branch
       // LSU
-      .lsu_ready_i           (lsu_ready_ex_id),
-      .lsu_valid_o           (lsu_valid_id_ex),
+      .lsu_ready_i            (lsu_ready_ex_id),
+      .lsu_valid_o            (lsu_valid_id_ex),
       // Multiplier
-      .mult_valid_o          (mult_valid_id_ex),
+      .mult_valid_o           (mult_valid_id_ex),
       // FPU
-      .fpu_ready_i           (fpu_ready_ex_id),
-      .fpu_early_valid_i     (fpu_early_valid_ex_id),
-      .fpu_valid_o           (fpu_valid_id_ex),
-      .fpu_fmt_o             (fpu_fmt_id_ex),
-      .fpu_rm_o              (fpu_rm_id_ex),
+      .fpu_ready_i            (fpu_ready_ex_id),
+      .fpu_early_valid_i      (fpu_early_valid_ex_id),
+      .fpu_valid_o            (fpu_valid_id_ex),
+      .fpu_fmt_o              (fpu_fmt_id_ex),
+      .fpu_rm_o               (fpu_rm_id_ex),
       // ALU2
-      .alu2_valid_o          (alu2_valid_id_ex),
+      .alu2_valid_o           (alu2_valid_id_ex),
       // CSR
-      .csr_valid_o           (csr_valid_id_ex),
+      .csr_valid_o            (csr_valid_id_ex),
       // CVXIF
-      .hart_id_i             (hart_id_i),
-      .x_issue_ready_i       (x_issue_ready),
-      .x_issue_resp_i        (x_issue_resp),
-      .x_issue_valid_o       (x_issue_valid),
-      .x_issue_req_o         (x_issue_req),
-      .x_register_ready_i    (x_register_ready),
-      .x_register_valid_o    (x_register_valid),
-      .x_register_o          (x_register),
-      .x_commit_valid_o      (x_commit_valid),
-      .x_commit_o            (x_commit),
-      .head_trigger_pending_i(head_trigger_pending_commit_id),
-      .x_head_offloaded_o    (x_head_offloaded_id_commit),
+      .hart_id_i              (hart_id_i),
+      .x_issue_ready_i        (x_issue_ready),
+      .x_issue_resp_i         (x_issue_resp),
+      .x_issue_valid_o        (x_issue_valid),
+      .x_issue_req_o          (x_issue_req),
+      .x_register_ready_i     (x_register_ready),
+      .x_register_valid_o     (x_register_valid),
+      .x_register_o           (x_register),
+      .x_commit_valid_o       (x_commit_valid),
+      .x_commit_o             (x_commit),
+      .head_trigger_pending_i (head_trigger_pending_commit_id),
+      .x_head_offloaded_o     (x_head_offloaded_id_commit),
+      // Safe point
+      .safe_point_en_i        (safe_point_en_csr_id),
+      .safe_id_o              (safe_id_id_ex),
+      .safe_id_valid_o        (safe_id_valid_id_ex),
+      .lsu_exc_free_valid_i   (lsu_exc_free_valid_ex_id),
+      .lsu_exc_free_trans_id_i(lsu_exc_free_trans_id_ex_id),
       // Commit
-      .trans_id_i            (trans_id_ex_id),
-      .resolved_branch_i     (resolved_branch),
-      .wbdata_i              (wbdata_ex_id),
-      .ex_ex_i               (ex_ex_ex_id),
-      .wt_valid_i            (wt_valid_ex_id),
-      .x_we_i                (x_we_ex_id),
-      .x_rd_i                (x_rd_ex_id),
+      .trans_id_i             (trans_id_ex_id),
+      .resolved_branch_i      (resolved_branch),
+      .wbdata_i               (wbdata_ex_id),
+      .ex_ex_i                (ex_ex_ex_id),
+      .wt_valid_i             (wt_valid_ex_id),
+      .x_we_i                 (x_we_ex_id),
+      .x_rd_i                 (x_rd_ex_id),
 
       .waddr_i                   (waddr_commit_id),
       .wdata_i                   (wdata_commit_id),
@@ -944,6 +958,10 @@ CVA6Cfg.NrCommitPorts
       .lsu_commit_ready_o      (lsu_commit_ready_ex_commit),     // to commit
       .commit_tran_id_i        (lsu_commit_trans_id),            // from commit
       .commit_drop_i           (commit_drop_id_commit[0]),       // from scoreboard
+      .safe_id_i               (safe_id_id_ex),                  // from scoreboard
+      .safe_id_valid_i         (safe_id_valid_id_ex),            // from scoreboard
+      .lsu_exc_free_valid_o    (lsu_exc_free_valid_ex_id),       // to scoreboard
+      .lsu_exc_free_trans_id_o (lsu_exc_free_trans_id_ex_id),    // to scoreboard
       .no_st_pending_o         (no_st_pending_ex),               //
       .mbe_i                   (mbe),                            // from CSR
       .shared_tlb_flush_busy_o (shared_tlb_flush_busy_ex),
@@ -1175,6 +1193,7 @@ CVA6Cfg.NrCommitPorts
       .hu_o                               (hu),
       .debug_mode_o                       (debug_mode),
       .single_step_o                      (single_step_csr_commit),
+      .safe_point_en_o                    (safe_point_en_csr_id),
       .icache_en_o                        (icache_enable_o),
       .dcache_en_o                        (dcache_enable_o),
       .dcache_scrub_en_o                  (dcache_scrub_enable_o),

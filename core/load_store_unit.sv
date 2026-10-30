@@ -78,6 +78,11 @@ module load_store_unit
     input logic [CVA6Cfg.TRANS_ID_BITS-1:0] commit_tran_id_i,
     // The committing instruction is dropped (speculative scoreboard) - COMMIT_STAGE
     input logic commit_drop_i,
+    // Safe point: oldest instruction that can still trap or act at retirement. No older
+    // instruction can kill it - SCOREBOARD
+    input logic [CVA6Cfg.TRANS_ID_BITS-1:0] safe_id_i,
+    // safe_id_i is an issued entry, not cancelled, and the safe point is allowed - SCOREBOARD
+    input logic safe_id_valid_i,
 
     // Enable virtual memory translation - CSR_REGFILE
     input logic enable_translation_i,
@@ -169,17 +174,21 @@ module load_store_unit
     input logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_i,
 
     // RVFI information - RVFI
-    output lsu_ctrl_t                    rvfi_lsu_ctrl_o,
+    output lsu_ctrl_t                             rvfi_lsu_ctrl_o,
     // RVFI information - RVFI
-    output logic      [CVA6Cfg.PLEN-1:0] rvfi_mem_paddr_o,
+    output logic      [         CVA6Cfg.PLEN-1:0] rvfi_mem_paddr_o,
     //Trigger module communication
-    input  logic                         sdtrig_load_cancel_i,
-    input  logic      [CVA6Cfg.XLEN-1:0] sdtrig_load_action_i,
-    output logic                         sdtrig_load_data_valid_o,
-    output logic      [CVA6Cfg.XLEN-1:0] sdtrig_load_data_o,
-    input  logic      [CVA6Cfg.XLEN-1:0] sdtrig_load_data_action_i,
-    input  logic                         sdtrig_store_stall_i,
-    input  logic      [CVA6Cfg.XLEN-1:0] sdtrig_store_action_i
+    input  logic                                  sdtrig_load_cancel_i,
+    input  logic      [         CVA6Cfg.XLEN-1:0] sdtrig_load_action_i,
+    output logic                                  sdtrig_load_data_valid_o,
+    output logic      [         CVA6Cfg.XLEN-1:0] sdtrig_load_data_o,
+    input  logic      [         CVA6Cfg.XLEN-1:0] sdtrig_load_data_action_i,
+    input  logic                                  sdtrig_store_stall_i,
+    input  logic      [         CVA6Cfg.XLEN-1:0] sdtrig_store_action_i,
+    // A store can no longer raise an exception - SCOREBOARD
+    output logic                                  lsu_exc_free_valid_o,
+    // Transaction ID of that store - SCOREBOARD
+    output logic      [CVA6Cfg.TRANS_ID_BITS-1:0] lsu_exc_free_trans_id_o
 );
 
   // data is misaligned
@@ -525,6 +534,8 @@ module load_store_unit
       .store_buffer_empty_i (store_buffer_empty),
       .commit_tran_id_i,
       .commit_drop_i,
+      .safe_id_i,
+      .safe_id_valid_i,
       // to memory arbiter
       .ypb_load_req_o       (ypb_load_req_o),
       .ypb_load_rsp_i       (ypb_load_rsp_i),
@@ -578,6 +589,28 @@ module load_store_unit
       .d_i({st_valid, st_trans_id, st_result, st_ex}),
       .d_o({store_valid_o, store_trans_id_o, store_result_o, store_exception_o})
   );
+
+  // ----------------------------
+  // Known exception-free
+  // ----------------------------
+  // Tells the scoreboard that a store can no longer raise an exception.
+  // This comes before its writeback, which goes through output pipeline registers.
+  // Store: the store unit knows every exception when it outputs the store.
+  // This is the translation cycle (s1, or the request cycle without MMU).
+  // The exceptions are misaligned, page fault, PMP/PMA access fault and store
+  // address trigger. Once the store is in the store/AMO buffer, no exception
+  // can come back. Store and AMO response errors are not reported.
+  // Load: never signalled. A load response can still carry an error after the
+  // request was accepted (HARDWARE_ERROR from the bus or the D$, in any
+  // configuration). The load data trigger (SdtrigMcontrol6LoadData) also breaks
+  // after the data came back. So the scoreboard waits for the load writeback.
+  if (CVA6Cfg.CvxifEn || CVA6Cfg.NonIdemPotenceEn) begin : gen_exc_free
+    assign lsu_exc_free_valid_o    = st_valid && !st_ex.valid && !flush_i;
+    assign lsu_exc_free_trans_id_o = st_trans_id;
+  end else begin : gen_no_exc_free
+    assign lsu_exc_free_valid_o    = 1'b0;
+    assign lsu_exc_free_trans_id_o = '0;
+  end
 
   // determine whether this is a load or store
   always_comb begin : which_op

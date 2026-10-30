@@ -1,4 +1,5 @@
 // Copyright 2018 ETH Zurich and University of Bologna.
+// Copyright 2026 Thales DIS France SAS
 // Copyright and related rights are licensed under the Solderpad Hardware
 // License, Version 0.51 (the "License"); you may not use this file except in
 // compliance with the License.  You may obtain a copy of the License at
@@ -8,19 +9,14 @@
 // CONDITIONS OF ANY KIND, either express or implied. See the License for the
 // specific language governing permissions and limitations under the License.
 //
-// Author: Florian Zaruba    <zarubaf@iis.ee.ethz.ch>, ETH Zurich
-//         Michael Schaffner <schaffner@iis.ee.ethz.ch>, ETH Zurich
+// Contributors:
+//   Florian Zaruba, ETH Zurich - Original Author
+//   Michael Schaffner, ETH Zurich - Original Author
+//   Cesar Fuguet, CEA - Multiple outstanding loads
+//   Yannick Casamatta, Thales - OBI and YPB protocols, non-idempotent loads at the safe point
+//
 // Date: 15.08.2018
 // Description: Load Unit, takes care of all load requests
-//
-// Additional contributions by:
-// August, 2023 - Cesar Fuguet <cesar.fuguettortolero@cea.fr>, CEA List
-//          Add support for multiple outstanding load operations
-//          to the data cache
-// November, 2024 - Yannick Casamatta, Thales
-//          OBI Protocol
-// June, 2025 - Yannick Casamatta, Thales
-//          YPB Protocol
 
 `include "utils_macros.svh"
 
@@ -83,6 +79,10 @@ module load_unit
     input  logic          [CVA6Cfg.TRANS_ID_BITS-1:0] commit_tran_id_i,
     // The committing instruction is dropped (speculative scoreboard) - COMMIT_STAGE
     input  logic                                      commit_drop_i,
+    // Safe point: oldest instruction that can still trap or act at retirement - SCOREBOARD
+    input  logic          [CVA6Cfg.TRANS_ID_BITS-1:0] safe_id_i,
+    // safe_id_i is an issued entry, not cancelled, and the safe point is allowed - SCOREBOARD
+    input  logic                                      safe_id_valid_i,
     // Load cache response - DCACHE
     output ypb_load_req_t                             ypb_load_req_o,
     // Load cache request - DCACHE
@@ -294,11 +294,21 @@ module load_unit
 
   // Check that NI operations follow the necessary conditions
   logic not_commit_time;
+  logic ni_at_safe_point;
   logic inflight_stores;
   logic stall_ni_mem;
   assign not_commit_time = commit_tran_id_i != lsu_ctrl_i.trans_id;
-  // A non-idempotent load waits to be the committing instruction. If commit
-  // drops it (wrong path), it is retired without accessing memory.
+  // The request is decided in the cycle lsu_ctrl_i presents it. This is s0
+  // with TwoPhaseReq, and the physical request otherwise. So the trans_id of
+  // lsu_ctrl_i is compared. At the safe point, no older instruction can trap,
+  // flush or cancel this load. Each of them has no exception, and is known
+  // exception-free (exc_free) or written back. None of them acts at commit.
+  // So the load may leave before its commit.
+  assign ni_at_safe_point = CVA6Cfg.NonIdemPotenceEn && safe_id_valid_i &&
+                            safe_id_i == lsu_ctrl_i.trans_id;
+  // A non-idempotent load waits until it is the retiring instruction or the
+  // safe point (ni_at_safe_point). If the commit stage drops it (wrong path),
+  // it is retired without accessing memory.
   logic ni_load_dropped;
   assign ni_load_dropped = CVA6Cfg.SpeculativeSb && CVA6Cfg.NonIdemPotenceEn && valid_i &&
                            paddr_nonidempotent && commit_drop_i &&
@@ -322,9 +332,11 @@ module load_unit
   assign ypb_load_req_o.flush_inflight = kill_req_q || kill_s1;
   assign ypb_load_req_o.flush_presented = 1'b0;
 
-  // Non-idempotent stall, which gates the request itself: such a load must not
-  // leave until it is the oldest in flight.
-  assign stall_ni_mem = (inflight_stores || not_commit_time || ni_load_dropped) && (paddr_nonidempotent && CVA6Cfg.NonIdemPotenceEn);
+  // Non-idempotent stall, which gates the request itself. Such a load must not
+  // leave until it can no longer be killed: it is the committing instruction
+  // or the safe point. Older stores must also have drained.
+  assign stall_ni_mem = (inflight_stores || (not_commit_time && !ni_at_safe_point)
+                         || ni_load_dropped) && (paddr_nonidempotent && CVA6Cfg.NonIdemPotenceEn);
   // A load address trigger matches on the load presented in this cycle: its
   // action comes with it and the cancel follows one cycle later. The load must
   // not reach memory, so the match holds its request back, as an exception of
@@ -661,12 +673,13 @@ module load_unit
   assign preq_trans_id = CVA6Cfg.TwoPhaseReq ? ldbuf_q[ldbuf_windex_q].trans_id :
                          (ypb_a_state_q == REGISTRED) ? ldbuf_q[aid_q].trans_id :
                                                         lsu_ctrl_i.trans_id;
-  ni_load_at_commit :
+  ni_load_at_retire_or_safe_point :
   assert property (@(posedge clk_i) disable iff (~rst_ni)
         (CVA6Cfg.NonIdemPotenceEn && ypb_load_req_o.preq && ypb_load_rsp_i.pgnt && paddr_req_nonidempotent)
-        |-> (preq_trans_id == commit_tran_id_i &&
-             !(CVA6Cfg.SpeculativeSb && commit_drop_i)))
-  else `ASSERT_ERROR("[load_unit] non-idempotent load sent to memory before its commit");
+        |-> ((preq_trans_id == commit_tran_id_i && !(CVA6Cfg.SpeculativeSb && commit_drop_i)) ||
+             (safe_id_valid_i && preq_trans_id == safe_id_i)))
+  else
+    `ASSERT_ERROR("[load_unit] non-idempotent load sent to memory before its commit or safe point");
   initial
     assert (CVA6Cfg.DcacheIdWidth >= REQ_ID_BITS)
     else `ASSERT_FATAL("DcacheIdWidth parameter is not wide enough to encode pending loads");

@@ -151,6 +151,17 @@ module issue_stage
     output logic [CVA6Cfg.NrCommitPorts-1:0] commit_drop_o,
     // Commit acknowledge - COMMIT_STAGE
     input logic [CVA6Cfg.NrCommitPorts-1:0] commit_ack_i,
+    // Safe point allowed. Off in debug mode, in single step, and with an armed
+    // icount/etrigger/itrigger - CSR_REGFILE
+    input logic safe_point_en_i,
+    // Oldest scoreboard entry that can still be killed (the safe point) - LSU
+    output logic [CVA6Cfg.TRANS_ID_BITS-1:0] safe_id_o,
+    // safe_id_o is an issued entry, not cancelled, and the safe point is allowed - LSU
+    output logic safe_id_valid_o,
+    // A store can no longer raise an exception, before its writeback - LSU
+    input logic lsu_exc_free_valid_i,
+    // Transaction ID of that store - LSU
+    input logic [CVA6Cfg.TRANS_ID_BITS-1:0] lsu_exc_free_trans_id_i,
     // Issue stall - PERF_COUNTERS
     output logic stall_issue_o,
     // Information dedicated to RVFI - RVFI
@@ -216,6 +227,11 @@ module issue_stage
       .commit_instr_o,
       .commit_drop_o,
       .commit_ack_i,
+      .safe_point_en_i,
+      .safe_id_o,
+      .safe_id_valid_o,
+      .lsu_exc_free_valid_i,
+      .lsu_exc_free_trans_id_i,
       .decoded_instr_i         (decoded_instr_i),
       .orig_instr_i,
       .decoded_instr_valid_i   (decoded_instr_valid_i),
@@ -311,7 +327,7 @@ module issue_stage
   );
 
   // ---------------------------------------------------------
-  // 4. CV-X-IF commit interface: commit at the head, kill on flush / cancel
+  // 4. CV-X-IF commit interface: commit at the safe point or at the head, kill on flush / cancel
   // ---------------------------------------------------------
   if (CVA6Cfg.CvxifEn) begin : gen_cvxif_commit
     logic [CVA6Cfg.NrCommitPorts-1:0][CVA6Cfg.TRANS_ID_BITS-1:0] x_commit_id;
@@ -333,6 +349,8 @@ module issue_stage
         .cancel_i              (x_cancel_sb),
         .cancel_id_i           (x_cancel_id_sb),
         .head_i                (commit_instr_o[0]),
+        .safe_id_i             (safe_id_o),
+        .safe_id_valid_i       (safe_id_valid_o),
         .head_trigger_pending_i(head_trigger_pending_i),
         .head_offloaded_o      (x_head_offloaded_o),
         .commit_ack_i          (commit_ack_i),

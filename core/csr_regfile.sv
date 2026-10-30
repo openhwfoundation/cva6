@@ -216,7 +216,9 @@ module csr_regfile
 CVA6Cfg.NrCommitPorts
 ) : 1)-1:0] sdtrig_commit_icount_nr_instr_o,
     output logic [CVA6Cfg.XLEN-1:0] sdtrig_commit_action_o,
-    output logic sdtrig_commit_std_exception_valid_o
+    output logic sdtrig_commit_std_exception_valid_o,
+    // No trap at retirement comes from outside the scoreboard: safe point allowed - SCOREBOARD
+    output logic safe_point_en_o
 );
 
   localparam logic [63:0] SMODE_STATUS_READ_MASK = ariane_pkg::smode_status_read_mask(CVA6Cfg);
@@ -404,6 +406,7 @@ CVA6Cfg.NrCommitPorts
   logic tselect_we, tdata1_we, tdata2_we, tdata3_we;
   logic flush_from_tm;
   logic sdtrig_commit_std_exception_valid;
+  logic sdtrig_retire_trap_armed;
   //Trigger module helpers
   logic sdtrig_etrigger_context_saved_valid;
   logic [CVA6Cfg.XLEN-1:0] sdtrig_etrigger_context_mepc;
@@ -3281,6 +3284,14 @@ CVA6Cfg.NrCommitPorts
 
   assign sdtrig_commit_std_exception_valid_o = sdtrig_commit_std_exception_valid;
 
+  // The safe point is only allowed when no trap at retirement can come from
+  // outside the scoreboard. It is turned off in debug mode, to be safe. It is
+  // turned off in single step, which enters debug after each commit. It is
+  // turned off while an icount, etrigger or itrigger is armed.
+  // It only uses registers, so it adds no long path.
+  assign safe_point_en_o = !(CVA6Cfg.DebugEn && (debug_mode_q || dcsr_q.step)) &&
+      !(CVA6Cfg.Sdtrig && sdtrig_retire_trap_armed);
+
   //-------------
   // Trigger Module
   //-------------
@@ -3330,6 +3341,7 @@ CVA6Cfg.NrCommitPorts
           .etrigger_context_mcause_o          (sdtrig_etrigger_context_mcause),
           .etrigger_context_mtval_o           (sdtrig_etrigger_context_mtval),
           .sdtrig_commit_std_exception_valid_o(sdtrig_commit_std_exception_valid),
+          .retire_trap_armed_o                (sdtrig_retire_trap_armed),
           .fetch_sdtrig_pc_i                  (fetch_sdtrig_pc_i),
           .sdtrig_decoder_action_o            (sdtrig_decoder_action_o),
           .sdtrig_load_data_action_o          (sdtrig_load_data_action_o),
@@ -3348,6 +3360,7 @@ CVA6Cfg.NrCommitPorts
       assign tselect_from_tm = '0;
       assign flush_from_tm = 0;
       assign sdtrig_commit_std_exception_valid = '0;
+      assign sdtrig_retire_trap_armed = 1'b0;
       assign sdtrig_etrigger_context_saved_valid = '0;
       assign sdtrig_etrigger_context_mepc = '0;
       assign sdtrig_etrigger_context_mcause = '0;

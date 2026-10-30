@@ -117,6 +117,14 @@ module ex_stage
     input logic [CVA6Cfg.TRANS_ID_BITS-1:0] commit_tran_id_i,
     // The committing instruction is dropped (speculative scoreboard) - COMMIT_STAGE
     input logic commit_drop_i,
+    // Safe point: oldest instruction that can still trap or act at retirement - SCOREBOARD
+    input logic [CVA6Cfg.TRANS_ID_BITS-1:0] safe_id_i,
+    // Safe point is valid - SCOREBOARD
+    input logic safe_id_valid_i,
+    // A store can no longer raise an exception, before its writeback - SCOREBOARD
+    output logic lsu_exc_free_valid_o,
+    // Transaction ID of that store - SCOREBOARD
+    output logic [CVA6Cfg.TRANS_ID_BITS-1:0] lsu_exc_free_trans_id_o,
     // No store pending - COMMIT_STAGE
     output logic no_st_pending_o,
     // Shared TLB is busy processing a multi-cycle flush
@@ -577,6 +585,10 @@ module ex_stage
       .commit_ready_o         (lsu_commit_ready_o),
       .commit_tran_id_i,
       .commit_drop_i,
+      .safe_id_i              (safe_id_i),
+      .safe_id_valid_i        (safe_id_valid_i),
+      .lsu_exc_free_valid_o   (lsu_exc_free_valid_o),
+      .lsu_exc_free_trans_id_o(lsu_exc_free_trans_id_o),
       .enable_translation_i,
       .enable_g_translation_i,
       .en_ld_st_translation_i,

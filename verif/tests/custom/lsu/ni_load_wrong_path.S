@@ -15,8 +15,10 @@
 #   superscalar core issues them together. The first times round the loop the
 #   branch is predicted not taken, which puts the load on the wrong path.
 #
-#   The load unit assertion ni_load_at_commit reports the access. Requires a
-#   target with a non-idempotent region covering NI_ADDR.
+#   The load unit assertion ni_load_at_retire_or_safe_point reports the access.
+#   An NI load may only reach memory when it is retiring and not dropped, or
+#   when it is the scoreboard safe point. Requires a target with a
+#   non-idempotent region covering NI_ADDR.
 # ------------------------------------------------------------------------------
 
 #define NI_ADDR 0x00001000

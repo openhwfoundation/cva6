@@ -51,6 +51,11 @@ testlist:
     iterations: 1
     asm_tests: <path_var>/custom/cv_xif/cvxif_spec_branch.S
 
+  - test: cvxif_early_commit
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/cv_xif/cvxif_early_commit.S
+
   - test: cvxif_reject_collision
     <<: *common_test_config
     iterations: 1

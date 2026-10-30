@@ -11,7 +11,7 @@
 //
 // Contributors:
 //   Florian Zaruba, ETH Zurich - Original Author
-//   Yannick Casamatta, Thales - Exceptions at issue
+//   Yannick Casamatta, Thales - Exceptions at issue, safe point
 //
 // Date: 08.04.2017
 // Description: Scoreboard - keeps track of all decoded, issued and committed instructions
@@ -56,6 +56,17 @@ module scoreboard #(
     output logic              [CVA6Cfg.NrCommitPorts-1:0] commit_drop_o,
     // Commit acknowledge - COMMIT_STAGE
     input  logic              [CVA6Cfg.NrCommitPorts-1:0] commit_ack_i,
+    // Safe point allowed. Off in debug mode, in single step, and with an armed
+    // icount/etrigger/itrigger - CSR_REGFILE
+    input  logic                                          safe_point_en_i,
+    // Safe point: oldest entry that can still be killed. Older entries will retire - LSU / CVXIF
+    output logic              [CVA6Cfg.TRANS_ID_BITS-1:0] safe_id_o,
+    // safe_id_o is an issued entry, not cancelled, and the safe point is allowed - LSU / CVXIF
+    output logic                                          safe_id_valid_o,
+    // A store can no longer raise an exception, before its writeback - LSU
+    input  logic                                          lsu_exc_free_valid_i,
+    // Transaction ID of that store - LSU
+    input  logic              [CVA6Cfg.TRANS_ID_BITS-1:0] lsu_exc_free_trans_id_i,
 
     // instruction to put on top of scoreboard e.g.: top pointer
     // we can always put this instruction to the top unless we signal with asserted full_o
@@ -105,6 +116,7 @@ module scoreboard #(
   typedef struct packed {
     logic issued;  // this bit indicates whether we issued this instruction e.g.: if it is valid
     logic cancelled;  // this instruction was cancelled (speculative scoreboard)
+    logic exc_free;  // this instruction can no longer raise an exception (safe point)
     logic is_rd_fpr_flag;  // redundant meta info, added for speed
     scoreboard_entry_t sbe;  // this is the score board entry we will send to ex
   } sb_mem_t;
@@ -124,6 +136,22 @@ module scoreboard #(
 
   logic [CVA6Cfg.NrCommitPorts-1:0][CVA6Cfg.TRANS_ID_BITS-1:0] commit_pointer_n, commit_pointer_q;
   logic [$clog2(CVA6Cfg.NrCommitPorts):0] num_commit;
+
+  // The safe point and the exc_free bit of each entry only exist when a user needs them
+  localparam bit SafePointEn = CVA6Cfg.CvxifEn || CVA6Cfg.NonIdemPotenceEn;
+
+  // An instruction without decode exception, issued to one of these FUs, can never trap nor flush
+  // at commit:
+  //   - ALU, MULT (also DIV), NONE.
+  //   - AES: illegal encodings trap at decode.
+  //   - FPU: it only sets fflags, never an exception.
+  // Allocation is also the FU issue (issue_ack_i).
+  function automatic logic fu_exc_free_at_issue(scoreboard_entry_t sbe);
+    return !sbe.ex.valid && ((sbe.fu inside {ariane_pkg::NONE, ariane_pkg::ALU, ariane_pkg::MULT,
+                                             ariane_pkg::AES}) ||
+                             (CVA6Cfg.FpPresent &&
+                              (sbe.fu inside {ariane_pkg::FPU, ariane_pkg::FPU_VEC})));
+  endfunction
 
   for (genvar i = 0; i < CVA6Cfg.NR_SB_ENTRIES; i++) begin
     assign still_issued[i] = mem_q[i].issued & ~(CVA6Cfg.SpeculativeSb & mem_q[i].cancelled);
@@ -150,6 +178,80 @@ module scoreboard #(
       commit_instr_o[i].trans_id = commit_pointer_q[i];
       commit_drop_o[i] = mem_q[commit_pointer_q[i]].cancelled;
     end
+  end
+
+  // ----------
+  // Safe point
+  // ----------
+  // An entry is safe when its commit can neither trap nor flush the pipeline. This needs:
+  //   - a final exception status. Either exc_free is set (at issue for ALU/MULT/AES/FPU/NONE, or
+  //     by the LSU for a store), or the entry is written back (sbe.valid).
+  //   - no exception and no deferred load data trigger.
+  //   - no action at commit: not the CSR FU (CSR, fence, fence.i, sfence, hfence, wfi, xret),
+  //     not an AMO/LR/SC, not a CBO.
+  // safe_id_o is the first entry that is not safe, starting from the commit pointer. All older
+  // entries will commit, so nothing older can kill it. Only registered state is used.
+  if (SafePointEn) begin : gen_safe_point
+    logic [CVA6Cfg.NR_SB_ENTRIES-1:0] entry_safe;
+    logic                             unsafe_found;
+    logic                             safe_issued;
+    logic                             ld_break_pending_q;
+
+    // A load data trigger committed. Its break lands on the next instruction to commit, which may
+    // look safe in mem_q. So there is no safe point until the flush of that break.
+    if (CVA6Cfg.SdtrigMcontrol6LoadData) begin : gen_ld_break_pending
+      logic ld_break_commit;
+      always_comb begin
+        ld_break_commit = 1'b0;
+        for (int unsigned i = 0; i < CVA6Cfg.NrCommitPorts; i++) begin
+          ld_break_commit |= commit_ack_i[i] && mem_q[commit_pointer_q[i]].sbe.ex.timing;
+        end
+      end
+      always_ff @(posedge clk_i or negedge rst_ni) begin
+        if (!rst_ni) begin
+          ld_break_pending_q <= 1'b0;
+        end else if (flush_i) begin
+          ld_break_pending_q <= 1'b0;
+        end else if (ld_break_commit) begin
+          ld_break_pending_q <= 1'b1;
+        end
+      end
+    end else begin : gen_no_ld_break_pending
+      assign ld_break_pending_q = 1'b0;
+    end
+
+    for (genvar i = 0; i < CVA6Cfg.NR_SB_ENTRIES; i++) begin : gen_entry_safe
+      assign entry_safe[i] = still_issued[i] && (mem_q[i].exc_free || mem_q[i].sbe.valid) &&
+          !mem_q[i].sbe.ex.valid &&
+          !(CVA6Cfg.SdtrigMcontrol6LoadData && mem_q[i].sbe.ex.timing) &&
+          (mem_q[i].sbe.fu != ariane_pkg::CSR) &&
+          !(CVA6Cfg.RVA && ariane_pkg::is_amo(
+          mem_q[i].sbe.op
+      )) && !(CVA6Cfg.RVZiCbom &&
+              (mem_q[i].sbe.op inside {ariane_pkg::CBO_CLEAN, ariane_pkg::CBO_FLUSH,
+                                       ariane_pkg::CBO_INVAL}));
+    end
+
+    always_comb begin : safe_point
+      logic [CVA6Cfg.TRANS_ID_BITS-1:0] k;
+      unsafe_found = 1'b0;
+      safe_issued  = 1'b0;
+      safe_id_o    = commit_pointer_q[0];
+      for (int unsigned i = 0; i < CVA6Cfg.NR_SB_ENTRIES; i++) begin
+        k = commit_pointer_q[0] + CVA6Cfg.TRANS_ID_BITS'(i);
+        if (!unsafe_found && !entry_safe[k]) begin
+          unsafe_found = 1'b1;
+          safe_issued  = still_issued[k];
+          safe_id_o    = k;
+        end
+      end
+    end
+
+    // If every entry is issued and safe, there is no unsafe entry to name: not valid
+    assign safe_id_valid_o = safe_point_en_i && !ld_break_pending_q && safe_issued;
+  end else begin : gen_no_safe_point
+    assign safe_id_o       = commit_pointer_q[0];
+    assign safe_id_valid_o = 1'b0;
   end
 
   assign issue_pointer[0] = issue_pointer_q;
@@ -201,6 +303,7 @@ module scoreboard #(
         mem_n[issue_pointer[i]] = '{
             issued: 1'b1,
             cancelled: 1'b0,
+            exc_free: SafePointEn && fu_exc_free_at_issue(alloc_instr[i]),
             is_rd_fpr_flag: CVA6Cfg.FpPresent && ariane_pkg::is_rd_fpr(alloc_instr[i].op),
             sbe: alloc_instr[i]
         };
@@ -260,6 +363,15 @@ module scoreboard #(
       end
     end
 
+    // ---------------------
+    // Known exception-free
+    // ---------------------
+    // The LSU knows this store can no longer raise an exception. An AMO still stops the safe point.
+    if (SafePointEn && lsu_exc_free_valid_i && still_issued[lsu_exc_free_trans_id_i] &&
+        mem_q[lsu_exc_free_trans_id_i].sbe.fu == ariane_pkg::STORE) begin
+      mem_n[lsu_exc_free_trans_id_i].exc_free = 1'b1;
+    end
+
     // ------------
     // Cancel
     // ------------
@@ -282,6 +394,7 @@ module scoreboard #(
         // this instruction is no longer in issue e.g.: it is considered finished
         mem_n[commit_pointer_q[i]].issued    = 1'b0;
         mem_n[commit_pointer_q[i]].cancelled = 1'b0;
+        mem_n[commit_pointer_q[i]].exc_free    = 1'b0;
         mem_n[commit_pointer_q[i]].sbe.valid = 1'b0;
       end
     end
@@ -294,6 +407,7 @@ module scoreboard #(
         // set all valid flags for all entries to zero
         mem_n[i].issued       = 1'b0;
         mem_n[i].cancelled    = 1'b0;
+        mem_n[i].exc_free     = 1'b0;
         mem_n[i].sbe.valid    = 1'b0;
         mem_n[i].sbe.ex.valid = 1'b0;
       end
