@@ -192,8 +192,9 @@ of `verif/tests/testlist_cvxif.yaml` on the Verilator TestHarness, the only
 bench that instantiates the example coprocessor: `cvxif-compile:<target>`
 compiles the testlist with the toolchain of the target, then one
 `verilator-testharness-run:<target>:<test>` job per test, so a failing test
-fails its own job. summit_saentis (superscalar RV32) and summit_dom
-(scalar RV64) run the four tests.
+fails its own job. summit_saentis (superscalar, Sdtrig) runs the nine tests;
+summit_dom (scalar RV64, no Sdtrig) runs seven, without
+`cvxif_trigger_kill` and `cvxif_trigger_head`, which need Sdtrig triggers.
 
 The bitstreams of the `FPGA_TARGETS` configurations, `fpga_linux_cv32a6`
 and `fpga_linux_cv64a6` on the Genesys 2, are built once the RTL of their target

@@ -6,6 +6,7 @@
 core/mmu_sv39 @sjthales
 core/cvxif_example @Gchauvon
 core/cvxif_fu.sv @Gchauvon
+core/cvxif_commit_ctrl.sv @Gchauvon
 
 # APU
 
