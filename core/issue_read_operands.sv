@@ -29,7 +29,6 @@ module issue_read_operands
     parameter type x_issue_req_t = logic,
     parameter type x_issue_resp_t = logic,
     parameter type x_register_t = logic,
-    parameter type x_commit_t = logic,
     parameter type regfile_inputs_t = logic
 ) (
     // Subsystem Clock - SUBSYSTEM
@@ -106,11 +105,10 @@ module issue_read_operands
     input logic x_register_ready_i,
     output logic x_register_valid_o,
     output x_register_t x_register_o,
-    // CVXIF Commit interface
-    output logic x_commit_valid_o,
-    output x_commit_t x_commit_o,
     // Writeback Handling of CVXIF
     output logic x_transaction_accepted_o,
+    // The coprocessor rejects the CVXIF issue transaction in this cycle - CVXIF_COMMIT_CTRL
+    output logic x_issue_rejected_o,
     output logic x_issue_writeback_o,
     output logic [CVA6Cfg.TRANS_ID_BITS-1:0] x_id_o,
     // Exception raised at issue on port 0 (CV-X-IF rejection) - SCOREBOARD
@@ -232,13 +230,12 @@ module issue_read_operands
   logic [OPERANDS_PER_INSTR-1:0] rs_valid;
   logic [OPERANDS_PER_INSTR-1:0][CVA6Cfg.XLEN-1:0] rs;
 
-  cvxif_issue_register_commit_if_driver #(
+  cvxif_issue_register_if_driver #(
       .CVA6Cfg       (CVA6Cfg),
       .x_issue_req_t (x_issue_req_t),
       .x_issue_resp_t(x_issue_resp_t),
-      .x_register_t  (x_register_t),
-      .x_commit_t    (x_commit_t)
-  ) i_cvxif_issue_register_commit_if_driver (
+      .x_register_t  (x_register_t)
+  ) i_cvxif_issue_register_if_driver (
       .clk_i           (clk_i),
       .rst_ni          (rst_ni),
       .flush_i         (flush_i),
@@ -250,8 +247,6 @@ module issue_read_operands
       .register_ready_i(x_register_ready_i),
       .register_valid_o(x_register_valid_o),
       .register_o      (x_register_o),
-      .commit_valid_o  (x_commit_valid_o),
-      .commit_o        (x_commit_o),
       .valid_i         (cvxif_instruction_valid),
       .x_off_instr_i   (orig_instr_i[0]),
       .x_trans_id_i    (issue_instr_i[0].trans_id),
@@ -270,6 +265,7 @@ module issue_read_operands
   assign cvxif_req_allowed = (issue_instr_i[0].fu == CVXIF);
   assign cvxif_instruction_valid = !issue_instr_i[0].ex.valid && issue_instr_valid_i[0] && cvxif_req_allowed;
   assign x_transaction_accepted_o = x_issue_valid_o && x_issue_ready_i && x_issue_resp_i.accept;
+  assign x_issue_rejected_o = x_transaction_rejected;
   assign x_transaction_rejected = x_issue_valid_o && x_issue_ready_i && ~x_issue_resp_i.accept;
   assign x_issue_writeback_o = x_issue_resp_i.writeback;
   assign x_id_o = x_issue_req_o.id;
