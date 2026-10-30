@@ -716,6 +716,7 @@ CVXIF_TESTLIST = "testlist_cvxif"
 CVXIF_TESTS_COMMON = [
     "cvxif_add_nop",
     "cvxif_stateful_long",
+    "cvxif_reject_collision",
 ]
 CVXIF_TESTS_SDTRIG = []
 CVXIF_TESTHARNESS_TARGETS = {

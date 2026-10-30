@@ -1,4 +1,5 @@
 // Copyright 2018 ETH Zurich and University of Bologna.
+// Copyright 2026 Thales DIS France SAS
 // Copyright and related rights are licensed under the Solderpad Hardware
 // License, Version 0.51 (the "License"); you may not use this file except in
 // compliance with the License.  You may obtain a copy of the License at
@@ -8,7 +9,10 @@
 // CONDITIONS OF ANY KIND, either express or implied. See the License for the
 // specific language governing permissions and limitations under the License.
 //
-// Author: Florian Zaruba, ETH Zurich
+// Contributors:
+//   Florian Zaruba, ETH Zurich - Original Author
+//   Yannick Casamatta, Thales - Exceptions at issue
+//
 // Date: 08.04.2017
 // Description: Scoreboard - keeps track of all decoded, issued and committed instructions
 
@@ -40,6 +44,8 @@ module scoreboard #(
     input  logic                                          x_issue_writeback_i,
     // CVXIF ID - ISSUE_READ_OPERANDS
     input  logic              [CVA6Cfg.TRANS_ID_BITS-1:0] x_id_i,
+    // Exception raised at issue on port 0 (CV-X-IF rejection) - ISSUE_READ_OPERANDS
+    input  exception_t                                    issue_ex_i,
     // advertise instruction to commit stage, if commit_ack_i is asserted advance the commit pointer
     // Instructions to commit - COMMIT_STAGE
     output scoreboard_entry_t [CVA6Cfg.NrCommitPorts-1:0] commit_instr_o,
@@ -161,6 +167,21 @@ module scoreboard #(
     end
   end
 
+  // entries written at allocation
+  scoreboard_entry_t [CVA6Cfg.NrIssuePorts-1:0] alloc_instr;
+  always_comb begin : alloc_entries
+    alloc_instr = decoded_instr_i;
+    // An instruction with an exception raised at issue (port 0, known in the allocation cycle, e.g.
+    // rejected by the coprocessor) is not executed: it completes as FU NONE (valid next cycle),
+    // never uses the CVXIF writeback port, and traps at commit.
+    if (issue_ex_i.valid) begin
+      alloc_instr[0].fu = ariane_pkg::NONE;
+      // no destination: nothing to forward nor to wait for (it traps at commit)
+      alloc_instr[0].rd = '0;
+      alloc_instr[0].ex = issue_ex_i;
+    end
+  end
+
   // maintain a FIFO with issued instructions
   // keep track of all issued instructions
   always_comb begin : issue_fifo
@@ -177,8 +198,8 @@ module scoreboard #(
         mem_n[issue_pointer[i]] = '{
             issued: 1'b1,
             cancelled: 1'b0,
-            is_rd_fpr_flag: CVA6Cfg.FpPresent && ariane_pkg::is_rd_fpr(decoded_instr_i[i].op),
-            sbe: decoded_instr_i[i]
+            is_rd_fpr_flag: CVA6Cfg.FpPresent && ariane_pkg::is_rd_fpr(alloc_instr[i].op),
+            sbe: alloc_instr[i]
         };
       end
     end

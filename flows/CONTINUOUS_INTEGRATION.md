@@ -193,7 +193,7 @@ bench that instantiates the example coprocessor: `cvxif-compile:<target>`
 compiles the testlist with the toolchain of the target, then one
 `verilator-testharness-run:<target>:<test>` job per test, so a failing test
 fails its own job. summit_saentis (superscalar RV32) and summit_dom
-(scalar RV64) run the two tests.
+(scalar RV64) run the three tests.
 
 The bitstreams of the `FPGA_TARGETS` configurations, `fpga_linux_cv32a6`
 and `fpga_linux_cv64a6` on the Genesys 2, are built once the RTL of their target

@@ -45,3 +45,8 @@ testlist:
     <<: *common_test_config
     iterations: 1
     asm_tests: <path_var>/custom/cv_xif/cvxif_stateful_long.S
+
+  - test: cvxif_reject_collision
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/cv_xif/cvxif_reject_collision.S
