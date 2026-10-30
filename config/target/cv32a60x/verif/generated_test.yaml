@@ -257,8 +257,7 @@ testlist:
       +enable_zbc_extension=1
       +enable_zbs_extension=1
       +enable_zcb_extension=1
-    # Fails on a core committing CV-X-IF instructions at issue (a squashed accumulator instruction is applied twice), enabled by "Commit CV-X-IF instructions once non-speculative"
-    iterations: 0
+    iterations: 2
     gen_test: cva6_instr_base_test_c
     rtl_test: core_base_test
     # The CV-X-IF agent emulates the example coprocessor (else it
@@ -285,8 +284,7 @@ testlist:
       +enable_zbc_extension=1
       +enable_zbs_extension=1
       +enable_zcb_extension=1
-    # Fails on a core committing CV-X-IF instructions at issue (a squashed accumulator instruction is applied twice), enabled by "Commit CV-X-IF instructions once non-speculative"
-    iterations: 0
+    iterations: 2
     gen_test: cva6_instr_base_test_c
     rtl_test: core_base_test
     # The CV-X-IF agent emulates the example coprocessor (else it

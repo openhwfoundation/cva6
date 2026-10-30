@@ -46,6 +46,9 @@ module scoreboard #(
     input  logic              [CVA6Cfg.TRANS_ID_BITS-1:0] x_id_i,
     // Exception raised at issue on port 0 (CV-X-IF rejection) - ISSUE_READ_OPERANDS
     input  exception_t                                    issue_ex_i,
+    // Instruction cancelled by a mispredict (speculative scoreboard) - CVXIF_COMMIT_CTRL
+    output logic                                          x_cancel_o,
+    output logic              [CVA6Cfg.TRANS_ID_BITS-1:0] x_cancel_id_o,
     // advertise instruction to commit stage, if commit_ack_i is asserted advance the commit pointer
     // Instructions to commit - COMMIT_STAGE
     output scoreboard_entry_t [CVA6Cfg.NrCommitPorts-1:0] commit_instr_o,
@@ -298,6 +301,9 @@ module scoreboard #(
   end
 
   assign bmiss = resolved_branch_i.is_mispredict;
+  // same condition as the cancel of the instruction issued after the mispredicted branch
+  assign x_cancel_o = CVA6Cfg.SpeculativeSb && bmiss && (after_flu_wb != issue_pointer[0]);
+  assign x_cancel_id_o = after_flu_wb;
   assign after_flu_wb = trans_id_i[ariane_pkg::FLU_WB] + 'd1;
 
   // FIFO counter updates

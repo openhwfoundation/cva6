@@ -193,13 +193,15 @@ needed feature, so each target runs the lists it can:
 - `verif/tests/testlist_cvxif_rvc.yaml`: compressed CV-X-IF instructions.
   Needs RVC, on RV32 without F. On RV64 and RV32F, the compressed
   encodings of the example coprocessor are `c.sd` and `c.fsw`.
+- `verif/tests/testlist_cvxif_sdtrig.yaml`: tests that need Sdtrig
+  triggers (icount, etrigger, itrigger).
 
 The mapping is `CVXIF_TH_TESTLISTS` (mode 1) and `CVXIF_UVM_TESTLISTS`
 (modes 2 and 3).
 
 | Mode | Bench | Targets and testlists |
 | --- | --- | --- |
-| 1 | Verilator TestHarness, with the example coprocessor | summit_saentis (superscalar RV32, no RVC), summit_dom (scalar RV64): `testlist_cvxif`; summit_titlis (superscalar RV32C): `testlist_cvxif_rvc` |
+| 1 | Verilator TestHarness, with the example coprocessor | summit_saentis (superscalar RV32, no RVC, Sdtrig): `testlist_cvxif`, `testlist_cvxif_sdtrig`; summit_dom (scalar RV64): `testlist_cvxif`; summit_titlis (superscalar RV32C): `testlist_cvxif_rvc` |
 | 2 | VCS UVM, the CV-X-IF agent emulates the coprocessor, Spike in tandem | cv32a65x: `testlist_cvxif`, `testlist_cvxif_rvc` |
 | 3 | VCS UVM with the RTL coprocessor (`--cvxif-rtl-copro`), the agent only monitors it, Spike in tandem | cv32a65x: `testlist_cvxif`, `testlist_cvxif_rvc` |
 

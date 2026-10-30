@@ -718,18 +718,19 @@ GTECH_TARGETS = [
 #   RV32 without F. On RV64 and RV32F, the compressed encodings of the
 #   example coprocessor are c.sd and c.fsw, which the core runs itself.
 #   (summit_saentis has RVC=0, summit_dom is RV64.)
-# The Sdtrig tests will have their own testlist (not on main yet).
+# - testlist_cvxif_sdtrig: needs Sdtrig triggers (icount, etrigger,
+#   itrigger). Only summit_saentis has them.
 # Each file name contains "cvxif", so uvm-run-testlist adds +enabled_cvxif.
 #
 # Three modes:
 # 1. Verilator TestHarness. It has the example coprocessor
 #    (gen_COPRO_EXAMPLE in corev_apu/src/ariane.sv). AXI targets only.
 #    Also runs in open-source mode.
-#    - summit_saentis: superscalar RV32, no RVC.
+#    - summit_saentis: superscalar RV32, no RVC, Sdtrig.
 #    - summit_dom: scalar RV64.
 #    - summit_titlis: superscalar RV32C, no F. For the compressed tests.
 CVXIF_TH_TESTLISTS = {
-    "summit_saentis": ["testlist_cvxif"],
+    "summit_saentis": ["testlist_cvxif", "testlist_cvxif_sdtrig"],
     "summit_dom": ["testlist_cvxif"],
     "summit_titlis": ["testlist_cvxif_rvc"],
 }
