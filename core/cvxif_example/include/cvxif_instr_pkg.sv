@@ -1,29 +1,53 @@
 // Copyright 2021 Thales DIS design services SAS
+// Copyright 2026 Thales DIS France SAS
 //
 // Licensed under the Solderpad Hardware Licence, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // SPDX-License-Identifier: Apache-2.0 WITH SHL-2.0
 // You may obtain a copy of the License at https://solderpad.org/licenses/
 //
-// Original Author: Guillaume Chauvon (guillaume.chauvon@thalesgroup.com)
+// Contributors:
+//   Guillaume Chauvon, Thales - Original Author
+//   Yannick Casamatta, Thales - Stateful and long-latency instructions
 
 
 
 package cvxif_instr_pkg;
 
-  typedef enum logic [3:0] {
-    ILLEGAL = 4'b0000,
-    NOP = 4'b0001,
-    ADD = 4'b0010,
-    DOUBLE_RS1 = 4'b0011,
-    DOUBLE_RS2 = 4'b0100,
-    ADD_MULTI = 4'b0101,
-    MADD_RS3_R4 = 4'b0110,
-    MSUB_RS3_R4 = 4'b0111,
-    NMADD_RS3_R4 = 4'b1000,
-    NMSUB_RS3_R4 = 4'b1001,
-    ADD_RS3_R = 4'b1111
+  typedef enum logic [4:0] {
+    ILLEGAL = 5'b00000,
+    NOP = 5'b00001,
+    ADD = 5'b00010,
+    DOUBLE_RS1 = 5'b00011,
+    DOUBLE_RS2 = 5'b00100,
+    ADD_MULTI = 5'b00101,
+    MADD_RS3_R4 = 5'b00110,
+    MSUB_RS3_R4 = 5'b00111,
+    NMADD_RS3_R4 = 5'b01000,
+    NMSUB_RS3_R4 = 5'b01001,
+    ADD_RS3_R = 5'b01111,
+    // Stateful instructions: read and/or write the coprocessor accumulator (architectural state)
+    ACC_SET = 5'b10000,  // acc <= rs1                     (no writeback)
+    ACC_ADD = 5'b10001,  // acc <= acc + rs1 ; rd <= acc + rs1
+    ACC_GET = 5'b10010,  // rd <= acc
+    // Long-latency instructions (pipelined long unit, several in flight)
+    MUL_LONG = 5'b10011,  // rd <= rs1 * rs2 (low XLEN bits), LongLatency cycles
+    WAIT_LONG = 5'b10100,  // rd <= rs1 after rs2[5:0] + 1 cycles (variable latency)
+    // Stateful and long-latency
+    MACC_LONG = 5'b10101  // acc <= acc + rs1 * rs2 ; rd <= acc + rs1 * rs2, LongLatency cycles
   } opcode_t;
+
+  // Depth of the age-ordered table of accepted offloaded instructions in the example coprocessor
+  parameter int unsigned CoproQueueDepth = 4;
+
+  // Two classes of coprocessor instructions (the coprocessor chooses, per instruction):
+  // - stateless (ALU, single or multi-cycle): executed speculatively as soon as issued; the result
+  //   is only returned after the commit transaction (commit_kill = 0), dropped if killed;
+  // - stateful (read/modify the coprocessor accumulator): executed only once non-speculative, i.e.
+  //   after commit_kill = 0, in program order (like a store at the head of a load/store unit).
+  function automatic logic is_stateful_op(opcode_t op);
+    return op inside {ACC_SET, ACC_ADD, ACC_GET, MACC_LONG};
+  endfunction
 
 
   typedef struct packed {
@@ -51,8 +75,8 @@ package cvxif_instr_pkg;
     compressed_resp_t resp;
   } copro_compressed_resp_t;
 
-  // 4 Possible RISCV instructions for Coprocessor
-  parameter int unsigned NbInstr = 10;
+  // RISC-V instructions of the example coprocessor
+  parameter int unsigned NbInstr = 16;
   parameter copro_issue_resp_t CoproInstr[NbInstr] = '{
       '{
           // Custom Nop
@@ -133,6 +157,55 @@ package cvxif_instr_pkg;
           mask: 32'b00000_11_00000_00000_1_11_00000_1111111,
           resp : '{accept : 1'b1, writeback : 1'b1, register_read : {1'b1, 1'b1, 1'b1}},
           opcode : NMADD_RS3_R4
+      },
+      // Stateful / long-latency instructions: custom3 opcode, funct3 = 2, selected by funct7
+      '{
+          // cus_acc_set rs1 : acc <= rs1
+          instr:
+          32'b0000000_00000_00000_010_00000_1111011,
+          mask: 32'b1111111_00000_00000_111_00000_1111111,
+          resp : '{accept : 1'b1, writeback : 1'b0, register_read : {1'b0, 1'b0, 1'b1}},
+          opcode : ACC_SET
+      },
+      '{
+          // cus_acc_add rd, rs1 : acc <= acc + rs1, rd <= acc + rs1
+          instr:
+          32'b0000001_00000_00000_010_00000_1111011,
+          mask: 32'b1111111_00000_00000_111_00000_1111111,
+          resp : '{accept : 1'b1, writeback : 1'b1, register_read : {1'b0, 1'b0, 1'b1}},
+          opcode : ACC_ADD
+      },
+      '{
+          // cus_acc_get rd : rd <= acc
+          instr:
+          32'b0000010_00000_00000_010_00000_1111011,
+          mask: 32'b1111111_00000_00000_111_00000_1111111,
+          resp : '{accept : 1'b1, writeback : 1'b1, register_read : {1'b0, 1'b0, 1'b0}},
+          opcode : ACC_GET
+      },
+      '{
+          // cus_mul_long rd, rs1, rs2 : rd <= rs1 * rs2, LongLatency cycles
+          instr:
+          32'b0000011_00000_00000_010_00000_1111011,
+          mask: 32'b1111111_00000_00000_111_00000_1111111,
+          resp : '{accept : 1'b1, writeback : 1'b1, register_read : {1'b0, 1'b1, 1'b1}},
+          opcode : MUL_LONG
+      },
+      '{
+          // cus_macc_long rd, rs1, rs2 : acc <= acc + rs1 * rs2, rd <= new acc, LongLatency cycles
+          instr:
+          32'b0000100_00000_00000_010_00000_1111011,
+          mask: 32'b1111111_00000_00000_111_00000_1111111,
+          resp : '{accept : 1'b1, writeback : 1'b1, register_read : {1'b0, 1'b1, 1'b1}},
+          opcode : MACC_LONG
+      },
+      '{
+          // cus_wait rd, rs1, rs2 : rd <= rs1 after rs2[5:0] + 1 cycles
+          instr:
+          32'b0000101_00000_00000_010_00000_1111011,
+          mask: 32'b1111111_00000_00000_111_00000_1111111,
+          resp : '{accept : 1'b1, writeback : 1'b1, register_read : {1'b0, 1'b1, 1'b1}},
+          opcode : WAIT_LONG
       }
   };
 
