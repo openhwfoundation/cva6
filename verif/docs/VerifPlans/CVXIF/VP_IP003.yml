@@ -448,7 +448,7 @@ subfeatures: !!omap
         cov_method: 1
         cores: 56
         coverage_loc: 'uvme_cva6_pkg.cvxif_instr_cg'
-        comments: 'Directed test cvxif_stateful_long'
+        comments: 'Directed tests cvxif_stateful_long, cvxif_loop_throughput'
 - 011_CUS_MACC_LONG: !Subfeature
     name: 011_CUS_MACC_LONG
     tag: VP_CVXIF_F003_S011
@@ -470,7 +470,7 @@ subfeatures: !!omap
         cov_method: 1
         cores: 56
         coverage_loc: 'uvme_cva6_pkg.cvxif_instr_cg'
-        comments: 'Directed test cvxif_stateful_long'
+        comments: 'Directed tests cvxif_stateful_long, cvxif_loop_throughput'
 - 012_CUS_COMPRESSED: !Subfeature
     name: 012_CUS_COMPRESSED
     tag: VP_CVXIF_F003_S012

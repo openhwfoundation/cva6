@@ -29,16 +29,17 @@
 //   2. Branch mispredict cancel (speculative scoreboard): kill the cancelled instruction.
 //      In practice never used: the cancel only names an instruction issued on port 1, and
 //      CV-X-IF instructions only issue on port 0. Kept as a safe default, checked by an assertion.
-//   3. Head of the scoreboard: nothing older can kill it any more.
+//   3. Safe point (batch, before the head): the safe prefix is the list of scoreboard entries,
+//      from the head, that will all retire. An accepted instruction is safe as soon as it is
+//      allocated. One commit_kill = 0 names the youngest pending accepted instruction of the
+//      prefix and so covers all of them. A rejected instruction is never in the prefix (it
+//      traps). Not sent while a trigger is pending on the head.
+//   4. Head of the scoreboard: nothing older can kill it any more.
 //      - accepted head: commit_kill = 0 (commit_kill = 1 only if it has an exception, which
 //        cannot happen without the memory interface);
 //      - rejected head: commit_kill = 0 too. It traps (illegal instruction) but the coprocessor
 //        does not hold it, and commit_kill = 1 would also kill the younger instructions;
 //      - wait while a trigger is about to fire on the head: the trap flushes it (priority 1).
-//   4. Safe point (earlier than the head): safe_id is the oldest scoreboard entry that can
-//      still be killed, so every older entry will retire. An accepted instruction at safe_id
-//      gets commit_kill = 0 before it reaches the head (not while a trigger is pending on the
-//      head).
 //
 // A transaction that loses the priority is sent in a later cycle. A coprocessor result only
 // comes after the commit; the head of the scoreboard waits for it like for any other functional
@@ -64,9 +65,12 @@ module cvxif_commit_ctrl #(
     input logic [CVA6Cfg.TRANS_ID_BITS-1:0] cancel_id_i,
     // Head of the scoreboard - SCOREBOARD
     input scoreboard_entry_t head_i,
-    // Oldest entry that can still be killed (the safe point) - SCOREBOARD
+    // Oldest entry that can still be killed, the safe point (assertion only) - SCOREBOARD
     input logic [CVA6Cfg.TRANS_ID_BITS-1:0] safe_id_i,
     input logic safe_id_valid_i,
+    // Safe prefix: entries from the head that will all retire. Empty if the safe point is off
+    // - SCOREBOARD
+    input logic [CVA6Cfg.NR_SB_ENTRIES-1:0] safe_prefix_i,
     // A trigger will trap the head when it retires - COMMIT_STAGE
     input logic head_trigger_pending_i,
     // The head is an offloaded instruction waiting for its commit transaction - COMMIT_STAGE
@@ -102,9 +106,29 @@ module cvxif_commit_ctrl #(
     end
   end
 
+  // Youngest pending accepted instruction of the safe prefix. The prefix is contiguous from the
+  // head, so the last hit in program order is the youngest.
+  logic [CVA6Cfg.NR_SB_ENTRIES-1:0] batch_set;
+  logic [CVA6Cfg.TRANS_ID_BITS-1:0] batch_id;
+  logic batch_found;
+  assign batch_set   = pending_q & accepted_q & safe_prefix_i;
+  assign batch_found = |batch_set;
+  always_comb begin
+    logic [CVA6Cfg.TRANS_ID_BITS-1:0] k;
+    batch_id = head_id;
+    for (int unsigned i = 0; i < CVA6Cfg.NR_SB_ENTRIES; i++) begin
+      k = head_id + CVA6Cfg.TRANS_ID_BITS'(i);
+      if (batch_set[k]) batch_id = k;
+    end
+  end
+
+  // Ids marked non-speculative (commit_kill = 0) in this cycle
+  logic [CVA6Cfg.NR_SB_ENTRIES-1:0] commit_clr;
+
   always_comb begin
     pending_d            = pending_q;
     accepted_d           = accepted_q;
+    commit_clr           = '0;
     commit_valid_o       = 1'b0;
     commit_o.hartid      = hart_id_i;
     commit_o.id          = head_id;
@@ -130,19 +154,22 @@ module cvxif_commit_ctrl #(
       commit_o.id            = cancel_id_i;
       commit_o.commit_kill   = 1'b1;
       pending_d[cancel_id_i] = 1'b0;
+    end else if (!head_trigger_pending_i && batch_found) begin
+      // Every entry of the safe prefix will retire. The youngest pending accepted one is
+      // committed, and this covers every older one. This comes before the head commit. When the
+      // prefix is not empty, it holds any pending accepted head, so the batch covers it too.
+      commit_valid_o       = 1'b1;
+      commit_o.id          = batch_id;
+      commit_o.commit_kill = 1'b0;
+      commit_clr           = batch_set;
+      pending_d            = pending_q & ~commit_clr;
     end else if (pending_q[head_id] && !(head_trigger_pending_i && accepted_q[head_id])) begin
       // at the head of the scoreboard: no older instruction can kill it any more
       commit_valid_o       = 1'b1;
       commit_o.id          = head_id;
       commit_o.commit_kill = accepted_q[head_id] && head_i.ex.valid;
       pending_d[head_id]   = 1'b0;
-    end else if (safe_id_valid_i && !head_trigger_pending_i && pending_q[safe_id_i] &&
-                 accepted_q[safe_id_i]) begin
-      // Every older instruction will retire, so this one can no longer be killed
-      commit_valid_o       = 1'b1;
-      commit_o.id          = safe_id_i;
-      commit_o.commit_kill = 1'b0;
-      pending_d[safe_id_i] = 1'b0;
+      commit_clr[head_id]  = !commit_o.commit_kill;
     end
     if (!flush_i && (x_accepted_i || x_rejected_i)) begin
       pending_d[x_id_i]  = 1'b1;
@@ -171,10 +198,9 @@ module cvxif_commit_ctrl #(
       if (commit_ack_i[i]) retired[commit_id_i[i]] = 1'b1;
     end
     committed_d = committed_q;
-    if (commit_valid_o && !commit_o.commit_kill && accepted_q[commit_o.id]) begin
-      committed_d[commit_o.id] = 1'b1;
-    end
-    committed_d = committed_d & ~retired;
+    // Every accepted id covered by a commit with commit_kill = 0. This is one id at the head, or
+    // the whole batch at the safe point.
+    committed_d = (committed_d | (commit_clr & accepted_q)) & ~retired;
     if (flush_i) committed_d = '0;
   end
   always_ff @(posedge clk_i or negedge rst_ni) begin
@@ -187,6 +213,17 @@ module cvxif_commit_ctrl #(
   assert property (@(posedge clk_i) disable iff (!rst_ni)
       !(CVA6Cfg.SpeculativeSb && cancel_i && committed_q[cancel_id_i]))
   else `ASSERT_ERROR("[cvxif_commit_ctrl] cancel of an instruction committed with commit_kill = 0");
+  // Every entry of the safe prefix is safe. A rejected instruction has an illegal instruction
+  // exception, so it is never there. So every pending id of the prefix is accepted and covered
+  // by the batch.
+  assert property (@(posedge clk_i) disable iff (!rst_ni)
+      !(|(pending_q & ~accepted_q & safe_prefix_i)))
+  else `ASSERT_ERROR("[cvxif_commit_ctrl] rejected CV-X-IF instruction before the safe point");
+  // An accepted instruction is safe from its allocation. So a valid safe_id, which is issued and
+  // not cancelled, never names a pending accepted one.
+  assert property (@(posedge clk_i) disable iff (!rst_ni)
+      !(safe_id_valid_i && pending_q[safe_id_i] && accepted_q[safe_id_i]))
+  else `ASSERT_ERROR("[cvxif_commit_ctrl] safe point on a pending accepted CV-X-IF instruction");
   // The cancel only names the instruction issued on port 1 with the mispredicted branch. A
   // CV-X-IF instruction only issues on port 0, so the cancel never hits a pending id.
   assert property (@(posedge clk_i) disable iff (!rst_ni)

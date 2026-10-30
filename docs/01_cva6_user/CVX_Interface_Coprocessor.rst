@@ -165,9 +165,8 @@ Here is *how* and *to what* CV-X-IF interfaces are connected to the CVA6.
    - | An offloaded instruction is speculative while an older instruction can
      | still kill it, by a trap or a flush at retirement. Every instruction
      | that completed its issue transaction, accepted or rejected, is covered
-     | by exactly one commit transaction. One kill transaction may cover
-     | several instructions. At most one transaction is sent per cycle, by
-     | priority:
+     | by exactly one commit transaction. One transaction may cover several
+     | instructions. At most one transaction is sent per cycle, by priority:
    - | Flush of the scoreboard: ``commit_kill = 1`` is sent for the oldest
      | pending instruction, accepted or not. This kills it and all younger ones.
    - | Head of the scoreboard: no older instruction can kill it any more.
@@ -177,6 +176,18 @@ Here is *how* and *to what* CV-X-IF interfaces are connected to the CVA6.
      | would also kill the younger offloaded instructions. The commit of an
      | accepted head is held while a trigger (Sdtrig) is about to raise its
      | exception on it. The flush of that exception kills it.
+   - | Safe point of the scoreboard. The safe prefix is the set of entries from
+     | the head up to the first one whose retirement could still trap or flush
+     | the pipeline. Every entry of the prefix will retire. An accepted
+     | instruction is safe from its allocation, because without the memory
+     | interface a coprocessor result has no exception. So one commit with
+     | ``commit_kill = 0`` names the youngest pending accepted instruction of
+     | the prefix. It covers this instruction and every older one. The commit is
+     | thus sent before the instruction reaches the head, for example behind a
+     | division. A rejected instruction has an exception, so it is never in the
+     | prefix. The safe point is off in debug mode, during single step and
+     | while an icount, etrigger or itrigger trigger is armed. The commit is
+     | then sent at the head.
    - | Commit ids are ``commit.id`` = scoreboard id, ``commit.hartid`` = hart id.
      | An instruction committed with ``commit_kill = 0`` always retires.
      | A commit delayed by a higher priority transaction is sent in a later
@@ -199,8 +210,8 @@ Here is *how* and *to what* CV-X-IF interfaces are connected to the CVA6.
       + | A coprocessor result carries no exception.
       + | A result only arrives after the commit transaction of its instruction.
         | The scoreboard head waits for it as for any other functional unit. The
-        | commit of an accepted instruction is sent when it reaches the head. So
-        | there is no deadlock.
+        | commit of an accepted instruction is sent at the latest when it reaches
+        | the head. So there is no deadlock.
 
 Coprocessor recommendations for use with CVA6's CV-X-IF
 -------------------------------------------------------

@@ -70,3 +70,8 @@ testlist:
     <<: *common_test_config
     iterations: 1
     asm_tests: <path_var>/custom/cv_xif/cvxif_raw_unread.S
+
+  - test: cvxif_loop_throughput
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/cv_xif/cvxif_loop_throughput.S

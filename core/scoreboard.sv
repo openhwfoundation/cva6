@@ -63,6 +63,9 @@ module scoreboard #(
     output logic              [CVA6Cfg.TRANS_ID_BITS-1:0] safe_id_o,
     // safe_id_o is an issued entry, not cancelled, and the safe point is allowed - LSU / CVXIF
     output logic                                          safe_id_valid_o,
+    // Safe prefix: entries from the commit pointer up to safe_id_o excluded, even if safe_id_o
+    // is not issued. All issued entries if every one is safe - CVXIF
+    output logic              [CVA6Cfg.NR_SB_ENTRIES-1:0] safe_prefix_o,
     // A store can no longer raise an exception, before its writeback - LSU
     input  logic                                          lsu_exc_free_valid_i,
     // Transaction ID of that store - LSU
@@ -145,12 +148,17 @@ module scoreboard #(
   //   - ALU, MULT (also DIV), NONE.
   //   - AES: illegal encodings trap at decode.
   //   - FPU: it only sets fflags, never an exception.
+  //   - CVXIF: an entry with fu = CVXIF and no exception is an accepted instruction. A rejected
+  //     one is allocated as fu = NONE with an illegal instruction exception. Without the CV-X-IF
+  //     memory interface, a coprocessor result has no exception (ex_stage ties x_exception_o
+  //     to 0). Revisit this if the memory interface is added: memory errors would make it unsafe.
   // Allocation is also the FU issue (issue_ack_i).
   function automatic logic fu_exc_free_at_issue(scoreboard_entry_t sbe);
     return !sbe.ex.valid && ((sbe.fu inside {ariane_pkg::NONE, ariane_pkg::ALU, ariane_pkg::MULT,
                                              ariane_pkg::AES}) ||
                              (CVA6Cfg.FpPresent &&
-                              (sbe.fu inside {ariane_pkg::FPU, ariane_pkg::FPU_VEC})));
+                              (sbe.fu inside {ariane_pkg::FPU, ariane_pkg::FPU_VEC})) ||
+                             (CVA6Cfg.CvxifEn && sbe.fu == ariane_pkg::CVXIF));
   endfunction
 
   for (genvar i = 0; i < CVA6Cfg.NR_SB_ENTRIES; i++) begin
@@ -184,8 +192,8 @@ module scoreboard #(
   // Safe point
   // ----------
   // An entry is safe when its commit can neither trap nor flush the pipeline. This needs:
-  //   - a final exception status. Either exc_free is set (at issue for ALU/MULT/AES/FPU/NONE, or
-  //     by the LSU for a store), or the entry is written back (sbe.valid).
+  //   - a final exception status. Either exc_free is set (at issue for ALU/MULT/AES/FPU/NONE/CVXIF,
+  //     or by the LSU for a store), or the entry is written back (sbe.valid).
   //   - no exception and no deferred load data trigger.
   //   - no action at commit: not the CSR FU (CSR, fence, fence.i, sfence, hfence, wfi, xret),
   //     not an AMO/LR/SC, not a CBO.
@@ -195,6 +203,7 @@ module scoreboard #(
     logic [CVA6Cfg.NR_SB_ENTRIES-1:0] entry_safe;
     logic                             unsafe_found;
     logic                             safe_issued;
+    logic [CVA6Cfg.NR_SB_ENTRIES-1:0] safe_prefix;
     logic                             ld_break_pending_q;
 
     // A load data trigger committed. Its break lands on the next instruction to commit, which may
@@ -236,6 +245,7 @@ module scoreboard #(
       logic [CVA6Cfg.TRANS_ID_BITS-1:0] k;
       unsafe_found = 1'b0;
       safe_issued  = 1'b0;
+      safe_prefix  = '0;
       safe_id_o    = commit_pointer_q[0];
       for (int unsigned i = 0; i < CVA6Cfg.NR_SB_ENTRIES; i++) begin
         k = commit_pointer_q[0] + CVA6Cfg.TRANS_ID_BITS'(i);
@@ -244,14 +254,19 @@ module scoreboard #(
           safe_issued  = still_issued[k];
           safe_id_o    = k;
         end
+        if (!unsafe_found) safe_prefix[k] = 1'b1;
       end
     end
 
     // If every entry is issued and safe, there is no unsafe entry to name: not valid
     assign safe_id_valid_o = safe_point_en_i && !ld_break_pending_q && safe_issued;
+    // The safe prefix is also valid when it ends on a free or cancelled slot (safe_id_valid_o =
+    // 0), or covers the whole ring. Every entry in it will retire.
+    assign safe_prefix_o   = (safe_point_en_i && !ld_break_pending_q) ? safe_prefix : '0;
   end else begin : gen_no_safe_point
     assign safe_id_o       = commit_pointer_q[0];
     assign safe_id_valid_o = 1'b0;
+    assign safe_prefix_o   = '0;
   end
 
   assign issue_pointer[0] = issue_pointer_q;
