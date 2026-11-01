@@ -1096,7 +1096,8 @@
   
   Register operands:  
     
-  All possible rd and read source registers are used.
+  All possible rd and read source registers are used.  
+  The source register that is not read has a pending write (read-after-write hazard) and does not stall the issue (register_read / rs_valid)
 * **Pass/Fail Criteria:** Check RM
 * **Test Type:** Constrained Random
 * **Coverage Method:** Functional Coverage
@@ -1105,8 +1106,7 @@
 * **Link to Coverage:** uvme_cva6_pkg.cvxif_operands_cg
 * **Comments**
   
-  *(none)*  
-  
+  Directed test cvxif_raw_unread
 ### Sub-feature: 009_CUS_ACC
 
 #### Item: 000
@@ -1123,6 +1123,8 @@
   Stateful execution:  
     
   The accumulator is only changed by committed instructions, in program order  
+  A killed (wrong path, flushed) cus_acc_* leaves acc unchanged  
+  A cus_acc_* squashed by the flush of an older fence and replayed is applied once  
   Back-to-back stateful instructions, and stateful after stateless and long-latency instructions
 * **Pass/Fail Criteria:** Self-Check
 * **Test Type:** Directed SelfChk
@@ -1132,7 +1134,7 @@
 * **Link to Coverage:** uvme_cva6_pkg.cvxif_instr_cg
 * **Comments**
   
-  Directed test cvxif_stateful_long
+  Directed tests cvxif_stateful_long, cvxif_spec_kill, cvxif_spec_branch
 ### Sub-feature: 010_CUS_LONG
 
 #### Item: 000
@@ -1147,7 +1149,8 @@
   Long latency and out-of-order results:  
     
   Several long-latency instructions in flight  
-  Results returned out of program order (cus_wait with decreasing latencies)
+  Results returned out of program order (cus_wait with decreasing latencies)  
+  Kill of an in-flight long-latency instruction
 * **Pass/Fail Criteria:** Self-Check
 * **Test Type:** Directed SelfChk
 * **Coverage Method:** Functional Coverage
@@ -1170,7 +1173,8 @@
 * **Verification Goals**
   
   Chained cus_macc_long in flight  
-  cus_macc_long mixed with cus_acc_* in program order
+  cus_macc_long mixed with cus_acc_* in program order  
+  A killed cus_macc_long leaves acc unchanged
 * **Pass/Fail Criteria:** Self-Check
 * **Test Type:** Directed SelfChk
 * **Coverage Method:** Functional Coverage

@@ -398,13 +398,13 @@ subfeatures: !!omap
         ref_page: ''
         ref_section: ''
         ref_viewer: firefox
-        verif_goals: "Register operands:\n\nAll possible rd and read source registers are used."
+        verif_goals: "Register operands:\n\nAll possible rd and read source registers are used.\nThe source register that is not read has a pending write (read-after-write hazard) and does not stall the issue (register_read / rs_valid)"
         pfc: 3
         test_type: 3
         cov_method: 1
         cores: 56
         coverage_loc: 'uvme_cva6_pkg.cvxif_operands_cg'
-        comments: ''
+        comments: 'Directed test cvxif_raw_unread'
 - 009_CUS_ACC: !Subfeature
     name: 009_CUS_ACC
     tag: VP_CVXIF_F003_S009
@@ -420,13 +420,13 @@ subfeatures: !!omap
         ref_page: ''
         ref_section: ''
         ref_viewer: firefox
-        verif_goals: "Stateful execution:\n\nThe accumulator is only changed by committed instructions, in program order\nBack-to-back stateful instructions, and stateful after stateless and long-latency instructions"
+        verif_goals: "Stateful execution:\n\nThe accumulator is only changed by committed instructions, in program order\nA killed (wrong path, flushed) cus_acc_* leaves acc unchanged\nA cus_acc_* squashed by the flush of an older fence and replayed is applied once\nBack-to-back stateful instructions, and stateful after stateless and long-latency instructions"
         pfc: 1
         test_type: 1
         cov_method: 1
         cores: 56
         coverage_loc: 'uvme_cva6_pkg.cvxif_instr_cg'
-        comments: 'Directed test cvxif_stateful_long'
+        comments: 'Directed tests cvxif_stateful_long, cvxif_spec_kill, cvxif_spec_branch'
 - 010_CUS_LONG: !Subfeature
     name: 010_CUS_LONG
     tag: VP_CVXIF_F003_S010
@@ -442,7 +442,7 @@ subfeatures: !!omap
         ref_page: ''
         ref_section: ''
         ref_viewer: firefox
-        verif_goals: "Long latency and out-of-order results:\n\nSeveral long-latency instructions in flight\nResults returned out of program order (cus_wait with decreasing latencies)"
+        verif_goals: "Long latency and out-of-order results:\n\nSeveral long-latency instructions in flight\nResults returned out of program order (cus_wait with decreasing latencies)\nKill of an in-flight long-latency instruction"
         pfc: 1
         test_type: 1
         cov_method: 1
@@ -464,7 +464,7 @@ subfeatures: !!omap
         ref_page: ''
         ref_section: ''
         ref_viewer: firefox
-        verif_goals: "Chained cus_macc_long in flight\ncus_macc_long mixed with cus_acc_* in program order"
+        verif_goals: "Chained cus_macc_long in flight\ncus_macc_long mixed with cus_acc_* in program order\nA killed cus_macc_long leaves acc unchanged"
         pfc: 1
         test_type: 1
         cov_method: 1
