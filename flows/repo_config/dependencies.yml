@@ -50,6 +50,7 @@ submodule_patches:
       - "verif/patches/core-v-verif-axi5-atomic-read-data.patch"
       - "verif/patches/core-v-verif-axi5-exclusive-monitor.patch"
       - "verif/patches/core-v-verif-obi-slave-flush-sideband.patch"
+      - "verif/patches/core-v-verif-cvxif-widths.patch"
     reason: >
       uvma_axi_amo_synchronizer passes the memory value between the read and the
       write halves of an atomic through a non persistent SystemVerilog event.
@@ -89,6 +90,12 @@ submodule_patches:
       gntpar is derived in the interface from the gnt actually driven, forced
       grant included (OBI R-15). +obi_fetch_flush_ignore models a slave that
       ignores it. It is not an OBI signal and has no upstream counterpart.
+      The CV-X-IF agent fixes its interface widths (32-bit registers and
+      hartid, 3-bit id), which differ from the core on RV64 targets and on
+      targets with a 4-entry scoreboard (2-bit id); the packed structures are
+      then misaligned, and on RV64 the core hangs at the first offloaded
+      instruction. The patch makes them parameters, which the testbench sets
+      with UVMA_CVXIF_* defines.
       All are still present on core-v-verif master: drop each patch once
       fixed upstream.
   core/cache_subsystem/hpdcache:

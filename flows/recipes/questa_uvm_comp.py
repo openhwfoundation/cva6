@@ -20,9 +20,11 @@ from flows.utils.autocompletion import (
     TraceMode,
     autocompletion_target,
 )
+from flows.utils.uvm_testbench import core_v_verif_defines
 from flows.utils.target_config import (
     UVM_HIERS,
     dut_hier,
+    read_config_or_exit_rtl_param,
     read_config_or_exit_testbench_cfg,
 )
 
@@ -101,6 +103,10 @@ def questa_uvm_comp(
     # Get testbench config
     # l15 (OpenPiton L1.5) has no UVM agent: refused here
     cva6_hier = read_config_or_exit_testbench_cfg(target, report, supported=UVM_HIERS)
+    xlen = read_config_or_exit_rtl_param(target, "XLEN", report, repo_dir)
+    nr_scoreboard_entries = read_config_or_exit_rtl_param(
+        target, "NrScoreboardEntries", report, repo_dir
+    )
 
     # ==========================================================
     # CHECK PREREQUISITES
@@ -255,6 +261,7 @@ def questa_uvm_comp(
         "UNSUPPORTED_WITH",
         "QUESTA",
     ]
+    defines += core_v_verif_defines(xlen, nr_scoreboard_entries)
 
     # ==========================================================
     # STEP 1: CREATE LIBRARY (vlib)

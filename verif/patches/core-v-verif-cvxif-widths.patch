@@ -1,0 +1,49 @@
+diff --git a/lib/uvm_agents/uvma_cvxif/src/uvma_cvxif_pkg.sv b/lib/uvm_agents/uvma_cvxif/src/uvma_cvxif_pkg.sv
+index 60136bce..d87df591 100644
+--- a/lib/uvm_agents/uvma_cvxif/src/uvma_cvxif_pkg.sv
++++ b/lib/uvm_agents/uvma_cvxif/src/uvma_cvxif_pkg.sv
+@@ -26,13 +26,37 @@ package uvma_cvxif_pkg;
+ 
+    import uvm_pkg ::*;
+ 
+-   parameter int X_NUM_RS        = 2;
+-   parameter int X_ID_WIDTH      = 3;
+-   parameter int X_RFR_WIDTH     = 32;
+-   parameter int X_RFW_WIDTH     = 32;
+-   parameter int X_HARTID_WIDTH  = 32;
+-   parameter int X_DUALREAD      = 0;
+-   parameter int X_DUALWRITE     = 0;
++   // Interface parameters of the core, set by the testbench with the
++   // UVMA_CVXIF_<NAME> defines; the values below are used otherwise.
++`ifndef UVMA_CVXIF_X_NUM_RS
++  `define UVMA_CVXIF_X_NUM_RS 2
++`endif
++`ifndef UVMA_CVXIF_X_ID_WIDTH
++  `define UVMA_CVXIF_X_ID_WIDTH 3
++`endif
++`ifndef UVMA_CVXIF_X_RFR_WIDTH
++  `define UVMA_CVXIF_X_RFR_WIDTH 32
++`endif
++`ifndef UVMA_CVXIF_X_RFW_WIDTH
++  `define UVMA_CVXIF_X_RFW_WIDTH 32
++`endif
++`ifndef UVMA_CVXIF_X_HARTID_WIDTH
++  `define UVMA_CVXIF_X_HARTID_WIDTH 32
++`endif
++`ifndef UVMA_CVXIF_X_DUALREAD
++  `define UVMA_CVXIF_X_DUALREAD 0
++`endif
++`ifndef UVMA_CVXIF_X_DUALWRITE
++  `define UVMA_CVXIF_X_DUALWRITE 0
++`endif
++
++   parameter int X_NUM_RS        = `UVMA_CVXIF_X_NUM_RS;
++   parameter int X_ID_WIDTH      = `UVMA_CVXIF_X_ID_WIDTH;
++   parameter int X_RFR_WIDTH     = `UVMA_CVXIF_X_RFR_WIDTH;
++   parameter int X_RFW_WIDTH     = `UVMA_CVXIF_X_RFW_WIDTH;
++   parameter int X_HARTID_WIDTH  = `UVMA_CVXIF_X_HARTID_WIDTH;
++   parameter int X_DUALREAD      = `UVMA_CVXIF_X_DUALREAD;
++   parameter int X_DUALWRITE     = `UVMA_CVXIF_X_DUALWRITE;
+ 
+    parameter int MAX_ELEMENT_TO_DRIVE     = 3;
+    parameter int TIME_TO_WAIT_UNTIL_DRIVE     = 20;
