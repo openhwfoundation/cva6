@@ -36,7 +36,8 @@ def core_v_verif_defines(xlen, nr_scoreboard_entries):
     The CV-X-IF agent takes its interface widths from UVMA_CVXIF_*. The
     values follow core/include/build_config_pkg.sv:
     X_RFR_WIDTH, X_RFW_WIDTH and X_HARTID_WIDTH are XLEN, X_ID_WIDTH is the
-    width of a scoreboard index, X_NUM_RS is NrRgprPorts / NrIssuePorts = 2.
+    width of a scoreboard index, X_NUM_RS is NrRgprPorts / NrIssuePorts = 2,
+    and the issue and register interfaces are joint (X_ISSUE_REGISTER_SPLIT = 0).
     """
     id_width = max(1, (nr_scoreboard_entries - 1).bit_length())
     return [
@@ -45,4 +46,5 @@ def core_v_verif_defines(xlen, nr_scoreboard_entries):
         f"UVMA_CVXIF_X_HARTID_WIDTH={xlen}",
         f"UVMA_CVXIF_X_ID_WIDTH={id_width}",
         "UVMA_CVXIF_X_NUM_RS=2",
+        "UVMA_CVXIF_X_ISSUE_REGISTER_SPLIT=0",
     ]

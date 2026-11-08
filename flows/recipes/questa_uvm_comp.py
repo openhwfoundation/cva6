@@ -48,6 +48,11 @@ def questa_uvm_comp(
     comp_mode: CompMode = typer.Option(CompMode.rtl, help="Hardware compilation mode"),
     trace_mode: TraceMode = typer.Option(TraceMode.notrace, help="Trace mode"),
     tandem_enabled: bool = typer.Option(False, help="Enable spike tandem"),
+    cvxif_rtl_copro: bool = typer.Option(
+        False,
+        help="Instantiate the coprocessor of the target (CoproType) in the testbench, "
+        "the CV-X-IF agent only monitors it",
+    ),
     quiet: bool = typer.Option(
         False, "--quiet", "-q", help="Suppress output (errors only)"
     ),
@@ -63,6 +68,7 @@ def questa_uvm_comp(
             "comp_mode": comp_mode,
             "trace_mode": trace_mode,
             "tandem_enabled": tandem_enabled,
+            "cvxif_rtl_copro": cvxif_rtl_copro,
         },
         quiet=quiet,
     )
@@ -258,6 +264,7 @@ def questa_uvm_comp(
         "UVM",
         "HPDCACHE_ASSERT_OFF=1",
         f"SPIKE_TANDEM={int(tandem_enabled)}",
+        f"CVXIF_RTL_COPRO={int(cvxif_rtl_copro)}",
         "UNSUPPORTED_WITH",
         "QUESTA",
     ]
@@ -474,6 +481,7 @@ def questa_uvm_comp(
             "comp_mode": comp_mode,
             "trace_mode": trace_mode,
             "tandem_enabled": tandem_enabled,
+            "cvxif_rtl_copro": cvxif_rtl_copro,
         },
         report=report,
     )

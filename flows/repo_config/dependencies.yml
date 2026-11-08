@@ -51,6 +51,7 @@ submodule_patches:
       - "verif/patches/core-v-verif-axi5-exclusive-monitor.patch"
       - "verif/patches/core-v-verif-obi-slave-flush-sideband.patch"
       - "verif/patches/core-v-verif-cvxif-widths.patch"
+      - "verif/patches/core-v-verif-cvxif-coprocessor.patch"
     reason: >
       uvma_axi_amo_synchronizer passes the memory value between the read and the
       write halves of an atomic through a non persistent SystemVerilog event.
@@ -96,6 +97,17 @@ submodule_patches:
       then misaligned, and on RV64 the core hangs at the first offloaded
       instruction. The patch makes them parameters, which the testbench sets
       with UVMA_CVXIF_* defines.
+      The CV-X-IF agent answers an offloaded instruction from the request of a
+      single cycle and returns its result with the issue response, which fails
+      as soon as the commit transaction comes later than the issue (allowed by
+      CV-X-IF, and done by a processor executing speculatively). The patch
+      replaces its driver by a coprocessor that implements the protocol of
+      CV-X-IF v1.0.0 (commit and kill of every issued instruction, in batches
+      and for ids it never accepted, one result per committed instruction,
+      never before its commit, held until result_ready, any order, split or
+      joint issue and register interfaces) and takes the instructions from a
+      model object the environment provides; a passive agent only monitors a
+      coprocessor of the design.
       All are still present on core-v-verif master: drop each patch once
       fixed upstream.
   core/cache_subsystem/hpdcache:

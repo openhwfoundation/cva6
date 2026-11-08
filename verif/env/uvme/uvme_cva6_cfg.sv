@@ -198,6 +198,8 @@ class uvme_cva6_cfg_c extends uvma_core_cntrl_cfg_c;
       else {
          cvxif_cfg.enabled_cvxif == 'h0;
       }
+      // The coprocessor of the target drives the interface: the agent monitors it
+      cvxif_cfg.is_active == (CVXIF_RTL_COPRO ? UVM_PASSIVE : UVM_ACTIVE);
    }
 
    constraint mem_sel_cons {

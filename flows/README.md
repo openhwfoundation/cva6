@@ -763,6 +763,7 @@ Compile and elaborate the VCS UVM simulation.
   - `compact`: Minimal traces
   - `notrace`: No waveform generation
 - `--tandem-enabled / --no-tandem-enabled` - Enable SPIKE tandem verification (default: disabled)
+- `--cvxif-rtl-copro / --no-cvxif-rtl-copro` - Instantiate the coprocessor of the target (`CoproType`) in the testbench; the CV-X-IF agent then only monitors it. By default the agent emulates a CV-X-IF v1.0.0 coprocessor (default: disabled)
 - `--sim-profile / --no-sim-profile` - Enable simulation profiling (default: disabled)
 
 **Example:**

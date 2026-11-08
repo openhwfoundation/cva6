@@ -27,7 +27,7 @@ subfeatures: !!omap
         test_type: 3
         cov_method: 1
         cores: 56
-        coverage_loc: ''
+        coverage_loc: 'uvme_cva6_pkg.cvxif_operands_cg'
         comments: ''
     - '001': !VerifItem
         name: '001'
@@ -84,7 +84,7 @@ subfeatures: !!omap
         test_type: 3
         cov_method: 1
         cores: 56
-        coverage_loc: ''
+        coverage_loc: 'uvme_cva6_pkg.cvxif_instr_cg'
         comments: ''
 - 003_CUS_S_ADD: !Subfeature
     name: 003_CUS_S_ADD
@@ -243,7 +243,7 @@ subfeatures: !!omap
         test_type: 3
         cov_method: 1
         cores: 56
-        coverage_loc: ''
+        coverage_loc: 'uvme_cva6_pkg.cvxif_operands_cg'
         comments: ''
     - '001': !VerifItem
         name: '001'
@@ -344,7 +344,7 @@ subfeatures: !!omap
         test_type: 3
         cov_method: 1
         cores: 56
-        coverage_loc: ''
+        coverage_loc: 'uvme_cva6_pkg.cvxif_operands_cg'
         comments: ''
     - '001': !VerifItem
         name: '001'
@@ -403,7 +403,7 @@ subfeatures: !!omap
         test_type: 3
         cov_method: 1
         cores: 56
-        coverage_loc: ''
+        coverage_loc: 'uvme_cva6_pkg.cvxif_operands_cg'
         comments: ''
 - 009_CUS_ACC: !Subfeature
     name: 009_CUS_ACC
@@ -425,7 +425,7 @@ subfeatures: !!omap
         test_type: 1
         cov_method: 1
         cores: 56
-        coverage_loc: ''
+        coverage_loc: 'uvme_cva6_pkg.cvxif_instr_cg'
         comments: 'Directed test cvxif_stateful_long'
 - 010_CUS_LONG: !Subfeature
     name: 010_CUS_LONG
@@ -447,7 +447,7 @@ subfeatures: !!omap
         test_type: 1
         cov_method: 1
         cores: 56
-        coverage_loc: ''
+        coverage_loc: 'uvme_cva6_pkg.cvxif_instr_cg'
         comments: 'Directed test cvxif_stateful_long'
 - 011_CUS_MACC_LONG: !Subfeature
     name: 011_CUS_MACC_LONG
@@ -469,7 +469,7 @@ subfeatures: !!omap
         test_type: 1
         cov_method: 1
         cores: 56
-        coverage_loc: ''
+        coverage_loc: 'uvme_cva6_pkg.cvxif_instr_cg'
         comments: 'Directed test cvxif_stateful_long'
 - 012_CUS_COMPRESSED: !Subfeature
     name: 012_CUS_COMPRESSED
@@ -491,7 +491,7 @@ subfeatures: !!omap
         test_type: 3
         cov_method: 1
         cores: 56
-        coverage_loc: ''
+        coverage_loc: 'uvme_cva6_pkg.cvxif_instr_cg'
         comments: 'Only offloaded on targets where the core does not decode the encoding itself (c.fsw / c.sd)'
 vptool_gitrev: '$Id: b0efb3ae3f9057b71a577d43c2b77f1cfb2ef82f $'
 io_fmt_gitrev: '$Id: 7ee5d68801f5498a957bcbe23fcad87817a364c5 $'

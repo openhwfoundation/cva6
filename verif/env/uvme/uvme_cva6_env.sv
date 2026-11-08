@@ -323,6 +323,9 @@ function void uvme_cva6_env_c::assign_cfg();
    uvm_config_db#(uvma_interrupt_cfg_c)::set(this, "*interrupt_agent", "cfg", cfg.interrupt_cfg);
 
    uvm_config_db#(uvma_cvxif_cfg_c)::set(this, "*cvxif_agent", "cfg", cfg.cvxif_cfg);
+   uvm_config_db#(uvma_cvxif_copro_model_c)::set(
+      this, "*cvxif_agent*", "model",
+      uvme_cvxif_example_model_c::type_id::create("cvxif_model"));
 
 endfunction: assign_cfg
 
@@ -485,7 +488,6 @@ function void uvme_cva6_env_c::assemble_vsequencer();
      end
    end
    vsequencer.interrupt_sequencer  = interrupt_agent.sequencer;
-   vsequencer.cvxif_vsequencer     = cvxif_agent.vsequencer;
 
 endfunction: assemble_vsequencer
 
@@ -519,12 +521,6 @@ task uvme_cva6_env_c::run_phase(uvm_phase phase);
             interrupt_seq = uvma_interrupt_seq_c::type_id::create("interrupt_seq");
             interrupt_seq.start(interrupt_agent.sequencer);
          end
-      end
-
-      begin
-            uvme_cvxif_vseq_c  cvxif_vseq;
-            cvxif_vseq = uvme_cvxif_vseq_c::type_id::create("cvxif_vseq");
-            cvxif_vseq.start(cvxif_agent.vsequencer);
       end
 
       begin : spawn_obi_instr_fw_preload_thread
@@ -622,6 +618,10 @@ function void uvme_cva6_env_c::connect_coverage_model();
 
    if(cfg.interrupt_cfg.cov_model_enabled) begin
       isacov_agent.monitor.ap.connect(cov_model.interrupt_covg.mon_trn_fifo.analysis_export);
+   end
+
+   if (RTLCVA6Cfg.CvxifEn && cfg.cvxif_cfg.cov_model_enabled) begin
+      cvxif_agent.monitor.req_ap.connect(cov_model.cvxif_covg.req_item_fifo.analysis_export);
    end
 
 endfunction: connect_coverage_model

@@ -1,0 +1,1458 @@
+diff --git a/lib/uvm_agents/uvma_cvxif/README.md b/lib/uvm_agents/uvma_cvxif/README.md
+index 46ecde81..b726458c 100644
+--- a/lib/uvm_agents/uvma_cvxif/README.md
++++ b/lib/uvm_agents/uvma_cvxif/README.md
+@@ -1,34 +1,30 @@
+ - The agent is developed referring to the Spec in the link below:
+   - https://github.com/openhwgroup/core-v-xif/blob/43dc03563e0c79cc55922f653406a9f122f61e80/docs/source/x_ext.rst
+ 
+-- cvxif_pkg.sv is a package, in the core directory, where the cvxif interface signals are described.
+-  So, to be able to use the cvxif agent you need to have this package.
++- Interface parameters: X_NUM_RS, X_ID_WIDTH, X_RFR_WIDTH, X_RFW_WIDTH, X_HARTID_WIDTH,
++  X_DUALREAD, X_DUALWRITE and X_ISSUE_REGISTER_SPLIT are set with the UVMA_CVXIF_<NAME>
++  defines; they must match the processor.
+ 
+-- Instructions supported by the agent:
+-  - CUS-ADD     : does rs1 + rs2, and writeback the result.
+-  - CUS-ADD-RS3 : if X_NUM_RS==3, it does rs1 + rs2 + rs3 else it does rs1 + rs2, and writeback the result.
+-  - CUS-NOP     : does nothing on CPU side, cus-nop doesn't require a writeback.
+-  - CUS-M-ADD   : does RISC-V ADD if CPU is in Machine mode else illegal instruction.
+-  - CUS-S-ADD   : does RISC-V ADD if CPU is in Supervisor or Machine mode else illegal instruction.
+-  - CUS-ADD-MULT: does a multi-cycle RISCV ADD.
+-  - CUS-EXC     : does nothing but raises an exception in the coprocessor (result.exc=1).
+-  - CUS-NOP-EXC : does nothing but informe that the copro can have an exception (issue_resp.exc=1).
+-  - CUS-ISS-EXC : does nothing but raises an exception in the coprocessor, after signaling via issue_resp the possibility to have the exception.
+-Note: This custom XIF Instructions are used to test different functionalities of the interface itself (used just for test; they are not specific for a coprocessor).
++- Active agent (cfg.is_active = UVM_ACTIVE): the agent is the coprocessor (uvma_cvxif_copro_drv_c).
++  - implements the coprocessor side of CV-X-IF v1.0.0 without the memory interfaces nor the
++    ECS extension:
++    - compressed and issue responses combinational in the request; an instruction is
++      accepted once the registers it reads are valid (X_ISSUE_REGISTER_SPLIT = 0), or takes
++      its operands from a later register transaction (X_ISSUE_REGISTER_SPLIT = 1);
++    - every issued instruction, accepted or rejected, waits for a commit transaction; a
++      commit with commit_kill = 0 covers the named instruction and every older one, a kill
++      the named one and every younger uncommitted one; an id the coprocessor never saw is
++      placed by the ordering of the ids (several coprocessors on one interface);
++    - one result per committed accepted instruction, never before its commit, in any
++      order, held until result_ready.
++  - what the instructions are and compute comes from a uvma_cvxif_copro_model_c, given in
++    the uvm_config_db as "model"; the default model rejects every instruction.
++  - test/uvma_cvxif_copro_drv_tb.sv checks it standalone against the specification.
+ 
+-- Issue response:
+-  - the issue response of each instruction is generated in the sequence (uvma_cvxif_seq.sv).
+-  - issue response is driven at the same clk cycle as the issue request
+-
+-- Result response:
+-  - the agent drives the result response one clk cycle after the issue request
+-  - the result response is generated in uvma_cvxif_seq.sv
+-
+-- Test example for CVA6:
+-  - in cva6/tests/custom/cv_xif example of tests that offload the different custom xif instructions described above.
+-  - to execute a test, use testlist_cvxif.yaml
++- Passive agent (cfg.is_active = UVM_PASSIVE): a coprocessor of the design drives the
++  interface; the agent monitors it (coverage, assertions).
+ 
+ - Functional coverage is supported, the coverage of some scenarios are measured with assertion coverage,
+   and the toggle of some signals are measured in covergroups (at uvma_cvxif_cov_model_c component).
+ 
+-- Compressed Interface, Memory Interface and Memory Result Interface are not supported.
++- Memory Interface and Memory Result Interface are not supported.
+diff --git a/lib/uvm_agents/uvma_cvxif/src/comps/uvma_cvxif_agent.sv b/lib/uvm_agents/uvma_cvxif/src/comps/uvma_cvxif_agent.sv
+index b85886ec..4cc58318 100644
+--- a/lib/uvm_agents/uvma_cvxif/src/comps/uvma_cvxif_agent.sv
++++ b/lib/uvm_agents/uvma_cvxif/src/comps/uvma_cvxif_agent.sv
+@@ -16,8 +16,7 @@ class uvma_cvxif_agent_c extends uvm_agent;
+ 
+    // Components
+    uvma_cvxif_mon_c          monitor;
+-   uvma_cvxif_vsqr_c         vsequencer;
+-   uvma_cvxif_drv_c          driver;
++   uvma_cvxif_copro_drv_c    copro_driver;
+    uvma_cvxif_cov_model_c    cov_model;
+ 
+    // Objects
+@@ -139,8 +138,9 @@ endfunction : retrieve_vif
+ function void uvma_cvxif_agent_c::create_components();
+ 
+    monitor    = uvma_cvxif_mon_c ::type_id::create("monitor"  , this);
+-   vsequencer = uvma_cvxif_vsqr_c ::type_id::create("vsequencer", this);
+-   driver     = uvma_cvxif_drv_c ::type_id::create("driver"   , this);
++   if (cfg.is_active == UVM_ACTIVE) begin
++      copro_driver = uvma_cvxif_copro_drv_c::type_id::create("copro_driver", this);
++   end
+    if (cfg.cov_model_enabled) begin
+       cov_model  = uvma_cvxif_cov_model_c ::type_id::create("cov_model"   , this);
+    end
+@@ -149,13 +149,11 @@ endfunction : create_components
+ 
+ function void uvma_cvxif_agent_c::connect_sequencer_and_driver();
+ 
+-   driver.seq_item_port.connect(vsequencer.seq_item_export);
+ 
+ endfunction : connect_sequencer_and_driver
+ 
+ function void uvma_cvxif_agent_c::connect_analysis_ports();
+ 
+-   monitor.req_ap.connect(vsequencer.mm_req_fifo.analysis_export);
+ 
+ endfunction : connect_analysis_ports
+ 
+diff --git a/lib/uvm_agents/uvma_cvxif/src/comps/uvma_cvxif_copro_drv.sv b/lib/uvm_agents/uvma_cvxif/src/comps/uvma_cvxif_copro_drv.sv
+new file mode 100644
+index 00000000..555689b5
+--- /dev/null
++++ b/lib/uvm_agents/uvma_cvxif/src/comps/uvma_cvxif_copro_drv.sv
+@@ -0,0 +1,370 @@
++// Copyright 2026 Thales DIS France SAS
++//
++// SPDX-License-Identifier: SHL-0.51
++//
++// Copyright and related rights are licensed under the Solderpad Hardware License, Version 0.51
++// (the "License"); you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at http://solderpad.org/licenses/SHL-0.51.
++// Unless required by applicable law or agreed to in writing, software, hardware and materials
++// distributed under this License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
++// CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language
++// governing permissions and limitations under the License.
++//
++// Contributors:
++//   Yannick Casamatta, Thales - Original Author
++
++
++`ifndef __UVMA_CVXIF_COPRO_DRV_SV__
++`define __UVMA_CVXIF_COPRO_DRV_SV__
++
++
++/**
++ * Coprocessor side of the CV-X-IF v1.0.0 interface (docs/source/x_ext.rst),
++ * without the memory interfaces nor the ECS extension.
++ *
++ * The protocol is handled here; what an instruction is and computes comes
++ * from a uvma_cvxif_copro_model_c.
++ *
++ * - Compressed and issue interfaces: the response is combinational in the
++ *   request, so a retracted or changed request is never answered for the
++ *   wrong instruction. With X_ISSUE_REGISTER_SPLIT = 0 an instruction is
++ *   accepted once every register it reads is valid (rs_valid).
++ * - Register interface: with X_ISSUE_REGISTER_SPLIT = 1, register_ready is 1
++ *   and the operands of an accepted instruction come with a later register
++ *   transaction, in any order, before or after its commit.
++ * - Every instruction whose issue transaction completed, accepted or
++ *   rejected, is kept in issue order (per hart) until a commit transaction
++ *   marks it. A commit with commit_kill = 0 makes it and every older one of
++ *   the same hart non-speculative; with commit_kill = 1 it kills it and every
++ *   younger one not yet committed. The id of a commit transaction need not be
++ *   pending here (an instruction already marked, or one this coprocessor
++ *   never saw): it is placed by the ordering of the ids, incremental from one
++ *   issue to the next with at most one wrap since the oldest in-flight one.
++ *   An id between the oldest pending and the last issued one is placed among
++ *   them; any other id is older than every pending one, as an id issued later
++ *   would follow the last issued one.
++ * - Result interface: exactly one result per accepted instruction that is
++ *   committed and not killed, never before its commit nor its register
++ *   transaction; results may be returned out of order; result_valid and
++ *   result are held until result_ready.
++ */
++class uvma_cvxif_copro_drv_c extends uvm_component;
++
++   typedef struct {
++      uvma_cvxif_hartid_t         hartid;
++      uvma_cvxif_id_t             id;
++      logic [31:0]                instr;
++      bit                         accepted;
++      bit                         committed;
++      bit                         has_regs;
++      uvma_cvxif_readregflags_t   register_read;
++      uvma_cvxif_rs_t             rs;
++      uvma_cvxif_writeregflags_t  writeback;
++   } instr_t;
++
++   typedef struct {
++      x_result_t    result;
++      int unsigned  ready_cycle;
++   } result_t;
++
++   uvma_cvxif_cfg_c          cfg;
++   uvma_cvxif_cntxt_c        cntxt;
++   uvma_cvxif_copro_model_c  model;
++
++   // Issued instructions not yet committed or killed, in issue order
++   instr_t       pending[$];
++   // Committed accepted instructions waiting for their operands
++   instr_t       wait_regs[$];
++   // Results ready to be sent once their latency elapsed
++   result_t      results[$];
++   // Last issued id of each hart
++   uvma_cvxif_id_t  last_id[uvma_cvxif_hartid_t];
++   int unsigned  cycle;
++
++   string info_tag = "CVXIF_COPRO";
++
++   `uvm_component_utils_begin(uvma_cvxif_copro_drv_c)
++      `uvm_field_object(cfg  , UVM_DEFAULT | UVM_REFERENCE)
++      `uvm_field_object(cntxt, UVM_DEFAULT | UVM_REFERENCE)
++      `uvm_field_object(model, UVM_DEFAULT | UVM_REFERENCE)
++   `uvm_component_utils_end
++
++   function new(string name="uvma_cvxif_copro_drv", uvm_component parent=null);
++      super.new(name, parent);
++   endfunction : new
++
++   extern virtual function void build_phase(uvm_phase phase);
++   extern virtual task run_phase(uvm_phase phase);
++
++   // Combinational answer of the compressed, issue and register interfaces
++   extern virtual task drive_responses();
++   // Clocked part: issue and register transactions, commit, then results
++   extern virtual task track_transactions();
++   extern virtual function void drive_result();
++   extern virtual function void clear();
++
++   extern virtual function void take_operands(ref instr_t i, input x_register_t regs);
++   extern virtual function void on_issue(x_issue_req_t req, x_issue_resp_t resp, x_register_t regs);
++   extern virtual function void on_register(x_register_t regs);
++   extern virtual function void on_commit(x_commit_t commit);
++   extern virtual function void execute(instr_t i);
++
++endclass : uvma_cvxif_copro_drv_c
++
++
++function void uvma_cvxif_copro_drv_c::build_phase(uvm_phase phase);
++
++   super.build_phase(phase);
++
++   void'(uvm_config_db#(uvma_cvxif_cfg_c)::get(this, "", "cfg", cfg));
++   if (cfg == null) `uvm_fatal("CFG", "Configuration handle is null")
++   void'(uvm_config_db#(uvma_cvxif_cntxt_c)::get(this, "", "cntxt", cntxt));
++   if (cntxt == null) `uvm_fatal("CNTXT", "Context handle is null")
++   // With enabled_cvxif = 0, the default model: every instruction is rejected
++   if (cfg.enabled_cvxif) void'(uvm_config_db#(uvma_cvxif_copro_model_c)::get(this, "", "model", model));
++   if (model == null) model = uvma_cvxif_copro_model_c::type_id::create("model");
++
++endfunction : build_phase
++
++
++task uvma_cvxif_copro_drv_c::run_phase(uvm_phase phase);
++
++   super.run_phase(phase);
++
++   cntxt.vif.result_valid = 0;
++   cntxt.vif.result       = '0;
++   fork
++      drive_responses();
++      track_transactions();
++   join_none
++
++endtask : run_phase
++
++
++task uvma_cvxif_copro_drv_c::drive_responses();
++
++   forever begin
++      x_compressed_resp_t         cresp;
++      x_issue_resp_t              iresp;
++      logic                       iready;
++      uvma_cvxif_writeregflags_t  wb;
++      uvma_cvxif_readregflags_t   rr;
++      logic [31:0]                instr32;
++
++      // Compressed interface: only a valid 16-bit encoding may be accepted
++      cresp = '0;
++      if (cntxt.vif.compressed_valid && cntxt.vif.compressed_req.instr[1:0] != 2'b11) begin
++         cresp.accept = model.compressed(cntxt.vif.compressed_req.hartid,
++                                         cntxt.vif.compressed_req.instr, instr32);
++         if (cresp.accept) cresp.instr = instr32;
++      end
++      cntxt.vif.compressed_resp  = cresp;
++      cntxt.vif.compressed_ready = 1'b1;
++
++      // Issue interface
++      iresp  = '0;
++      iready = 1'b1;
++      if (cntxt.vif.issue_valid && model.issue(cntxt.vif.issue_req.hartid,
++                                               cntxt.vif.issue_req.instr, wb, rr)) begin
++         iresp.accept        = 1'b1;
++         iresp.writeback     = wb;
++         iresp.register_read = rr;
++         // Without split, the registers come with the issue: wait for the read ones
++         if (!X_ISSUE_REGISTER_SPLIT) iready = ((rr & cntxt.vif.register.rs_valid) == rr);
++      end
++      cntxt.vif.issue_resp  = iresp;
++      cntxt.vif.issue_ready = iready;
++
++      // Register interface
++      cntxt.vif.register_ready = X_ISSUE_REGISTER_SPLIT ? 1'b1 : iready;
++
++      @(cntxt.vif.compressed_valid, cntxt.vif.compressed_req, cntxt.vif.issue_valid,
++        cntxt.vif.issue_req, cntxt.vif.register_valid, cntxt.vif.register);
++   end
++
++endtask : drive_responses
++
++
++task uvma_cvxif_copro_drv_c::track_transactions();
++
++   forever begin
++      @(posedge cntxt.vif.clk);
++      if (!cntxt.vif.reset_n) begin
++         clear();
++         cntxt.vif.result_valid <= 1'b0;
++         cntxt.vif.result       <= '0;
++         continue;
++      end
++      cycle++;
++      // Order within a cycle: the issue transaction first, then the register
++      // transaction (same cycle without split), then the commit, which may
++      // name the instruction issued in the same cycle
++      if (cntxt.vif.issue_valid && cntxt.vif.issue_ready)
++         on_issue(cntxt.vif.issue_req, cntxt.vif.issue_resp, cntxt.vif.register);
++      if (X_ISSUE_REGISTER_SPLIT && cntxt.vif.register_valid && cntxt.vif.register_ready)
++         on_register(cntxt.vif.register);
++      if (cntxt.vif.commit_valid)
++         on_commit(cntxt.vif.commit_req);
++      drive_result();
++   end
++
++endtask : track_transactions
++
++
++// Result interface, after the transactions of the cycle: a result may start
++// in the cycle that follows its commit transaction
++function void uvma_cvxif_copro_drv_c::drive_result();
++
++   int idx = -1;
++
++   // A result is held until the processor takes it
++   if (cntxt.vif.result_valid && !cntxt.vif.result_ready) return;
++   // Oldest result whose latency elapsed: out of order if latencies differ
++   foreach (results[k]) if (idx < 0 && results[k].ready_cycle <= cycle) idx = k;
++   if (idx >= 0) begin
++      cntxt.vif.result_valid <= 1'b1;
++      cntxt.vif.result       <= results[idx].result;
++      results.delete(idx);
++   end
++   else begin
++      cntxt.vif.result_valid <= 1'b0;
++      cntxt.vif.result       <= '0;
++   end
++
++endfunction : drive_result
++
++
++function void uvma_cvxif_copro_drv_c::clear();
++
++   pending.delete();
++   wait_regs.delete();
++   results.delete();
++   last_id.delete();
++   model.reset();
++
++endfunction : clear
++
++
++// Source operands of an accepted instruction: only the registers it reads
++function void uvma_cvxif_copro_drv_c::take_operands(ref instr_t i, input x_register_t regs);
++
++   i.rs = '0;
++   for (int k = 0; k < X_NUM_RS; k++) if (i.register_read[k]) i.rs[k] = regs.rs[k];
++   i.has_regs = 1;
++
++endfunction : take_operands
++
++
++function void uvma_cvxif_copro_drv_c::on_issue(x_issue_req_t req, x_issue_resp_t resp,
++                                               x_register_t regs);
++
++   instr_t i;
++
++   i.hartid    = req.hartid;
++   i.id        = req.id;
++   i.instr     = req.instr;
++   i.accepted  = resp.accept;
++   i.committed     = 0;
++   i.writeback     = resp.accept ? resp.writeback : '0;
++   i.register_read = resp.accept ? resp.register_read : '0;
++   i.rs            = '0;
++   i.has_regs      = !resp.accept;
++   // Without split, the registers come with the issue transaction
++   if (resp.accept && !X_ISSUE_REGISTER_SPLIT) take_operands(i, regs);
++   pending.push_back(i);
++   last_id[req.hartid] = req.id;
++   `uvm_info(info_tag, $sformatf("Issue id %0d %s, instr 0x%08h (%0d pending)", i.id,
++             i.accepted ? "accepted" : "rejected", i.instr, pending.size()), UVM_HIGH)
++
++endfunction : on_issue
++
++
++function void uvma_cvxif_copro_drv_c::on_register(x_register_t regs);
++
++   // Operands of an accepted instruction, still pending or already committed
++   foreach (pending[k]) begin
++      if (pending[k].accepted && !pending[k].has_regs && pending[k].id == regs.id
++          && pending[k].hartid == regs.hartid) begin
++         take_operands(pending[k], regs);
++         return;
++      end
++   end
++   foreach (wait_regs[k]) begin
++      if (wait_regs[k].id == regs.id && wait_regs[k].hartid == regs.hartid) begin
++         instr_t i = wait_regs[k];
++         take_operands(i, regs);
++         wait_regs.delete(k);
++         execute(i);
++         return;
++      end
++   end
++
++endfunction : on_register
++
++
++function void uvma_cvxif_copro_drv_c::on_commit(x_commit_t commit);
++
++   uvma_cvxif_id_t oldest, dist_commit;
++   int             first = -1;
++   bit             in_window;
++
++   // Distance of an id to the oldest pending instruction of the hart, in
++   // issue order (ids grow from it, with at most one wrap)
++   foreach (pending[k]) begin
++      if (first < 0 && pending[k].hartid == commit.hartid) first = k;
++   end
++   if (first < 0) return;  // nothing pending for this hart
++   oldest      = pending[first].id;
++   dist_commit = commit.id - oldest;
++   in_window   = dist_commit <= uvma_cvxif_id_t'(last_id[commit.hartid] - oldest);
++
++   if (!commit.commit_kill) begin
++      // Non-speculative: the named instruction and every older one, in order.
++      // An id outside the window is older than every pending one: none.
++      if (!in_window) return;
++      for (int k = 0; k < pending.size(); ) begin
++         if (pending[k].hartid == commit.hartid
++             && uvma_cvxif_id_t'(pending[k].id - oldest) <= dist_commit) begin
++            instr_t i = pending[k];
++            pending.delete(k);
++            if (!i.accepted) continue;
++            i.committed = 1;
++            if (i.has_regs) execute(i);
++            else wait_regs.push_back(i);
++         end
++         else k++;
++      end
++   end
++   else begin
++      // Kill: the named instruction and every younger one not yet committed.
++      // An id outside the window is older than every pending one: all.
++      for (int k = pending.size() - 1; k >= 0; k--) begin
++         if (pending[k].hartid != commit.hartid) continue;
++         if (!in_window || uvma_cvxif_id_t'(pending[k].id - oldest) >= dist_commit) begin
++            `uvm_info(info_tag, $sformatf("Kill id %0d", pending[k].id), UVM_HIGH)
++            pending.delete(k);
++         end
++      end
++   end
++
++endfunction : on_commit
++
++
++function void uvma_cvxif_copro_drv_c::execute(instr_t i);
++
++   result_t r;
++
++   r.result        = '0;
++   r.result.hartid = i.hartid;
++   r.result.id     = i.id;
++   r.result.rd     = i.instr[11:7];
++   r.result.we     = i.writeback;
++   r.result.data   = model.execute(i.hartid, i.instr, i.rs);
++   r.ready_cycle   = cycle + model.latency(i.hartid, i.instr, i.rs);
++   results.push_back(r);
++   `uvm_info(info_tag, $sformatf("Commit id %0d: result 0x%0h", i.id, r.result.data), UVM_HIGH)
++
++endfunction : execute
++
++
++`endif // __UVMA_CVXIF_COPRO_DRV_SV__
+diff --git a/lib/uvm_agents/uvma_cvxif/src/comps/uvma_cvxif_drv.sv b/lib/uvm_agents/uvma_cvxif/src/comps/uvma_cvxif_drv.sv
+deleted file mode 100644
+index e8f75d7e..00000000
+--- a/lib/uvm_agents/uvma_cvxif/src/comps/uvma_cvxif_drv.sv
++++ /dev/null
+@@ -1,418 +0,0 @@
+-// Copyright 2021 Thales DIS design services SAS
+-//
+-// Licensed under the Solderpad Hardware Licence, Version 2.0 (the "License");
+-// you may not use this file except in compliance with the License.
+-// SPDX-License-Identifier: Apache-2.0 WITH SHL-2.0
+-// You may obtain a copy of the License at https://solderpad.org/licenses/
+-//
+-// Original Author: Zineb EL KACIMI (zineb.el-kacimi@external.thalesgroup.com)
+-
+-
+-`ifndef __UVMA_CVXIF_DRV_SV__
+-`define __UVMA_CVXIF_DRV_SV__
+-
+-
+-class uvma_cvxif_drv_c extends uvm_driver #(uvma_cvxif_resp_item_c);
+-
+-   uvma_cvxif_resp_item_c resp_item;
+-
+-   // Objects
+-   uvma_cvxif_cfg_c    cfg;
+-   uvma_cvxif_cntxt_c  cntxt;
+-
+-   int unsigned TIMEOUT = 0;
+-
+-   `uvm_component_utils_begin(uvma_cvxif_drv_c)
+-      `uvm_field_object(cfg   , UVM_DEFAULT)
+-      `uvm_field_object(cntxt , UVM_DEFAULT)
+-   `uvm_component_utils_end
+-
+-   string info_tag = "CVXIF_DRV";
+-
+-   uvma_cvxif_resp_item_c resp_item_queue[$];
+-   uvma_cvxif_resp_item_c res_item;
+-
+-   extern function new(string name="uvma_cvxif_drv", uvm_component parent=null);
+-
+-   extern virtual function void build_phase(uvm_phase phase);
+-
+-   extern virtual task reset_phase(uvm_phase phase);
+-
+-   extern virtual task run_phase(uvm_phase phase);
+-
+-   //Generate randomly the issue_ready signal
+-   extern virtual task gen_slv_random_ready();
+-
+-   //Drive response
+-   extern virtual task drv_slv_resp(input uvma_cvxif_resp_item_c item);
+-
+-   //Reject issue request
+-   extern virtual task reject_slv_resp();
+-
+-   //Drive issue response
+-   extern virtual task drv_issue_resp(input uvma_cvxif_resp_item_c item);
+-
+-   //Drive compressed response
+-   extern virtual task drv_compressed_resp(input uvma_cvxif_resp_item_c item);
+-
+-   //De-assert issue response
+-   extern virtual task deassert_issue_resp();
+-
+-   //De-assert compressed response
+-   extern virtual task deassert_compressed_resp();
+-
+-   //Drive result response
+-   extern virtual task drv_slv_result_resp(input uvma_cvxif_resp_item_c item);
+-
+-   //De-assert result signals
+-   extern virtual task deassert_slv_result();
+-
+-   //Called by run_phase() while agent is in pre-reset state.
+-   extern task drv_cvxif_pre_reset();
+-
+-   //Called by run_phase() while agent is in reset state.
+-   extern task drv_cvxif_in_reset();
+-
+-   //Called by run_phase() while agent is in post-reset state.
+-   extern task drv_cvxif_post_reset();
+-
+-   //Drive result in order
+-   extern task drv_result_in_order();
+-
+-   //Drive result out of order
+-   extern task drv_result_out_of_order();
+-
+-endclass : uvma_cvxif_drv_c
+-
+-function uvma_cvxif_drv_c::new(string name="uvma_cvxif_drv", uvm_component parent=null);
+-
+-   super.new(name, parent);
+-
+-endfunction : new
+-
+-function void uvma_cvxif_drv_c::build_phase(uvm_phase phase);
+-
+-   super.build_phase(phase);
+-
+-   void'(uvm_config_db#(uvma_cvxif_cfg_c)::get(this, "", "cfg", cfg));
+-   if (cfg == null) begin
+-      `uvm_fatal("CFG", "Configuration handle is null")
+-   end
+-   uvm_config_db#(uvma_cvxif_cfg_c)::set(this, "*", "cfg", cfg);
+-
+-   void'(uvm_config_db#(uvma_cvxif_cntxt_c)::get(this, "", "cntxt", cntxt));
+-   if (cntxt == null) begin
+-      `uvm_fatal("CNTXT", "Context handle is null")
+-   end
+-   uvm_config_db#(uvma_cvxif_cntxt_c)::set(this, "*", "cntxt", cntxt);
+-
+-endfunction : build_phase
+-
+-task uvma_cvxif_drv_c::reset_phase(uvm_phase phase);
+-
+-   // init value of slave
+-   cntxt.vif.commit_valid             <= 0;
+-   cntxt.vif.commit_req.commit_kill   <= 0;
+-   cntxt.vif.commit_req.id            <= 0;
+-
+-   cntxt.vif.issue_valid              <= 0;
+-   cntxt.vif.issue_req.hartid         <= 0;
+-   cntxt.vif.issue_req.id             <= 0;
+-   cntxt.vif.issue_req.instr          <= 0;
+-								      
+-   cntxt.vif.register_valid           <= 0;
+-   cntxt.vif.register.hartid          <= 0;
+-   cntxt.vif.register.id              <= 0;
+-   cntxt.vif.register.rs_valid        <= 0;
+-
+-   cntxt.vif.compressed_valid         <= 0;
+-   cntxt.vif.compressed_req.hartid    <= 0;
+-   cntxt.vif.compressed_req.instr     <= 0;
+-
+-endtask
+-
+-
+-task uvma_cvxif_drv_c::run_phase(uvm_phase phase);
+-
+-   super.run_phase(phase);
+-
+-   //Initial the interface before the CPU start
+-   deassert_issue_resp();
+-   deassert_compressed_resp();
+-   deassert_slv_result();
+-
+-   forever begin
+-      case (cntxt.reset_state)
+-         UVMA_CVXIF_RESET_STATE_PRE_RESET : drv_cvxif_pre_reset ();
+-         UVMA_CVXIF_RESET_STATE_IN_RESET  : drv_cvxif_in_reset  ();
+-         UVMA_CVXIF_RESET_STATE_POST_RESET: drv_cvxif_post_reset();
+-
+-         default: `uvm_fatal(get_type_name(), $sformatf("Invalid reset_state: %0d", cntxt.reset_state))
+-      endcase
+-   end
+-
+-endtask : run_phase
+-
+-task uvma_cvxif_drv_c::gen_slv_random_ready();
+-
+-   fork
+-      forever begin
+-         if (cfg.issue_ready_mode == UVMA_CVXIF_ISSUE_READY_RANDOMIZED) begin
+-            cntxt.vif.issue_ready <= 1'b1;
+-            repeat(cfg.hold_issue_ready)     @(posedge cntxt.vif.clk);
+-            cntxt.vif.issue_ready <= 1'b0;
+-            repeat(cfg.hold_issue_not_ready) @(posedge cntxt.vif.clk);
+-         end
+-         else if (cfg.issue_ready_mode == UVMA_CVXIF_ISSUE_READY_FIX) begin
+-            @(posedge cntxt.vif.clk);
+-            cntxt.vif.issue_ready <= 1'b1;
+-         end
+-      end
+-      forever begin
+-         if (cfg.compressed_ready_mode == UVMA_CVXIF_COMPRESSED_READY_RANDOMIZED) begin
+-            cntxt.vif.compressed_ready <= 1'b1;
+-            repeat(cfg.hold_compressed_ready)     @(posedge cntxt.vif.clk);
+-            cntxt.vif.compressed_ready <= 1'b0;
+-            repeat(cfg.hold_compressed_not_ready) @(posedge cntxt.vif.clk);
+-         end
+-         else if (cfg.compressed_ready_mode == UVMA_CVXIF_COMPRESSED_READY_FIX) begin
+-            @(posedge cntxt.vif.clk);
+-            cntxt.vif.compressed_ready <= 1'b1;
+-         end
+-      end
+-   join_any
+-
+-endtask
+-
+-task uvma_cvxif_drv_c::drv_cvxif_post_reset();
+-
+-   if (cfg.enabled_cvxif) begin
+-      fork
+-         begin
+-            gen_slv_random_ready();
+-         end
+-         forever begin
+-            // 1. Get the response item from sequencer
+-            resp_item = uvma_cvxif_resp_item_c::type_id::create("resp_item");
+-            seq_item_port.get_next_item(resp_item);
+-            `uvm_info(info_tag, $sformatf("Response : %p", resp_item), UVM_NONE);
+-            // delay response until all necessary register are provided
+-            if (resp_item.delay_resp) cntxt.vif.issue_ready <= 0;
+-            else drv_slv_resp(resp_item);
+-
+-            //Tell sequencer we're ready for the next sequence item
+-            seq_item_port.item_done();
+-         end
+-         forever begin
+-            if (cfg.ordering_mode == UVMA_CVXIF_ORDERING_MODE_IN_ORDER) begin
+-               drv_result_in_order();
+-            end
+-            if (cfg.ordering_mode == UVMA_CVXIF_ORDERING_MODE_RANDOM) begin
+-               drv_result_out_of_order();
+-            end
+-         end
+-      join_any
+-   end
+-   //Disabling cvxif agent means the agent gonna reject all the request from the CPU
+-   else begin
+-    `uvm_info(info_tag, $sformatf("CVXIF Agent is disabled : All CPU Requests are rejected !!"), UVM_NONE);
+-    // trying to cover some senarios in CC coverage
+-    // when the agent rejects CPU requests
+-    // issue_valid = 1 & issue_ready = 0 & issue_accept = 1
+-    cntxt.vif.issue_ready              <= 0;
+-    cntxt.vif.issue_resp.accept        <= 1;
+-    cntxt.vif.issue_resp.writeback     <= 0;
+-    cntxt.vif.issue_resp.register_read <= 0;
+-    cntxt.vif.compressed_ready         <= 1;
+-    cntxt.vif.compressed_resp.accept   <= 0;
+-    cntxt.vif.compressed_resp.instr    <= 0;
+-    @(posedge cntxt.vif.clk);
+-    wait (cntxt.vif.issue_valid);
+-    cntxt.vif.issue_ready              = 1;
+-    cntxt.vif.issue_resp.accept        = 0;
+-    cntxt.vif.issue_resp.writeback     = 0;
+-    cntxt.vif.issue_resp.register_read = 0;
+-    cntxt.vif.compressed_ready         = 1;
+-    cntxt.vif.compressed_resp.accept   = 0;
+-    cntxt.vif.compressed_resp.instr    = 0;
+-    @(posedge cntxt.vif.clk);
+-    // issue_valid = 0 & issue_ready = 1 & issue_accept = 1
+-    cntxt.vif.issue_ready              = 1;
+-    cntxt.vif.issue_resp.accept        = 1;
+-    cntxt.vif.issue_resp.writeback     = 0;
+-    cntxt.vif.issue_resp.register_read = 0;
+-    cntxt.vif.compressed_ready         = 1;
+-    cntxt.vif.compressed_resp.accept   = 0;
+-    cntxt.vif.compressed_resp.instr    = 0;
+-    @(posedge cntxt.vif.clk);
+-    forever begin
+-       reject_slv_resp();
+-    end
+-   end
+-
+-endtask
+-
+-task uvma_cvxif_drv_c::drv_cvxif_pre_reset();
+-
+-   deassert_issue_resp();
+-   deassert_compressed_resp();
+-   deassert_slv_result();
+-   @(posedge cntxt.vif.clk);
+-
+-endtask : drv_cvxif_pre_reset
+-
+-
+-task uvma_cvxif_drv_c::drv_cvxif_in_reset();
+-
+-   deassert_issue_resp();
+-   deassert_compressed_resp();
+-   deassert_slv_result();
+-   @(posedge cntxt.vif.clk);
+-
+-endtask : drv_cvxif_in_reset
+-
+-task uvma_cvxif_drv_c::drv_slv_resp(input uvma_cvxif_resp_item_c item);
+-
+-   //issue_resp in same cycle as issue_req
+-   fork begin
+-      if (item.issue_valid) begin
+-         wait (cntxt.vif.issue_ready);
+-         if (cntxt.vif.issue_valid) begin
+-            drv_issue_resp(item);
+-            `uvm_info(info_tag, $sformatf("drive issue done!"), UVM_NONE);
+-         end
+-         else begin
+-            `uvm_info(info_tag, $sformatf("CPU retracts issue req!"), UVM_NONE);
+-         end
+-         @(posedge cntxt.vif.clk);
+-         if (item.result_valid) begin
+-           resp_item_queue.push_back(item);
+-         end
+-         deassert_issue_resp();
+-      end
+-   end
+-
+-   begin
+-     if (item.compressed_valid) begin
+-        wait (cntxt.vif.compressed_ready);
+-        if (cntxt.vif.compressed_valid) begin
+-           drv_compressed_resp(item);
+-           `uvm_info(info_tag, $sformatf("drive compressed done!"), UVM_NONE);
+-        end
+-        else begin
+-           `uvm_info(info_tag, $sformatf("CPU retracts compressed req!"), UVM_NONE);
+-        end
+-         @(posedge cntxt.vif.clk);
+-        deassert_compressed_resp();
+-     end
+-   end
+-   join_none
+-
+-endtask
+-
+-task uvma_cvxif_drv_c::drv_issue_resp(input uvma_cvxif_resp_item_c item);
+-
+-   cntxt.vif.issue_resp.accept        <= item.issue_resp.accept;
+-   cntxt.vif.issue_resp.writeback     <= item.issue_resp.writeback;
+-   cntxt.vif.issue_resp.register_read <= item.issue_resp.register_read;
+-
+-endtask
+-
+-task uvma_cvxif_drv_c::drv_compressed_resp(input uvma_cvxif_resp_item_c item);
+-
+-   cntxt.vif.compressed_resp.accept   <= item.compressed_resp.accept;
+-   cntxt.vif.compressed_resp.instr    <= item.compressed_resp.instr;
+-
+-endtask
+-
+-task uvma_cvxif_drv_c::deassert_issue_resp();
+-
+-   cntxt.vif.issue_resp.accept        <= 0;
+-   cntxt.vif.issue_resp.writeback     <= 0;
+-   cntxt.vif.issue_resp.register_read <= 0;
+-
+-endtask
+-
+-task uvma_cvxif_drv_c::deassert_compressed_resp();
+-
+-   cntxt.vif.compressed_resp.accept   <= 0;
+-   cntxt.vif.compressed_resp.instr    <= 0;
+-
+-endtask
+-
+-task uvma_cvxif_drv_c::reject_slv_resp();
+-
+-   cntxt.vif.issue_ready              <= 1;
+-   cntxt.vif.issue_resp.accept        <= 0;
+-   cntxt.vif.issue_resp.writeback     <= 0;
+-   cntxt.vif.issue_resp.register_read <= 0;
+-   cntxt.vif.compressed_ready         <= 1;
+-   cntxt.vif.compressed_resp.accept   <= 0;
+-   cntxt.vif.compressed_resp.instr    <= 0;
+-   @(posedge cntxt.vif.clk);
+-
+-endtask
+-
+-task uvma_cvxif_drv_c::drv_slv_result_resp(input uvma_cvxif_resp_item_c item);
+-
+-   if (item.result_valid) begin
+-     cntxt.vif.result_valid   <= item.result_valid;
+-     cntxt.vif.result.hartid  <= item.result.hartid;
+-     cntxt.vif.result.id      <= item.result.id;
+-     cntxt.vif.result.rd      <= item.result.rd;
+-     cntxt.vif.result.data    <= item.result.data;
+-     cntxt.vif.result.we      <= item.result.we;
+-   end
+-
+-   `uvm_info(info_tag, $sformatf("Driving result_resp, id = %d", item.result.id), UVM_NONE);
+-
+-endtask
+-
+-task uvma_cvxif_drv_c::drv_result_in_order();
+-
+-   wait (resp_item_queue.size() != 0);
+-   repeat (cfg.instr_delayed) @(posedge cntxt.vif.clk);
+-   res_item = resp_item_queue.pop_front();
+-   if (res_item.result_valid) begin
+-     while (!cntxt.vif.result_ready) @(posedge cntxt.vif.clk);
+-     drv_slv_result_resp(res_item);
+-     @(posedge cntxt.vif.clk);
+-     deassert_slv_result();
+-   end
+-
+-endtask
+-
+-task uvma_cvxif_drv_c::drv_result_out_of_order();
+-
+-   if (resp_item_queue.size() == MAX_ELEMENT_TO_DRIVE || TIMEOUT == 0) begin
+-      resp_item_queue.shuffle();
+-      foreach(resp_item_queue[i]) begin
+-        while (!cntxt.vif.result_ready) @(posedge cntxt.vif.clk);
+-        repeat (cfg.instr_delayed) @(posedge cntxt.vif.clk);
+-        drv_slv_result_resp(resp_item_queue[i]);
+-        @(posedge cntxt.vif.clk);
+-        deassert_slv_result();
+-      end
+-      resp_item_queue.delete();
+-      TIMEOUT = TIME_TO_WAIT_UNTIL_DRIVE;
+-   end
+-   else begin
+-      TIMEOUT--;
+-      @(posedge cntxt.vif.clk);
+-   end
+-
+-endtask
+-
+-task uvma_cvxif_drv_c::deassert_slv_result();
+-
+-   cntxt.vif.result_valid   <= 0;
+-   cntxt.vif.result.hartid  <= 0;
+-   cntxt.vif.result.id      <= 0;
+-   cntxt.vif.result.rd      <= 0;
+-   cntxt.vif.result.data    <= 0;
+-   cntxt.vif.result.we      <= 0;
+-
+-endtask
+-
+-
+-`endif // __UVMA_CVXIF_DRV_SV__
+diff --git a/lib/uvm_agents/uvma_cvxif/src/comps/uvma_cvxif_vsqr.sv b/lib/uvm_agents/uvma_cvxif/src/comps/uvma_cvxif_vsqr.sv
+deleted file mode 100644
+index 40b31aaa..00000000
+--- a/lib/uvm_agents/uvma_cvxif/src/comps/uvma_cvxif_vsqr.sv
++++ /dev/null
+@@ -1,59 +0,0 @@
+-// Copyright 2021 Thales DIS design services SAS
+-//
+-// Licensed under the Solderpad Hardware Licence, Version 2.0 (the "License");
+-// you may not use this file except in compliance with the License.
+-// SPDX-License-Identifier: Apache-2.0 WITH SHL-2.0
+-// You may obtain a copy of the License at https://solderpad.org/licenses/
+-//
+-// Original Author: Zineb EL KACIMI (zineb.el-kacimi@external.thalesgroup.com)
+-
+-
+-`ifndef __UVMA_CVXIF_VSQR_SV__
+-`define __UVMA_CVXIF_VSQR_SV__
+-
+-
+-/**
+- * Component provides sequence items for uvma_cvxif_drv_c.
+- */
+-class uvma_cvxif_vsqr_c extends uvm_sequencer#(uvma_cvxif_resp_item_c);
+-
+-   // Analysis port to receive retirement events from monitor
+-   uvm_tlm_analysis_fifo #(uvma_cvxif_req_item_c) mm_req_fifo;
+-
+-   // Objects
+-   uvma_cvxif_cfg_c    cfg;
+-
+-   `uvm_component_utils_begin (uvma_cvxif_vsqr_c)
+-      `uvm_field_object(cfg  , UVM_DEFAULT)
+-   `uvm_object_utils_end
+-
+-   /**
+-    * Default constructor.
+-   */
+-   extern function new(string name="uvma_cvxif_vsqr", uvm_component parent=null);
+-
+-   extern virtual function void build_phase(uvm_phase phase);
+-
+-endclass : uvma_cvxif_vsqr_c
+-
+-function uvma_cvxif_vsqr_c::new(string name="uvma_cvxif_vsqr", uvm_component parent=null);
+-
+-   super.new(name, parent);
+-
+-endfunction : new
+-
+-function void uvma_cvxif_vsqr_c::build_phase(uvm_phase phase);
+-
+-   super.build_phase(phase);
+-
+-   void'(uvm_config_db#(uvma_cvxif_cfg_c)::get(this, "", "cfg", cfg));
+-   if (cfg == null) begin
+-      `uvm_fatal("CFG", "Configuration handle is null")
+-   end
+-
+-   mm_req_fifo = new("mm_req_fifo", this);
+-
+-endfunction : build_phase
+-
+-
+-`endif // __UVMA_CVXIF_VSQR_SV__
+diff --git a/lib/uvm_agents/uvma_cvxif/src/obj/uvma_cvxif_cfg.sv b/lib/uvm_agents/uvma_cvxif/src/obj/uvma_cvxif_cfg.sv
+index ed76fc41..92ffc4ad 100644
+--- a/lib/uvm_agents/uvma_cvxif/src/obj/uvma_cvxif_cfg.sv
++++ b/lib/uvm_agents/uvma_cvxif/src/obj/uvma_cvxif_cfg.sv
+@@ -17,58 +17,24 @@
+  */
+ class uvma_cvxif_cfg_c extends uvm_object;
+ 
++   // UVM_ACTIVE: the agent is the coprocessor (uvma_cvxif_copro_drv_c, with the
++   // instructions of a uvma_cvxif_copro_model_c); UVM_PASSIVE: another
++   // coprocessor drives the interface and the agent only monitors it.
++   rand uvm_active_passive_enum                   is_active;
+    rand bit                                       enabled_cvxif;
+    bit                                            cvxif_plusarg_valid;
+    rand bit                                       cov_model_enabled;
+-   rand int unsigned                              hold_issue_ready;
+-   rand int unsigned                              hold_issue_not_ready;
+-   rand int unsigned                              hold_compressed_ready;
+-   rand int unsigned                              hold_compressed_not_ready;
+-   rand bit                                       zero_delay_mode;
+-   rand int unsigned                              instr_delayed;
+-   rand uvma_cvxif_slv_drv_ordering_mode          ordering_mode;
+-   rand uvma_cvxif_issue_ready_mode_enum          issue_ready_mode;
+-   rand uvma_cvxif_compressed_ready_mode_enum     compressed_ready_mode;
+-
+-   constraint reasonable_values {
+-      soft hold_issue_ready          inside {[1:3]};
+-      soft hold_issue_not_ready      inside {[1:3]};
+-      soft hold_compressed_ready     inside {[1:3]};
+-      soft hold_compressed_not_ready inside {[1:3]};
+-      if (zero_delay_mode) {
+-        instr_delayed == 0;
+-      }
+-      else {
+-        soft instr_delayed inside {[2:4]};
+-      }
+-   }
+-
+-   constraint hold_ready_values {
+-      hold_issue_ready          != 0;
+-      hold_compressed_ready     != 0;
+-   }
+ 
+    constraint defaults_val {
+-      soft issue_ready_mode       == UVMA_CVXIF_ISSUE_READY_RANDOMIZED;
+-      soft compressed_ready_mode  == UVMA_CVXIF_COMPRESSED_READY_RANDOMIZED;
+-      soft ordering_mode          == UVMA_CVXIF_ORDERING_MODE_IN_ORDER;
+-      soft zero_delay_mode        == 1;
++      soft is_active              == UVM_ACTIVE;
+       soft cov_model_enabled      == 1;
+       soft enabled_cvxif          == 0;
+    }
+ 
+    `uvm_object_utils_begin(uvma_cvxif_cfg_c)
++      `uvm_field_enum  (uvm_active_passive_enum, is_active, UVM_DEFAULT)
+       `uvm_field_int ( cov_model_enabled,              UVM_DEFAULT)
+       `uvm_field_int ( enabled_cvxif,                  UVM_DEFAULT)
+-      `uvm_field_int ( hold_issue_ready,               UVM_DEFAULT)
+-      `uvm_field_int ( hold_issue_not_ready,           UVM_DEFAULT)
+-      `uvm_field_int ( hold_compressed_ready,          UVM_DEFAULT)
+-      `uvm_field_int ( hold_compressed_not_ready,      UVM_DEFAULT)
+-      `uvm_field_int ( instr_delayed,                  UVM_DEFAULT)
+-      `uvm_field_int ( zero_delay_mode,                UVM_DEFAULT)
+-      `uvm_field_enum  (uvma_cvxif_slv_drv_ordering_mode,      ordering_mode, UVM_DEFAULT);
+-      `uvm_field_enum  (uvma_cvxif_issue_ready_mode_enum,      issue_ready_mode, UVM_DEFAULT);
+-      `uvm_field_enum  (uvma_cvxif_compressed_ready_mode_enum, compressed_ready_mode, UVM_DEFAULT);
+    `uvm_object_utils_end
+ 
+    /**
+diff --git a/lib/uvm_agents/uvma_cvxif/src/obj/uvma_cvxif_copro_model.sv b/lib/uvm_agents/uvma_cvxif/src/obj/uvma_cvxif_copro_model.sv
+new file mode 100644
+index 00000000..a4aeffee
+--- /dev/null
++++ b/lib/uvm_agents/uvma_cvxif/src/obj/uvma_cvxif_copro_model.sv
+@@ -0,0 +1,101 @@
++// Copyright 2026 Thales DIS France SAS
++//
++// SPDX-License-Identifier: SHL-0.51
++//
++// Copyright and related rights are licensed under the Solderpad Hardware License, Version 0.51
++// (the "License"); you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at http://solderpad.org/licenses/SHL-0.51.
++// Unless required by applicable law or agreed to in writing, software, hardware and materials
++// distributed under this License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
++// CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language
++// governing permissions and limitations under the License.
++//
++// Contributors:
++//   Yannick Casamatta, Thales - Original Author
++
++
++`ifndef __UVMA_CVXIF_COPRO_MODEL_SV__
++`define __UVMA_CVXIF_COPRO_MODEL_SV__
++
++
++typedef logic [X_HARTID_WIDTH-1:0]               uvma_cvxif_hartid_t;
++typedef logic [X_ID_WIDTH-1:0]                   uvma_cvxif_id_t;
++typedef logic [X_NUM_RS+X_DUALREAD-1:0]          uvma_cvxif_readregflags_t;
++typedef logic [X_DUALWRITE:0]                    uvma_cvxif_writeregflags_t;
++typedef logic [X_NUM_RS-1:0][X_RFR_WIDTH-1:0]    uvma_cvxif_rs_t;
++typedef logic [X_RFW_WIDTH-1:0]                  uvma_cvxif_data_t;
++
++
++/**
++ * Instruction set of the coprocessor emulated by the CV-X-IF agent.
++ *
++ * The agent implements the interface protocol (CV-X-IF v1.0.0) and asks this
++ * object what the instructions are and what they compute. The default
++ * implementation accepts no instruction: every offloaded instruction is
++ * rejected. An environment extends it with its own instructions.
++ *
++ * execute() is called once per committed instruction, in program order for
++ * each hart, with its source operands: an instruction that is killed is never
++ * executed, so the state of the coprocessor needs no undo.
++ */
++class uvma_cvxif_copro_model_c extends uvm_object;
++
++   `uvm_object_utils(uvma_cvxif_copro_model_c)
++
++   function new(string name="uvma_cvxif_copro_model");
++      super.new(name);
++   endfunction : new
++
++   /**
++    * Compressed interface: accept a 16-bit instruction and give its 32-bit
++    * counterpart. Only called for a valid 16-bit encoding (bits [1:0] != 11).
++    */
++   virtual function bit compressed(input uvma_cvxif_hartid_t hartid,
++                                   input logic [15:0]        instr,
++                                   output logic [31:0]       instr32);
++      instr32 = '0;
++      return 0;
++   endfunction : compressed
++
++   /**
++    * Issue interface: accept an instruction and give the destination
++    * registers it writes back (issue_resp.writeback) and the source registers
++    * it reads (issue_resp.register_read).
++    */
++   virtual function bit issue(input uvma_cvxif_hartid_t          hartid,
++                              input logic [31:0]                 instr,
++                              output uvma_cvxif_writeregflags_t  writeback,
++                              output uvma_cvxif_readregflags_t   register_read);
++      writeback     = '0;
++      register_read = '0;
++      return 0;
++   endfunction : issue
++
++   /**
++    * Result data of a committed instruction.
++    */
++   virtual function uvma_cvxif_data_t execute(input uvma_cvxif_hartid_t hartid,
++                                              input logic [31:0]        instr,
++                                              input uvma_cvxif_rs_t     rs);
++      return '0;
++   endfunction : execute
++
++   /**
++    * Cycles between the execution of an instruction and its result.
++    */
++   virtual function int unsigned latency(input uvma_cvxif_hartid_t hartid,
++                                         input logic [31:0]        instr,
++                                         input uvma_cvxif_rs_t     rs);
++      return 0;
++   endfunction : latency
++
++   /**
++    * Reset of the state of the coprocessor.
++    */
++   virtual function void reset();
++   endfunction : reset
++
++endclass : uvma_cvxif_copro_model_c
++
++
++`endif // __UVMA_CVXIF_COPRO_MODEL_SV__
+diff --git a/lib/uvm_agents/uvma_cvxif/src/uvma_cvxif_pkg.sv b/lib/uvm_agents/uvma_cvxif/src/uvma_cvxif_pkg.sv
+index ca71eaca..6ac71012 100644
+--- a/lib/uvm_agents/uvma_cvxif/src/uvma_cvxif_pkg.sv
++++ b/lib/uvm_agents/uvma_cvxif/src/uvma_cvxif_pkg.sv
+@@ -65,6 +65,7 @@ package uvma_cvxif_pkg;
+    parameter int MAX_ELEMENT_TO_DRIVE     = 3;
+    parameter int TIME_TO_WAIT_UNTIL_DRIVE     = 20;
+ 
++
+    // Constants / Structs / Enums
+    `include "uvma_cvxif_constants.sv"
+    `include "uvma_cvxif_tdefs.sv"
+@@ -72,6 +73,7 @@ package uvma_cvxif_pkg;
+    // Objects
+    `include "uvma_cvxif_cfg.sv"
+    `include "uvma_cvxif_cntxt.sv"
++   `include "uvma_cvxif_copro_model.sv"
+ 
+    // High-level transactions
+    `include "uvma_cvxif_req_item.sv"
+@@ -79,15 +81,10 @@ package uvma_cvxif_pkg;
+ 
+    // Agent components
+    `include "uvma_cvxif_mon.sv"
+-   `include "uvma_cvxif_vsqr.sv"
+-   `include "uvma_cvxif_drv.sv"
++   `include "uvma_cvxif_copro_drv.sv"
+    `include "uvma_cvxif_cov_model.sv"
+    `include "uvma_cvxif_agent.sv"
+ 
+-   // Virtual Sequences
+-   `include "uvme_cvxif_base_vseq.sv"
+-   `include "uvme_cvxif_vseq.sv"
+-
+ endpackage : uvma_cvxif_pkg
+ 
+ `include "uvma_cvxif_intf.sv"
+diff --git a/lib/uvm_agents/uvma_cvxif/src/uvma_cvxif_tdefs.sv b/lib/uvm_agents/uvma_cvxif/src/uvma_cvxif_tdefs.sv
+index 1d41eb02..bcdb87c2 100644
+--- a/lib/uvm_agents/uvma_cvxif/src/uvma_cvxif_tdefs.sv
++++ b/lib/uvm_agents/uvma_cvxif/src/uvma_cvxif_tdefs.sv
+@@ -55,25 +55,10 @@ typedef struct packed {
+    logic                                commit_kill;
+ } x_commit_t;
+ 
+-typedef enum {
+-   UVMA_CVXIF_ISSUE_READY_FIX,
+-   UVMA_CVXIF_ISSUE_READY_RANDOMIZED
+-} uvma_cvxif_issue_ready_mode_enum;
+-
+-typedef enum {
+-   UVMA_CVXIF_COMPRESSED_READY_FIX,
+-   UVMA_CVXIF_COMPRESSED_READY_RANDOMIZED
+-} uvma_cvxif_compressed_ready_mode_enum;
+-
+ typedef enum {
+    UVMA_CVXIF_RESET_STATE_PRE_RESET,
+    UVMA_CVXIF_RESET_STATE_IN_RESET,
+    UVMA_CVXIF_RESET_STATE_POST_RESET
+ } uvma_cvxif_reset_state_enum;
+ 
+-typedef enum {
+-   UVMA_CVXIF_ORDERING_MODE_RANDOM,
+-   UVMA_CVXIF_ORDERING_MODE_IN_ORDER
+-} uvma_cvxif_slv_drv_ordering_mode;
+-
+ `endif //__UVMA_CVXIF_TDEFS_SV__
+diff --git a/lib/uvm_agents/uvma_cvxif/test/uvma_cvxif_copro_drv_tb.sv b/lib/uvm_agents/uvma_cvxif/test/uvma_cvxif_copro_drv_tb.sv
+new file mode 100644
+index 00000000..32057f8a
+--- /dev/null
++++ b/lib/uvm_agents/uvma_cvxif/test/uvma_cvxif_copro_drv_tb.sv
+@@ -0,0 +1,244 @@
++// Copyright 2026 Thales DIS France SAS
++//
++// SPDX-License-Identifier: SHL-0.51
++//
++// Copyright and related rights are licensed under the Solderpad Hardware License, Version 0.51
++// (the "License"); you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at http://solderpad.org/licenses/SHL-0.51.
++// Unless required by applicable law or agreed to in writing, software, hardware and materials
++// distributed under this License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
++// CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language
++// governing permissions and limitations under the License.
++//
++// Contributors:
++//   Yannick Casamatta, Thales - Original Author
++//
++// Standalone test of uvma_cvxif_copro_drv_c: the test plays the processor and
++// checks the coprocessor side against CV-X-IF v1.0.0 (docs/source/x_ext.rst).
++// Run with X_ID_WIDTH = 4 and X_RFW_WIDTH = 64, e.g. with VCS:
++//   vcs -full64 -sverilog -ntb_opts uvm-1.2 -timescale=1ns/1ps \
++//       +define+UVMA_CVXIF_X_ID_WIDTH=4 +define+UVMA_CVXIF_X_RFR_WIDTH=64 \
++//       +define+UVMA_CVXIF_X_RFW_WIDTH=64 -f <agent>/uvma_cvxif_pkg.flist \
++//       <agent>/test/uvma_cvxif_copro_drv_tb.sv -top tb && ./simv
++`include "uvm_macros.svh"
++
++package unit_pkg;
++   import uvm_pkg::*;
++   import uvma_cvxif_pkg::*;
++
++   // instr[6:0] = 7'h0b: accepted, reads rs1 and rs2 (register_read = 2'b11),
++   // writes back, result = rs1 + rs2, latency = instr[31:25] cycles.
++   // instr[6:0] = 7'h2b: accepted, writes back nothing, result 0.
++   // anything else is rejected.
++   class unit_model_c extends uvma_cvxif_copro_model_c;
++      `uvm_object_utils(unit_model_c)
++      function new(string name="unit_model"); super.new(name); endfunction
++      virtual function bit compressed(input uvma_cvxif_hartid_t hartid, input logic [15:0] instr,
++                                      output logic [31:0] instr32);
++         instr32 = {16'h0, instr} | 32'h0b; return instr[15:13] == 3'b111;
++      endfunction
++      virtual function bit issue(input uvma_cvxif_hartid_t hartid, input logic [31:0] instr,
++                                 output uvma_cvxif_writeregflags_t writeback,
++                                 output uvma_cvxif_readregflags_t register_read);
++         writeback = '0; register_read = '0;
++         if (instr[6:0] == 7'h0b) begin writeback = 1; register_read = 2'b11; return 1; end
++         if (instr[6:0] == 7'h2b) return 1;
++         return 0;
++      endfunction
++      virtual function uvma_cvxif_data_t execute(input uvma_cvxif_hartid_t hartid,
++                                                 input logic [31:0] instr, input uvma_cvxif_rs_t rs);
++         return (instr[6:0] == 7'h0b) ? rs[0] + rs[1] : '0;
++      endfunction
++      virtual function int unsigned latency(input uvma_cvxif_hartid_t hartid,
++                                            input logic [31:0] instr, input uvma_cvxif_rs_t rs);
++         return instr[31:25];
++      endfunction
++   endclass
++
++   class unit_test_c extends uvm_test;
++      `uvm_component_utils(unit_test_c)
++      uvma_cvxif_copro_drv_c drv;
++      uvma_cvxif_cfg_c       cfg;
++      uvma_cvxif_cntxt_c     cntxt;
++      virtual uvma_cvxif_intf vif;
++      int errors;
++      // results seen: id -> data, and how many times
++      logic [X_RFW_WIDTH-1:0] seen_data[int];
++      int                     seen_cnt[int];
++      bit                     ready_low;  // processor holds result_ready at 0
++
++      function new(string name, uvm_component parent); super.new(name, parent); endfunction
++
++      function void build_phase(uvm_phase phase);
++         cfg   = uvma_cvxif_cfg_c::type_id::create("cfg");
++         cfg.enabled_cvxif = 1;
++         cntxt = uvma_cvxif_cntxt_c::type_id::create("cntxt");
++         void'(uvm_config_db#(virtual uvma_cvxif_intf)::get(this, "", "vif", vif));
++         cntxt.vif = vif;
++         uvm_config_db#(uvma_cvxif_cfg_c)::set(this, "drv", "cfg", cfg);
++         uvm_config_db#(uvma_cvxif_cntxt_c)::set(this, "drv", "cntxt", cntxt);
++         uvm_config_db#(uvma_cvxif_copro_model_c)::set(this, "drv", "model",
++                                                       unit_model_c::type_id::create("model"));
++         drv = uvma_cvxif_copro_drv_c::type_id::create("drv", this);
++      endfunction
++
++      task chk(bit cond, string msg);
++         if (!cond) begin errors++; `uvm_error("UNIT", msg) end
++         else `uvm_info("UNIT", {"ok: ", msg}, UVM_LOW)
++      endtask
++
++      // Issue one instruction (register interface joint), returns accept
++      task issue(int id, logic [31:0] instr, logic [63:0] rs1 = 0, logic [63:0] rs2 = 0,
++                 output bit accept);
++         vif.issue_valid    <= 1; vif.issue_req.id <= id; vif.issue_req.hartid <= 0;
++         vif.issue_req.instr <= instr;
++         vif.register_valid <= 1; vif.register.id <= id; vif.register.hartid <= 0;
++         vif.register.rs[0] <= rs1; vif.register.rs[1] <= rs2; vif.register.rs_valid <= '1;
++         do @(posedge vif.clk); while (!vif.issue_ready);
++         accept = vif.issue_resp.accept;
++         vif.issue_valid <= 0; vif.register_valid <= 0;
++      endtask
++
++      task commit(int id, bit kill);
++         vif.commit_valid <= 1; vif.commit_req.id <= id; vif.commit_req.hartid <= 0;
++         vif.commit_req.commit_kill <= kill;
++         @(posedge vif.clk);
++         vif.commit_valid <= 0;
++      endtask
++
++      task idle(int n); repeat (n) @(posedge vif.clk); endtask
++
++      // Collects the result transactions and checks the result interface rules
++      task watch_results();
++         logic [X_RFW_WIDTH-1:0] prev_data; int prev_id; bit pending_hs = 0;
++         forever begin
++            @(posedge vif.clk);
++            vif.result_ready <= !ready_low;
++            if (pending_hs) begin
++               // result_valid and result held until the handshake (x_ext.rst:1240, :1076)
++               if (!vif.result_valid || vif.result.id != prev_id || vif.result.data != prev_data) begin
++                  errors++; `uvm_error("UNIT", "result retracted or changed before result_ready")
++               end
++            end
++            pending_hs = 0;
++            if (vif.result_valid) begin
++               if (vif.result_ready) begin
++                  seen_data[vif.result.id] = vif.result.data;
++                  seen_cnt[vif.result.id]++;
++               end
++               else begin
++                  pending_hs = 1; prev_id = vif.result.id; prev_data = vif.result.data;
++               end
++            end
++         end
++      endtask
++
++      function void expect_results(string what, int ids[], logic [63:0] data[]);
++         foreach (ids[k]) begin
++            if (!seen_cnt.exists(ids[k]) || seen_cnt[ids[k]] != 1) begin
++               errors++;
++               `uvm_error("UNIT", $sformatf("%s: id %0d has %0d result(s), expected 1", what, ids[k],
++                          seen_cnt.exists(ids[k]) ? seen_cnt[ids[k]] : 0))
++            end
++            else if (seen_data[ids[k]] != X_RFW_WIDTH'(data[k])) begin
++               errors++;
++               `uvm_error("UNIT", $sformatf("%s: id %0d data 0x%0h, expected 0x%0h", what, ids[k],
++                          seen_data[ids[k]], data[k]))
++            end
++         end
++      endfunction
++
++      function void expect_none(string what, int ids[]);
++         foreach (ids[k]) if (seen_cnt.exists(ids[k])) begin
++            errors++; `uvm_error("UNIT", $sformatf("%s: id %0d got a result, expected none", what, ids[k]))
++         end
++      endfunction
++
++      task run_phase(uvm_phase phase);
++         bit acc;
++         phase.raise_objection(this);
++         vif.issue_valid = 0; vif.register_valid = 0; vif.commit_valid = 0;
++         vif.compressed_valid = 0; vif.result_ready = 1;
++         wait (vif.reset_n === 1); idle(2);
++         fork watch_results(); join_none
++
++         // 1. accepted and rejected instructions, no result before the commit
++         issue(1, 32'h0000000b, 10, 5, acc); chk(acc, "1: instr 0x0b accepted");
++         issue(2, 32'h0000007f, 0, 0, acc); chk(!acc, "1: unknown instr rejected");
++         issue(3, 32'h0000000b, 1, 2, acc);
++         idle(5); chk(seen_cnt.size() == 0, "1: no result before commit (x_ext.rst:728)");
++         // 2. one commit covers the named instruction and every older one, rejected id 2 included
++         commit(3, 0); idle(5);
++         expect_results("2: batch commit", '{1, 3}, '{15, 3}); expect_none("2: rejected", '{2});
++         // 3. kill in the middle: id 5 and younger are killed, 4 survives
++         issue(4, 32'h0000000b, 4, 4, acc); issue(5, 32'h0000000b, 5, 5, acc);
++         issue(6, 32'h0000000b, 6, 6, acc);
++         commit(5, 1); idle(3); commit(4, 0); idle(5);
++         expect_results("3: survivor of a kill", '{4}, '{8}); expect_none("3: killed", '{5, 6});
++         // a later commit of a younger id must not bring back a killed instruction
++         issue(7, 32'h0000002b, 0, 0, acc); commit(7, 0); idle(5);
++         expect_none("3: killed stay killed", '{5, 6});
++         seen_cnt.delete(7);
++         // 4. commit of an id never seen (another coprocessor), between pending ids
++         issue(7, 32'h0000000b, 7, 0, acc); /* id 8: other coprocessor */ issue(9, 32'h0000000b, 9, 0, acc);
++         commit(8, 0); idle(5);
++         expect_results("4: unknown id commits the older one", '{7}, '{7}); expect_none("4: younger", '{9});
++         commit(9, 0); idle(5); expect_results("4: then", '{9}, '{9});
++         // 5. kill of an unknown id older than every pending one: kills all
++         issue(10, 32'h0000000b, 1, 1, acc); issue(11, 32'h0000000b, 1, 1, acc);
++         commit(10 - 1, 1); idle(3); commit(11, 0); idle(5);
++         expect_none("5: kill of an older unknown id", '{10, 11});
++         // and a kill naming a pending id kills it too (not only the younger ones)
++         issue(10, 32'h0000000b, 1, 1, acc); commit(10, 1); idle(3);
++         issue(11, 32'h0000002b, 0, 0, acc); commit(11, 0); idle(5);
++         expect_none("5: kill of its own id", '{10});
++         seen_cnt.delete(11);
++         // 6. out of order results (latency 20 then 0) and result_ready held low
++         issue(12, {7'd20, 25'h0b}, 12, 0, acc); issue(13, 32'h0000000b, 13, 0, acc);
++         ready_low = 1; commit(13, 0); idle(30);
++         chk(!seen_cnt.exists(12) && !seen_cnt.exists(13), "6: no handshake while result_ready = 0");
++         ready_low = 0; idle(30);
++         expect_results("6: both results after result_ready", '{12, 13}, '{12, 13});
++         // 7. id wrap: ids 14, 15, 0, 1 in flight (X_ID_WIDTH = 4), commit of 0
++         issue(14, 32'h0000000b, 14, 0, acc); issue(15, 32'h0000000b, 15, 0, acc);
++         seen_cnt.delete(0); seen_cnt.delete(1);
++         issue(0, 32'h0000000b, 100, 0, acc); issue(1, 32'h0000000b, 101, 0, acc);
++         commit(0, 0); idle(8);
++         expect_results("7: commit across the wrap", '{14, 15, 0}, '{14, 15, 100}); expect_none("7: younger", '{1});
++         commit(1, 1); idle(5); expect_none("7: killed after wrap", '{1});
++         // 8. a commit naming an instruction already committed is ignored
++         seen_cnt.delete(0); commit(0, 0); idle(5); expect_none("8: second commit ignored", '{0});
++         // 9. compressed: invalid encoding [1:0] = 11 never accepted
++         vif.compressed_valid <= 1; vif.compressed_req.instr <= 16'hE003; @(posedge vif.clk);
++         chk(!vif.compressed_resp.accept, "9: [1:0]=11 rejected (x_ext.rst:380)");
++         vif.compressed_req.instr <= 16'hE000; @(posedge vif.clk);
++         chk(vif.compressed_resp.accept, "9: valid compressed accepted");
++         vif.compressed_valid <= 0;
++         // 10. issue waits for the read registers (X_ISSUE_REGISTER_SPLIT = 0)
++         vif.issue_valid <= 1; vif.issue_req.id <= 2; vif.issue_req.instr <= 32'h0000000b;
++         vif.register_valid <= 1; vif.register.id <= 2; vif.register.rs_valid <= 2'b01;
++         idle(2); chk(!vif.issue_ready, "10: not ready while rs2 is not valid");
++         vif.register.rs_valid <= 2'b11; vif.register.rs[0] <= 3; vif.register.rs[1] <= 4;
++         do @(posedge vif.clk); while (!vif.issue_ready);
++         vif.issue_valid <= 0; vif.register_valid <= 0;
++         seen_cnt.delete(2); commit(2, 0); idle(5); expect_results("10: operands at accept", '{2}, '{7});
++
++         idle(5);
++         if (errors == 0) `uvm_info("UNIT", "ALL CHECKS PASSED", UVM_NONE)
++         else `uvm_error("UNIT", $sformatf("%0d chk(s) failed", errors))
++         phase.drop_objection(this);
++      endtask
++   endclass
++endpackage
++
++module tb;
++   import uvm_pkg::*;
++   logic clk = 0, rst_n = 0;
++   always #5 clk = ~clk;
++   initial begin repeat (3) @(posedge clk); rst_n = 1; end
++   uvma_cvxif_intf vif(.clk(clk), .reset_n(rst_n));
++   initial begin
++      uvm_config_db#(virtual uvma_cvxif_intf)::set(null, "*", "vif", vif);
++      run_test("unit_test_c");
++   end
++endmodule

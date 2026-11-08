@@ -1468,44 +1468,17 @@ plan "CVA6 Verification Master Plan";
                 endmeasure
             endfeature
             feature "Extended instructions";
-                description = "XIF extended instructions";
+                description = "Instructions of the example coprocessor (cvxif_instr_pkg)";
                 feature Instructions;
-                    description = "Instructions";
-                    feature CUS_ADD;
-                        measure Group CUS_ADD;
-                            source = "group instance: uvme_cva6_pkg.uvme_cva6_pkg.cus_add_cg";
-                        endmeasure
-                    endfeature
-                    feature CUS_ADD_MULTI;
-                        measure Group CUS_ADD_MULTI;
-                            source = "group instance: uvme_cva6_pkg.uvme_cva6_pkg.cus_add_multi_cg";
-                        endmeasure
-                    endfeature
-                    feature CUS_ADD_RS3;
-                        measure Group CUS_ADD_RS3;
-                            source = "group instance: uvme_cva6_pkg.uvme_cva6_pkg.cus_add_rs3_cg";
-                        endmeasure
-                    endfeature
-                    feature CUS_ADD_S;
-                        measure Group CUS_ADD_S;
-                            source = "group instance: uvme_cva6_pkg.uvme_cva6_pkg.cus_add_s_cg";
-                        endmeasure
-                    endfeature
-                    feature CUS_ADD_U;
-                        measure Group CUS_ADD_U;
-                            source = "group instance: uvme_cva6_pkg.uvme_cva6_pkg.cus_add_u_cg";
-                        endmeasure
-                    endfeature
-                    feature CUS_EXC;
-                        measure Group CUS_EXC;
-                            source = "group instance: uvme_cva6_pkg.uvme_cva6_pkg.cus_exc_cg";
-                        endmeasure
-                    endfeature
+                    description = "Every instruction offloaded, and back-to-back instructions of every pair of execution classes (rejected, short, long, stateful)";
+                    measure Group Instructions;
+                        source = "group instance: uvme_cva6_pkg.uvme_cva6_pkg.cvxif_instr_cg";
+                    endmeasure
                 endfeature
-                feature "Instruction sequences";
-                    description = "Instructions sequences";
-                    measure Group sequential;
-                        source = "group instance: uvme_cva6_pkg.uvme_cva6_pkg.cus_seq_cg";
+                feature Operands;
+                    description = "Registers and operand values of each instruction";
+                    measure Group Operands;
+                        source = "group instance: uvme_cva6_pkg.uvme_cva6_pkg.cvxif_operands_cg";
                     endmeasure
                 endfeature
             endfeature

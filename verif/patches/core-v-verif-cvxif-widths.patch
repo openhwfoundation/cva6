@@ -1,8 +1,8 @@
 diff --git a/lib/uvm_agents/uvma_cvxif/src/uvma_cvxif_pkg.sv b/lib/uvm_agents/uvma_cvxif/src/uvma_cvxif_pkg.sv
-index 60136bce..d87df591 100644
+index 60136bce..ca71eaca 100644
 --- a/lib/uvm_agents/uvma_cvxif/src/uvma_cvxif_pkg.sv
 +++ b/lib/uvm_agents/uvma_cvxif/src/uvma_cvxif_pkg.sv
-@@ -26,13 +26,37 @@ package uvma_cvxif_pkg;
+@@ -26,13 +26,41 @@ package uvma_cvxif_pkg;
  
     import uvm_pkg ::*;
  
@@ -36,6 +36,9 @@ index 60136bce..d87df591 100644
 +`ifndef UVMA_CVXIF_X_DUALWRITE
 +  `define UVMA_CVXIF_X_DUALWRITE 0
 +`endif
++`ifndef UVMA_CVXIF_X_ISSUE_REGISTER_SPLIT
++  `define UVMA_CVXIF_X_ISSUE_REGISTER_SPLIT 0
++`endif
 +
 +   parameter int X_NUM_RS        = `UVMA_CVXIF_X_NUM_RS;
 +   parameter int X_ID_WIDTH      = `UVMA_CVXIF_X_ID_WIDTH;
@@ -44,6 +47,7 @@ index 60136bce..d87df591 100644
 +   parameter int X_HARTID_WIDTH  = `UVMA_CVXIF_X_HARTID_WIDTH;
 +   parameter int X_DUALREAD      = `UVMA_CVXIF_X_DUALREAD;
 +   parameter int X_DUALWRITE     = `UVMA_CVXIF_X_DUALWRITE;
++   parameter int X_ISSUE_REGISTER_SPLIT = `UVMA_CVXIF_X_ISSUE_REGISTER_SPLIT;
  
     parameter int MAX_ELEMENT_TO_DRIVE     = 3;
     parameter int TIME_TO_WAIT_UNTIL_DRIVE     = 20;
