@@ -174,19 +174,19 @@ module cva6_pipeline
     logic timing;
   };
 
-  // Fetch  address translation requests
-  localparam type fetch_areq_t = struct packed {
-    logic                    fetch_req;    // address translation request
-    logic [CVA6Cfg.VLEN-1:0] fetch_vaddr;  // virtual address out
+  // Address translation request/response of the Frontend and the LSU
+  localparam type mmu_areq_t = struct packed {
+    logic                    req;    // address translation request
+    logic [CVA6Cfg.VLEN-1:0] vaddr;  // virtual address to translate
   };
 
-  localparam type fetch_arsp_t = struct packed {
-    exception_t              fetch_exception;   // exception occurred during fetch
-    logic                    fetch_valid;       // address translation valid
-    logic [CVA6Cfg.PLEN-1:0] fetch_paddr;       // physical address in
+  localparam type mmu_arsp_t = struct packed {
+    exception_t              exception;   // exception occurred during fetch
+    logic                    valid;       // address translation valid
+    logic [CVA6Cfg.PLEN-1:0] paddr;       // physical address in
     // The translation will be valid in the next cycle: the ITLB is filled
     // in this one, the same request presented again hits
-    logic                    fetch_valid_next;
+    logic                    valid_next;
   };
 
   // branchpredict scoreboard entry
@@ -557,8 +557,8 @@ CVA6Cfg.NrCommitPorts
   logic set_debug_pc;
   logic flush_commit;
 
-  fetch_arsp_t fetch_arsp_ex_frontend;
-  fetch_areq_t fetch_areq_frontend_ex;
+  mmu_arsp_t fetch_arsp_ex_frontend;
+  mmu_areq_t fetch_areq_frontend_ex;
 
   logic sb_full;
 
@@ -582,8 +582,8 @@ CVA6Cfg.NrCommitPorts
       .branchpredict_sbe_t(branchpredict_sbe_t),
       .bp_resolve_t(bp_resolve_t),
       .fetch_entry_t(fetch_entry_t),
-      .fetch_areq_t(fetch_areq_t),
-      .fetch_arsp_t(fetch_arsp_t),
+      .mmu_areq_t(mmu_areq_t),
+      .mmu_arsp_t(mmu_arsp_t),
       .ypb_fetch_req_t(ypb_fetch_req_t),
       .ypb_fetch_rsp_t(ypb_fetch_rsp_t),
       .bp_inputs_t(bp_inputs_t),
@@ -880,8 +880,8 @@ CVA6Cfg.NrCommitPorts
       .ypb_mmu_ptw_rsp_t  (ypb_mmu_ptw_rsp_t),
       .exception_t        (exception_t),
       .fu_data_t          (fu_data_t),
-      .fetch_areq_t       (fetch_areq_t),
-      .fetch_arsp_t       (fetch_arsp_t),
+      .mmu_areq_t         (mmu_areq_t),
+      .mmu_arsp_t         (mmu_arsp_t),
       .lsu_ctrl_t         (lsu_ctrl_t),
       .x_result_t         (x_result_t)
   ) ex_stage_i (

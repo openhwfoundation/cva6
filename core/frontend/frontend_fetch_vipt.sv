@@ -54,8 +54,8 @@ module frontend_fetch_vipt
 #(
     parameter config_pkg::cva6_cfg_t CVA6Cfg = config_pkg::cva6_cfg_empty,
     parameter type exception_t = logic,
-    parameter type fetch_areq_t = logic,
-    parameter type fetch_arsp_t = logic,
+    parameter type mmu_areq_t = logic,
+    parameter type mmu_arsp_t = logic,
     parameter type ypb_fetch_req_t = logic,
     parameter type ypb_fetch_rsp_t = logic
 ) (
@@ -94,9 +94,9 @@ module frontend_fetch_vipt
     // The realigner takes the response, a fetch block not taken is replayed - FRONTEND
     input logic rsp_ready_i,
     // Address translation response channel, the access check is done here - EXECUTE
-    input fetch_arsp_t arsp_i,
+    input mmu_arsp_t arsp_i,
     // Address translation request channel - EXECUTE
-    output fetch_areq_t areq_o,
+    output mmu_areq_t areq_o,
     // Privilege level of the fetch - CSR
     input riscv::priv_lvl_t priv_lvl_i,
     // Virtualization mode of the fetch - CSR
@@ -116,7 +116,7 @@ module frontend_fetch_vipt
   // ---------------
 
   // The translation response
-  fetch_arsp_t arsp;
+  mmu_arsp_t arsp;
 
   // A fetch exception as registered: only what rsp_ex_o is built from. tval
   // is taken from the address of the fetch and timing is left at 0, so
@@ -386,7 +386,7 @@ module frontend_fetch_vipt
   assign flush_any = flush_all || flush_last_i;
   assign ypb_rvalid = ypb_fetch_rsp_i.rvalid;
   assign data_valid = ypb_rvalid && !flush_last_i && !inflight_discarded_q;
-  assign req_paddr = CVA6Cfg.MmuPresent ? arsp.fetch_paddr : CVA6Cfg.PLEN'(req_vaddr_i);
+  assign req_paddr = CVA6Cfg.MmuPresent ? arsp.paddr : CVA6Cfg.PLEN'(req_vaddr_i);
 
   // A new fetch is issued in the cycle the data of the previous one arrives.
   // An aborted fetch never answers: its slot is free in the cycle it is
@@ -410,7 +410,7 @@ module frontend_fetch_vipt
   // The translation reported this cycle is taken; a fault reported for a
   // discarded address is taken as a miss, the address is translated again
   logic translation_taken;
-  assign translation_taken = arsp.fetch_valid && !(arsp.fetch_exception.valid && stale_translation_q);
+  assign translation_taken = arsp.valid && !(arsp.exception.valid && stale_translation_q);
   // Decoded bit by bit, so that the fault bit stays off the path to
   // advance_o
   assign itlb_waiting = itlb_state_q[2];
@@ -426,8 +426,8 @@ module frontend_fetch_vipt
   assign tag_fault = tag_fault_found && !flush_all && !flush_last_i;
   assign tag_fault_pending = tag_fault || fault_state_q == FAULT_HELD;
 
-  assign areq_o.fetch_vaddr = (req_vaddr_i >> CVA6Cfg.FETCH_ALIGN_BITS) << CVA6Cfg.FETCH_ALIGN_BITS;
-  assign areq_o.fetch_req = fault_state_q == FAULT_NONE;
+  assign areq_o.vaddr = (req_vaddr_i >> CVA6Cfg.FETCH_ALIGN_BITS) << CVA6Cfg.FETCH_ALIGN_BITS;
+  assign areq_o.req = fault_state_q == FAULT_NONE;
 
   always_comb begin : issue_comb
     // The index goes out whatever the translation, and the PC generation
@@ -506,7 +506,7 @@ module frontend_fetch_vipt
 
       // Only a fault holds the fetch: the flag discards the first fault
       // reported, a successful translation passes and clears it
-      if (arsp.fetch_valid) stale_translation_q <= 1'b0;
+      if (arsp.valid) stale_translation_q <= 1'b0;
       else if ((flush_all && !translation_flushed_i) || flush_last_i) stale_translation_q <= 1'b1;
     end
   end
@@ -561,11 +561,11 @@ module frontend_fetch_vipt
   always_comb begin : itlb_fsm
     logic itlb_wait_next, itlb_fault_reported, itlb_hit_reported;
     itlb_wait_next = (rewind || itlb_waiting) && !(itlb_filled || itlb_fault_valid) && !flush_all && !flush_last_i;
-    itlb_fault_reported = itlb_waiting && translation_taken && arsp.fetch_exception.valid;
-    itlb_hit_reported = itlb_waiting && translation_taken && !arsp.fetch_exception.valid;
+    itlb_fault_reported = itlb_waiting && translation_taken && arsp.exception.valid;
+    itlb_hit_reported = itlb_waiting && translation_taken && !arsp.exception.valid;
     if (!itlb_wait_next) itlb_state_d = ITLB_NONE;
-    else if (arsp.fetch_valid_next && itlb_fault_reported) itlb_state_d = ITLB_FILLED_FAULT;
-    else if (arsp.fetch_valid_next || itlb_hit_reported) itlb_state_d = ITLB_FILLED;
+    else if (arsp.valid_next && itlb_fault_reported) itlb_state_d = ITLB_FILLED_FAULT;
+    else if (arsp.valid_next || itlb_hit_reported) itlb_state_d = ITLB_FILLED;
     else if (itlb_fault_reported) itlb_state_d = ITLB_FAULT;
     else itlb_state_d = ITLB_WALK;
   end
@@ -606,10 +606,10 @@ module frontend_fetch_vipt
         held_fault_vaddr_q <= inflight_vaddr_q;
       end
       tag_state_q <= tag_state_d;
-      tag_translation_ex_q <= translation_taken ? to_fetch_fault(arsp.fetch_exception) : '0;
+      tag_translation_ex_q <= translation_taken ? to_fetch_fault(arsp.exception) : '0;
       tag_paddr_q <= req_paddr;
       itlb_state_q <= itlb_state_d;
-      itlb_ex_q <= to_fetch_fault(arsp.fetch_exception);
+      itlb_ex_q <= to_fetch_fault(arsp.exception);
       vreq_state_q <= vreq_state_d;
     end
   end
@@ -650,7 +650,7 @@ module frontend_fetch_vipt
   // reported by the MMU after an ITLB miss
   fetch_fault_t fault_ex;
   assign fault_ex = !tag_fault_pending ? to_fetch_fault(
-      arsp.fetch_exception
+      arsp.exception
   ) : fault_state_q == FAULT_HELD ? held_fault_ex_q : itlb_fault_valid ? itlb_ex_q : tag_ex;
 
   always_comb begin
