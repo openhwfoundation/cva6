@@ -27,7 +27,8 @@
     logic                             access_type;   \
     logic                             cacheable;     \
     logic                             bufferable;    \
-    logic                             kill_req;      \
+    logic                             flush_inflight; \
+    logic                             flush_presented; \
     logic                             rready;        \
   }
 

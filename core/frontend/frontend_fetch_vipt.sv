@@ -8,44 +8,33 @@
 // Contributors:
 //   Yannick Casamatta, Thales - Original Author
 //
-// Description: Memory interface of the frontend, through the instruction
-// cache
+// Description: Virtually indexed fetch (YPB P2P-VIPT)
 //
-// Sends the fetch requests on the YPB fetch port of the instruction cache, at
-// the address given by the PC generation, and returns the fetch blocks in
-// order. Only one useful fetch is in flight at a time.
+// Sends the fetch requests of frontend_pcgen on the YPB fetch port, in
+// P2P-VIPT mode, and returns the fetch blocks, in order, to the realigner.
+// Only one useful fetch is in flight at a time: the realigner expects the
+// blocks in order, and the responses of the port carry no order guarantee.
 //
-// The fetch is virtually indexed, in two cycles:
-//   cycle 1: the index (vreq, virtual address) is sent and the address is
-//            translated. The PC generation moves to the next block without
-//            waiting for the translation.
-//   cycle 2: from the registered translation, the tag (preq) is sent, or
-//            the request is aborted (kill_req). The PMA/PMP access
-//            check is done in this cycle on the registered address. On an
-//            ITLB miss the PC generation goes back to the address (rewind,
-//            through refetch_o, no access made) and no fetch is sent until
-//            the MMU reports its translation.
-//   So the translation, the access check and the redirections are never on
-//   the path from the PC generation to the cache, nor to the next PC. An
-//   aborted fetch never answers: its slot is free in the cycle it is aborted.
+// The fetch is virtually indexed, in two cycles. Index phase: the index
+// (vreq) is sent and the address is translated; frontend_pcgen moves to the
+// next block without waiting for the translation. Tag phase: from the
+// registered translation, the tag (preq) is sent and the access check
+// (pmp_fetch_check) is done, or the request is aborted (flush_inflight).
+// The translation, the access check and the redirections are thus never on
+// the path from frontend_pcgen to the YPB request, nor to the next PC. The
+// slave takes the tag, or the abort, in the cycle after the index; an
+// aborted fetch never answers: its slot is free in the cycle it is aborted.
 //
-// Response channel (rsp_*): one fetch block, or a fetch fault without data
-// (page fault, or access fault found in the tag phase). After a fault no new
-// fetch is sent until a redirection.
-//
-// Fetches dropped:
-//   - flush_i (redirection of the controller): every fetch in flight.
-//   - flush_last_i (prediction): the last fetch issued only.
-//   - replay: a fetch block the consumer does not take (rsp_ready_i low)
-//     cannot be held. It is dropped, and in the next cycle, from a register,
-//     every fetch in flight is dropped and the PC generation is sent back to
-//     the address of the block (refetch_o).
-// A fault is held while rsp_ready_i is low instead, so that the page table
-// is not walked again.
-//
-// Ports, by group: clock and reset; flushes; request from the PC generation
-// (req_*, advance_o, refetch_*); response to the realigner (rsp_*); address
-// translation (areq/arsp); CSR state of the access check; YPB fetch port.
+//   - An index refused its grant stays presented until granted, and is
+//     aborted in its tag phase if a redirection made its address stale.
+//   - With an MMU, an ITLB miss in the tag phase rewinds frontend_pcgen
+//     (refetch_o): no fetch is sent until the MMU fills the ITLB.
+//   - A fault is returned without data, held while the realigner cannot
+//     take it, and ends the fetch stream until a redirection.
+//   - A fetch block the realigner cannot take is dropped and replayed one
+//     cycle later, from a register: rsp_ready_i never reaches the fetch
+//     address nor the YPB request.
+// Details: design manual, "Frontend" chapter, section frontend_fetch_vipt.
 
 module frontend_fetch_vipt
   import ariane_pkg::*;
@@ -545,8 +534,9 @@ module frontend_fetch_vipt
         (itlb_waiting && !itlb_filled));
   assign ypb_fetch_req_o.vreq = vreq;
   assign ypb_fetch_req_o.vaddr = req_vaddr_i;
-  assign ypb_fetch_req_o.kill_req = abort_tag;
-  // The cache takes the tag of an index it accepted in the next cycle
+  assign ypb_fetch_req_o.flush_inflight = abort_tag;
+  assign ypb_fetch_req_o.flush_presented = 1'b0;
+  // The slave takes the tag of an index it granted in the next cycle
   assign ypb_fetch_req_o.preq = tag_state_q != TAG_NONE && !abort_tag;
   assign ypb_fetch_req_o.paddr = {
     tag_paddr_q[CVA6Cfg.PLEN-1:CVA6Cfg.FETCH_ALIGN_BITS], {CVA6Cfg.FETCH_ALIGN_BITS{1'b0}}
