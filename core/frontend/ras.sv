@@ -8,72 +8,90 @@
 // CONDITIONS OF ANY KIND, either express or implied. See the License for the
 // specific language governing permissions and limitations under the License.
 //
-// Author: Florian Zaruba, ETH Zurich
-// Date: 08.02.2018
-// Migrated: Luis Vitorio Cargnini, IEEE
-// Date: 09.06.2018
+// Contributors:
+//   Florian Zaruba, ETH Zurich - Original Author
+//   Luis Vitorio Cargnini, IEEE
+//   Yannick Casamatta, Thales
 
-// return address stack
+// Description: Return address stack
+//
+// Stack: circular buffer of DEPTH entries, with a pointer to the top entry
+// and the number of valid entries. A pop only moves the pointer down, the
+// entry stays in the buffer. A push on a full stack overwrites the oldest
+// entry.
+//
+// The stack is updated before the branches are resolved: a misprediction
+// does not undo the pushes and pops of the instructions it drops.
+//
+// Ports, by group: clock, reset and flush; stack push/pop and top entry.
+
 module ras #(
-    parameter config_pkg::cva6_cfg_t CVA6Cfg = config_pkg::cva6_cfg_empty,
-    parameter type ras_t = logic,
-    parameter int unsigned DEPTH = 2
+    parameter config_pkg::cva6_cfg_t CVA6Cfg = config_pkg::cva6_cfg_empty
 ) (
     // Subsystem Clock - SUBSYSTEM
     input logic clk_i,
     // Asynchronous reset active low - SUBSYSTEM
     input logic rst_ni,
-    // Branch prediction flush request - zero
+
+    // Empty the stack - CONTROLLER
     input logic flush_bp_i,
-    // Push address in RAS - FRONTEND
+
+    // Stack
+    // Push push_addr_i - FRONTEND
     input logic push_i,
-    // Pop address from RAS - FRONTEND
+    // Pop the top entry; with push_i, replace it - FRONTEND
     input logic pop_i,
-    // Data to be pushed - FRONTEND
-    input logic [CVA6Cfg.VLEN-1:0] data_i,
-    // Popped data - FRONTEND
-    output ras_t data_o
+    input logic [CVA6Cfg.VLEN-1:0] push_addr_i,
+    // Top entry of the stack, valid when the stack is not empty - FRONTEND
+    output logic top_valid_o,
+    output logic [CVA6Cfg.VLEN-1:0] top_addr_o
 );
 
-  ras_t [DEPTH-1:0] stack_d, stack_q;
+  localparam int unsigned DEPTH = CVA6Cfg.RASDepth > 0 ? CVA6Cfg.RASDepth : 1;
+  localparam int unsigned TOP_INDEX_BITS = DEPTH > 1 ? $clog2(DEPTH) : 1;
+  localparam int unsigned DEPTH_BITS = $clog2(DEPTH + 1);
 
-  assign data_o = stack_q[0];
+  typedef struct packed {
+    logic [TOP_INDEX_BITS-1:0]          top_index;
+    logic [DEPTH_BITS-1:0]              depth;
+    logic [DEPTH-1:0][CVA6Cfg.VLEN-1:0] entries;
+  } ras_state_t;
+
+  ras_state_t state_d, state_q;
+
+  // The top entry is valid while the stack holds an entry pushed since the
+  // last flush and not popped, DEPTH at most
+  assign top_addr_o  = state_q.entries[state_q.top_index];
+  assign top_valid_o = (state_q.depth != 0);
 
   always_comb begin
-    stack_d = stack_q;
+    state_d = state_q;
 
-    // push on the stack
-    if (push_i) begin
-      stack_d[0].ra = data_i;
-      // mark the new return address as valid
-      stack_d[0].valid = 1'b1;
-      stack_d[DEPTH-1:1] = stack_q[DEPTH-2:0];
-    end
-
-    if (pop_i) begin
-      stack_d[DEPTH-2:0] = stack_q[DEPTH-1:1];
-      // we popped the value so invalidate the end of the stack
-      stack_d[DEPTH-1].valid = 1'b0;
-      stack_d[DEPTH-1].ra = 'b0;
-    end
-    // leave everything untouched and just push the latest value to the
-    // top of the stack
+    // A pop and a push together replace the top entry
     if (pop_i && push_i) begin
-      stack_d = stack_q;
-      stack_d[0].ra = data_i;
-      stack_d[0].valid = 1'b1;
+      state_d.entries[state_q.top_index] = push_addr_i;
+      if (state_q.depth == 0) state_d.depth = 1;
+    end else if (push_i) begin
+      state_d.top_index = (state_q.top_index == TOP_INDEX_BITS'(DEPTH - 1)) ? '0 :
+          state_q.top_index + 1;
+      state_d.entries[state_d.top_index] = push_addr_i;
+      if (state_q.depth != DEPTH_BITS'(DEPTH)) state_d.depth = state_q.depth + 1;
+    end else if (pop_i && state_q.depth != 0) begin
+      state_d.top_index = (state_q.top_index == 0) ? TOP_INDEX_BITS'(DEPTH - 1) :
+          state_q.top_index - 1;
+      state_d.depth = state_q.depth - 1;
     end
 
     if (flush_bp_i) begin
-      stack_d = '0;
+      state_d = '0;
     end
   end
 
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (~rst_ni) begin
-      stack_q <= '0;
+      state_q <= '0;
     end else begin
-      stack_q <= stack_d;
+      state_q <= state_d;
     end
   end
 endmodule

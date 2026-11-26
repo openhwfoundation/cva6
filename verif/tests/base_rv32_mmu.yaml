@@ -296,6 +296,13 @@ testlist:
     <<: *common_test_config
     asm_tests: <path_var>/custom/sv32/vm_sfence_selective.S
 
+  - test: rv32_vm_speculative_fetch_fault
+    iterations: 1
+    march: rv32imc_zicsr
+    mabi: ilp32
+    <<: *common_test_config
+    asm_tests: <path_var>/custom/sv32/vm_speculative_fetch_fault.S
+
   - test: rv32_vm_mstatus_tvm_level_0_u
     iterations: 1
     march: rv32izicsr
