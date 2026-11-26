@@ -11,7 +11,17 @@ OBI Bus interface
 
 OBI Bus aims to connected CVA6 to the memory.
 
-CVA6 implements 3 interfaces, one for fetch instruction and two interfaces for data handling, one dedicated to loading operations and the other to storing operations.
+CVA6 implements an OBI interface for the instruction fetch and two interfaces for data handling, one dedicated to loading operations and the other to storing operations.
+ifeval::[{RVA} == true]
+An AMO interface carries the atomic operations.
+endif::[]
+ifeval::[{MmuPresent} == true]
+A PTW interface carries the page table walks of the MMU.
+endif::[]
+ifeval::[{RVZCMT} == true]
+A ZCMT interface reads the jump table of Zcmt.
+endif::[]
+The tables below describe the Fetch, Load and Store interfaces.
 
 Each connection uses a bus interface that complies with the OBI 1.6 standard. A detailed explanation of the optional fields described by this standard is provided in the table below.
 
@@ -59,7 +69,8 @@ The Store interface is exclusively for write accesses.
 
 CVA6 is always ready to accept a response on channel R, so the rrready signal is always high.
 
-The Fetch and Load interfaces do not generate outstanding accesses.
+The Load interface does not generate outstanding accesses.
+The Fetch interface has at most two outstanding accesses: a fetch the FRONTEND gave up and the useful fetch issued after it, both with aid = 0, answered in order.
 
 The Store interface does not use channel R. Therefore, the depth of outstanding accesses depends on the subordinate.
 
@@ -71,17 +82,47 @@ Checksum signals achk and rchk are not supported.
 
 All user data signals (auser, wuser, ruser) are not used.
 
+ifeval::[{RVA} == false]
 CVA6 does not support atomic operations, so exokay and atom are not used.
+endif::[]
 
-CVA6 does not have a Physical Memory Attribution (PMA), so cacheable or bufferable regions are not defined. As a consequence, memtype always 0.
+memtype carries the PMA of the address of the request, from the cacheable and bufferable regions of the configuration: memtype[1] is cacheable, memtype[0] is bufferable.
 
 prot[0] is driven to indicate the type of access: FETCH for the Fetch interface and DATA for the LOAD/STORE interfaces.
 
-As only Machine mode is available in CVA6, prot[2:1] is statically at b'11' (Machine Mode).
+ifeval::[{RVS} == false]
+ifeval::[{RVU} == false]
+As only Machine mode is available in this configuration, prot[2:1] is statically at b'11' (Machine Mode).
+endif::[]
+endif::[]
+ifeval::[{RVS} == true]
+prot[2:1] is statically at b'11' (Machine Mode), also for the accesses made in Supervisor or User mode.
+endif::[]
+ifeval::[{RVS} == false]
+ifeval::[{RVU} == true]
+prot[2:1] is statically at b'11' (Machine Mode), also for the accesses made in User mode.
+endif::[]
+endif::[]
 
 The master identifier "Mid" is set to 0.
 
-The transaction identifiers aid and rid signals are only 1-bit size. Even though there are no outstanding reads available, rid must be driven by the subordinate in compliance with the standard (rid = aid).
+The transaction identifiers aid and rid signals are only 1-bit size. rid must be driven by the subordinate in compliance with the standard (rid = aid).
+
+[[obi-fetch]]
+Fetch bus
++++++++++
+
+The Fetch bus carries the fetch requests of the YPB fetch port in physical mode: one OBI request per YPB request, granted before the next one is presented, and the responses in the order of the requests.
+
+The FRONTEND may give up the fetches in flight, on a redirection. It signals it on the sideband `obi_fetch_flush`, beside the A and R channels of the Fetch bus; this sideband is not part of the OBI specification:
+
+* `obi_fetch_flush.inflight`: every fetch granted and not answered is given up.
+* `obi_fetch_flush.presented`: the request presented on the A channel, still waiting for its grant, is given up too. Otherwise the request presented with the flush is the fetch of the new address.
+
+A subordinate may use the sideband to answer the given-up fetches at once, without valid data, or ignore it and serve them, in order.
+The FRONTEND drops the responses of the given-up fetches in both cases.
+
+image::frontend_obi_flush.svg["Fetch flush sideband obi_fetch_flush, beside the A and R channels of the Fetch bus"]
 
 
 [[obi-port-list-a]]
@@ -169,16 +210,16 @@ Port list channel A
 
 |memtype[0]
 |OUTPUT
-|0 (default)
-|0 (default)
-|0 (default)
-|Memory type attributes
+|PMA bufferable
+|PMA bufferable
+|PMA bufferable
+|Memory type attributes, bufferable flag.
 
 |memtype[1]
 |OUTPUT
-|0, no PMA
-|0, no PMA
-|0, no PMA
+|PMA cacheable
+|PMA cacheable
+|PMA cacheable
 |Memory type attributes, cacheable flag.
 
 |mid[0:0]
