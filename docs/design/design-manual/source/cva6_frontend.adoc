@@ -6,6 +6,7 @@
    You may obtain a copy of the License at https://solderpad.org/licenses/
 
    Original Author: Jean-Roch COULON - Thales
+   Contributor: Yannick Casamatta - Thales
 ////
 
 [[CVA6_FRONTEND]]
@@ -17,357 +18,741 @@ FRONTEND Module
 Description
 ^^^^^^^^^^^
 
-The FRONTEND module implements two first stages of the CVA6 pipeline,
-PC gen and Fetch stages.
+The FRONTEND module fetches the instructions, extracts them from the fetch blocks, predicts the control flow and hands the instructions to the DECODE module.
+It implements the first stages of the CVA6 pipeline.
+All the addresses it handles are virtual addresses, the address of the YPB physical request aside.
 
-PC gen stage is responsible for generating the next program counter.
-It hosts a Branch Target Buffer (BTB), a Branch History Table (BHT) and a Return Address Stack (RAS) to speculate on control flow instructions.
+The FRONTEND is made of the following blocks, in data-flow order:
 
-Fetch stage requests data to the CACHE module, realigns the data to store them in instruction queue and transmits the instructions to the DECODE module.
-FRONTEND can fetch up to {instr-per-fetch} instructions per cycle, but DECODE module decodes up to {issue-width} instruction(s) per cycle.
+* *frontend_pcgen* selects the address to fetch.
+ifeval::["{MemSubsystem}" == "config_pkg::MEM_OBI"]
+* *frontend_fetch_phys* is the physical fetch (YPB fetch port, physical mode): one request phase, responses in request order. It returns the fetch blocks in order.
+endif::[]
+ifeval::["{MemSubsystem}" != "config_pkg::MEM_OBI"]
+* *frontend_fetch_vipt* is the virtually indexed fetch (YPB fetch port, P2P-VIPT mode): an index phase, then a tag phase. It returns the fetch blocks in order.
+endif::[]
+* *pmp_fetch_check*, inside the fetch block, checks that the physical address may be executed (PMA execute regions and PMP).
+* *instr_realign* splits the fetch blocks into instructions, at any alignment and across block boundaries.
+* *instr_scan* pre-decodes the realigned instructions: branch, jump, jalr, call, return, immediate.
+* *frontend_predictor* is the branch predictor. It holds two blocks:
+** *frontend_bp_tables* holds the BHT and the BTB. It reads the row of the fetch block in flight and keeps it in its row store, indexed by the block address.
+** *frontend_bp*, after instr_scan, predicts the realigned instructions from their pre-decode and from the entries of the row store. It holds the RAS.
+* *frontend_dispatch* chooses the instructions pushed into the instruction queue in each cycle.
+* *instr_queue* buffers the instructions towards the DECODE module.
+
+The YPB fetch port works in one of two request modes, `FetchVipt`, derived from `MemSubsystem`:
+
+* P2P-VIPT (frontend_fetch_vipt): the fetch is virtually indexed and takes two cycles: the index phase sends the virtual address while the address is translated, the tag phase sends the physical address.
+* Physical (frontend_fetch_phys): the fetch takes one request phase, which carries the physical address in the cycle of the translation; the slave answers the requests in their order.
+
+ifeval::["{MemSubsystem}" == "config_pkg::MEM_OBI"]
+This configuration ({ohg-config}) uses the physical fetch.
+endif::[]
+ifeval::["{MemSubsystem}" != "config_pkg::MEM_OBI"]
+This configuration ({ohg-config}) uses the virtually indexed fetch.
+endif::[]
+
+The FRONTEND fetches a {ifetch-len}-bit block per request.
+A fetch block holds up to {instr-per-fetch} instruction(s).
+The DECODE module takes up to {issue-width} instruction(s) per cycle.
 
 The module is connected to:
 
-* CACHES module provides fetched instructions to FRONTEND.
-* DECODE module receives instructions from FRONTEND.
-* CONTROLLER module can order to flush and to halt FRONTEND PC gen stage
-* EXECUTE, CONTROLLER, CSR and COMMIT modules trigger PC jumping due to
-a branch misprediction, an exception, a return from an exception, a
-debug entry or a pipeline flush. They provides the PC next value.
-* CSR module states about debug mode.
+ifeval::["{MemSubsystem}" == "config_pkg::MEM_OBI"]
+* YPB fetch port: the OBI adapter (physical mode). It carries the fetch requests and the fetch blocks.
+endif::[]
+ifeval::["{MemSubsystem}" != "config_pkg::MEM_OBI"]
+* YPB fetch port: the instruction cache of the CACHES module (P2P-VIPT). It carries the fetch requests and the fetch blocks.
+endif::[]
+ifeval::[{MmuPresent} == true]
+* MMU, in the EXECUTE module: the address translation channel (`areq_o` / `arsp_i`) translates the fetch address.
+endif::[]
+ifeval::[{MmuPresent} == false]
+* EXECUTE module: the address translation channel (`areq_o` / `arsp_i`) gives the physical address. Without an MMU it is the virtual address.
+endif::[]
+* CSR module: privilege level, PMP configuration, debug mode, trap vector and return address of an xRET.
+* DECODE module: it receives the fetch entries, with a valid/ready handshake per issue port.
+* CONTROLLER module: it flushes and halts the FRONTEND, and redirects it to the commit PC.
+* EXECUTE module: the resolved branches update the predictors and redirect the fetch on a misprediction.
+* COMMIT module: exception event and commit PC.
+
+image::frontend_architecture.svg["FRONTEND blocks"]
 
 include::port_frontend.adoc[]
 
-[[frontend-functionality]]
-Functionality
+[[frontend-redirections]]
+Redirections and flushes
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+The fetch is redirected in three ways:
+
+* *Flush of the controller* (`flush_i`): raised on a misprediction, an exception, an xRET, a fence, a CSR side effect or a debug request. Every block drops its content.
+* *Prediction*: the fetch goes to the predicted target. Only the last fetch issued is dropped (`flush_last`). The realigner keeps the instructions up to the predicted one.
+* *Refetch*, from the fetch block:
+** *replay*: a fetch block arrives while the realigner is full. It is dropped and fetched again one cycle later.
+ifeval::["{MemSubsystem}" != "config_pkg::MEM_OBI"]
+ifeval::[{MmuPresent} == true]
+** *rewind*: the fetch missed the ITLB. Its tag phase is aborted and the address is fetched again once translated.
+endif::[]
+endif::[]
+
+No fetch is issued while the instruction queue is full, nor while `halt_frontend_i` is set (fence.i).
+The memory side flushes of a fence.i, instruction and data, are not simultaneous: a fetch in between would bring back a stale instruction.
+
+[[frontend_pcgen]]
+frontend_pcgen
+^^^^^^^^^^^^^^
+
+frontend_pcgen gives the address fetched in the current cycle and holds the next one (`next_pc_q`).
+
+When the fetch block takes the address (`advance_i`), `next_pc_q` moves to the next aligned fetch block.
+Otherwise the same address is presented again.
+
+A redirection replaces the address of the cycle and `next_pc_q`.
+When several redirections come in the same cycle, the last one of this list wins:
+
+[cols="1,3",options="header"]
+|===
+|Source |Next address
+
+|Boot |`boot_addr_i`, in the first cycle out of reset. It is loaded from a flag set by the reset, not by the asynchronous reset of `next_pc_q`.
+|Prediction |Predicted target, from frontend_bp.
+|Next fetch block |`next_pc_q` moves past the address fetched this cycle, which may already be the predicted target. It changes `next_pc_q` only.
+|Refetch |Address of the dropped fetch block (replay), or of the fetch that missed the ITLB (rewind).
+|Misprediction |Resolved target, from the branch unit.
+|xRET |`epc_i`, from the CSR module.
+|Exception or interrupt |`trap_vector_base_i`, from the CSR module.
+|Commit PC |`pc_commit_i` + 4, after a CSR side effect or a fence; `pc_commit_i` itself when the commit is halted (`halt_i`). CSR and fence instructions have no compressed form.
+ifeval::[{DebugEn} == true]
+|Debug request |Halt address of the debug module (`DmBaseAddress` + `HaltAddress`). It changes `next_pc_q` only: it takes effect from the next cycle.
+endif::[]
+|===
+
+include::port_frontend_pcgen.adoc[]
+
+ifeval::["{MemSubsystem}" != "config_pkg::MEM_OBI"]
+[[frontend_fetch_vipt]]
+frontend_fetch_vipt
+^^^^^^^^^^^^^^^^^^^^
+
+frontend_fetch_vipt is the virtually indexed fetch (YPB fetch port, P2P-VIPT mode).
+It sends the fetch requests on the YPB fetch port.
+It returns the fetch blocks to the realigner, in order.
+Only one useful fetch is in flight at a time: the realigner expects the blocks in order, and the responses of the port carry no order guarantee.
+
+It requires from the slave of the port:
+
+* the tag phase, or the abort (`flush_inflight`), in the cycle after the grant of the index [ypb:ypb_top.adoc:291@3dd1b812 DRAFT];
+* no response for an aborted fetch.
+
+The YPB draft lets the master ignore such a response instead [ypb:ypb_top.adoc:434@3dd1b812 DRAFT]; frontend_fetch_vipt does not, since it frees the slot of an aborted fetch at once.
+
+The fetch is virtually indexed, in two cycles:
+
+* *s0, index phase*: the index (`vreq`, `vaddr`) is sent and the address is translated.
+frontend_pcgen moves to the next block without waiting for the translation.
+* *s1, tag phase*: from the registered translation, the tag (`preq`, `paddr`) is sent, or the request is aborted (`flush_inflight`).
+The access check (pmp_fetch_check) is done in this cycle, on the registered physical address.
+
+The translation, the access check and the redirections are thus never on the path from frontend_pcgen to the YPB request, nor to the next PC.
+An aborted fetch never answers: its slot is free in the cycle it is aborted, and a new index can be sent in that cycle.
+
+An index refused its grant (`vgnt`) stays presented until granted.
+If a redirection makes its address stale meanwhile, it is aborted in its tag phase once granted.
+
+The tag phase is aborted when:
+
+* a flush, a replay or a prediction discards the fetch;
+* the translation of the fetch is not done (ITLB miss);
+* the fetch follows a fault, which ends the fetch stream until a redirection;
+* the access check of the fetch fails.
+
+ifeval::[{MmuPresent} == true]
+*ITLB miss and rewind.*
+When the fetch in its tag phase missed the ITLB, its tag phase is aborted and frontend_pcgen goes back to its address (`refetch_o`, rewind).
+No access is made.
+The address is presented to the MMU until it reports its translation.
+No fetch is sent meanwhile.
+The MMU announces the fill of the ITLB one cycle ahead (`fetch_valid_next`): the fetch of the address then hits.
+A walk ending with a fault fills nothing: the fault is registered and returned in the next cycle, as a fault of the tag phase.
+The fault response thus stays off the path to the next PC.
+endif::[]
+
+*Faults.*
+A fault is found in the tag phase:
+ifeval::[{MmuPresent} == true]
+a page fault from the registered translation, or
+endif::[]
+an access fault of the physical address.
+The fault is returned without data.
+It is held while the realigner cannot take it, so that the page table is not walked again.
+After a fault no fetch is sent, and nothing is requested from the MMU, until a redirection: the following addresses are never executed.
+
+*Dropped fetches.*
+
+* `flush_i`: every fetch in flight.
+* prediction (`flush_last_i`): the last fetch issued only.
+* replay: a fetch block the realigner does not take cannot be held.
+It is dropped. In the next cycle, from a register, every fetch in flight is dropped and frontend_pcgen goes back to the address of the block.
+The readiness of the realigner thus never reaches the fetch address.
+
+*YPB request.*
+The request reads a whole aligned fetch block (`size` = log2 of the block size in bytes, `be` all ones, `we` = 0).
+`cacheable` and `bufferable` are the PMA attributes of the first byte of the block: a fetch block is expected never to straddle two regions.
+`rready` is always set: a block that cannot be taken is replayed.
+`flush_presented` is not used (0).
+
+*Address of the fetch in flight.*
+`inflight_vaddr_q` is registered when the fetch is issued.
+It is the address of the next fetch block returned.
+The prediction tables read their row from it (`inflight_vaddr_o`).
+The read is thus off the fetch request path and off the prediction loop.
+
+image::frontend_fetch_vipt_paths.svg["Virtually indexed fetch: registers, multiplexers and paths"]
+
+include::port_frontend_fetch_vipt.adoc[]
+endif::[]
+
+ifeval::["{MemSubsystem}" == "config_pkg::MEM_OBI"]
+[[frontend_fetch_phys]]
+frontend_fetch_phys
+^^^^^^^^^^^^^^^^^^
+
+frontend_fetch_phys is the physical fetch (YPB fetch port, physical mode), one request phase.
+The slave of the port answers the requests in their order.
+It returns the fetch blocks to the realigner, in order.
+Only one useful fetch is in flight at a time.
+
+The fetch is physically addressed: the request (`preq`, `paddr`) is sent with the physical address in the cycle of the translation.
+The access check (pmp_fetch_check) is done in that same cycle.
+A new fetch is issued in the cycle the data of the previous one arrives.
+
+A request stays presented until granted (YPB physical mode), its address and attributes stable [ypb:ypb_top.adoc:308@3dd1b812 DRAFT].
+A refused request is held, with its address in a register, until granted.
+No new fetch is issued meanwhile.
+
+*Redirection without waiting.*
+On a redirection the fetch in flight is given up and the new fetch is sent in the same cycle.
+The response of the given-up fetch is dropped when it arrives.
+The responses come in order: the response after it answers the useful fetch.
+At most one given-up response is pending: a fetch that could itself be given up is not issued while one is pending.
+
+*Flush sideband.*
+The FRONTEND tells the slave that it gives fetches up, with two YPB signals:
+
+* `flush_inflight`: every fetch granted and not answered is given up.
+* `flush_presented`: the request presented, still waiting for its grant, is given up too.
+Otherwise the request presented with the flush is the fetch of the new address.
+
+A slave may answer the given-up fetches at once, with no valid data, or ignore the flush and serve them.
+A slave that ignores it answers the given-up fetch before any later one: the useful fetch is served no later than if the fetch had waited for that response.
+
+*Faults.*
+ifeval::[{MmuPresent} == true]
+A page fault, or an access fault of the translated address, is returned without data in the cycle the MMU reports the translation.
+It is not held: while the realigner cannot take it, it waits in the MMU.
+endif::[]
+ifeval::[{MmuPresent} == false]
+The PMP verdict on the address is computed when the fetch is issued.
+The fetch block then carries the access fault when it arrives.
+endif::[]
+After a fault no fetch is sent until a redirection.
+
+*Dropped fetches.*
+
+* `flush_i`: every fetch in flight.
+* prediction (`flush_last_i`): the last fetch issued only.
+* replay: a fetch block the realigner does not take cannot be held.
+It is dropped. In the next cycle, from a register, every fetch in flight is dropped and frontend_pcgen goes back to the address of the block.
+
+*YPB request.*
+The request reads a whole aligned fetch block.
+`cacheable` and `bufferable` are the PMA attributes of the first byte of the block: a fetch block is expected never to straddle two regions.
+`rready` is always set.
+
+*Address of the fetch in flight.*
+`inflight_vaddr_q` is registered when the fetch is issued.
+It is the address of the next fetch block returned.
+The prediction tables read their row from it (`inflight_vaddr_o`).
+The read is thus off the fetch request path and off the prediction loop.
+
+image::frontend_fetch_phys_paths.svg["Physical fetch: registers, multiplexers and paths"]
+
+include::port_frontend_fetch_phys.adoc[]
+endif::[]
+
+[[pmp_fetch_check]]
+pmp_fetch_check
++++++++++++++++
+
+pmp_fetch_check is combinational and is instantiated in the fetch block.
+The physical address of the fetch must be in an execute region of the PMA and allowed for execution by the PMP at the current privilege level.
+Otherwise the fetch raises an instruction access fault.
+Without execute regions (`NrExecuteRegionRules` = 0), every address is in an execute region.
+
+pmp_fetch_check gives the verdict only.
+The fetch block builds the exception.
+A fault of the translation has priority over the access fault: its physical address is meaningless.
+
+ifeval::["{MemSubsystem}" == "config_pkg::MEM_OBI"]
+The address is checked in the cycle of the request.
+endif::[]
+ifeval::["{MemSubsystem}" != "config_pkg::MEM_OBI"]
+The address is checked in the tag phase, on the registered physical address.
+endif::[]
+
+include::port_pmp_fetch_check.adoc[]
+
+[[instr_realign]]
+instr_realign
 ^^^^^^^^^^^^^
 
-[[pc-generation-stage]]
-PC Generation stage
-^^^^^^^^^^^^^^^^^^^
+instr_realign splits the fetch blocks into instructions.
 
-PC gen generates the next program counter. The next PC can originate from the following sources (listed in order of precedence):
+*Block buffer.*
+The fetch blocks are written into a buffer of `INSTR_REALIGN_SLOTS` block slots.
+The slot of a block is given by the block address bits just above the alignment of a fetch block, so the buffer has no read or write pointer.
+Each slot holds the data of the block, the sizes decoded at push, a fault flag and a valid bit.
+The buffer is read as one array of fragments of `MIN_INSTR_WIDTH` bits: 16 bits with C, 32 bits without.
+At most `INSTR_REALIGN_BLOCKS` blocks are held, two in most configurations, more when an instruction can be longer than a fetch block.
+`INSTR_REALIGN_SLOTS` is the power of two at or above it.
 
-* *Reset state:* At reset, the PC is assigned to the boot address.
+*Sizes decoded at push.*
+The size of an instruction starting at each fragment is decoded when its block is pushed, from the first 16 bits of the instruction (standard length encoding, `ariane_pkg::instr_fragsize_m1`).
+The extraction chains these registered sizes, not the decode of the fragments.
 
-* *Branch Prediction:* The fetched instruction is predecoded by the
-instr_scan submodule. When the instruction is a control flow, three
-cases are considered:
-+
-________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________
-1.  When the instruction is a JALR which corresponds to a return (rs1 = x1 or rs1 = x5).
-RAS provides next PC as a prediction.
-2.  When the instruction is a JALR which *does not* correspond to a return.
-If BTB (Branch Target Buffer) returns a valid address, then BTB predicts next PC.
-Else JALR is not considered as a control flow instruction, which will generate a mispredict.
-3.  When the instruction is a conditional branch.
-If BHT (Branch History table) returns a valid address, then BHT predicts next PC.
-Else the prediction depends on the PC relative jump offset sign: if sign is negative the prediction is taken, otherwise the prediction is not taken.
-________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________
-+
-Then the PC gen informs the Fetch stage that it performed a prediction on the PC.
+*Extraction per port.*
+From the address of the next instruction (`head_addr_q`), whose low bits give its fragment in the buffer, the realigner chains the sizes.
+It presents up to `NrInstrRealignPort` complete instructions per cycle, at any alignment and across block boundaries.
+An instruction is presented only when all its fragments are in valid slots.
+Each port gives the instruction, its address, its size (in fragments minus one) and a fault flag.
+Address entry `NrInstrRealignPort` is the address following the last instruction.
 
-* *Default:* The next {ifetch-len}-bit block is fetched.
-PC Gen fetches word boundary {ifetch-len}-bits block from CACHES module.
-And the fetch stage identifies the instructions from the {ifetch-len}-bits blocks.
-
-* *Mispredict:* Misprediction are feedbacked by EX_STAGE module.
-In any case we need to correct our action and start fetching from the correct address.
-
-* *Replay instruction fetch:* When the instruction queue is full, the instr_queue submodule asks the fetch replay and provides the address to be replayed.
-
-* *Return from environment call:* When CSR requests a return from an environment call, next PC takes the value of the PC of the instruction after the one pointed to by the mepc CSR.
-
-* *Exception/Interrupt:* If an exception is triggered by CSR_REGISTER, next PC takes the value of the trap vector base address CSR.
-ifdef::RVS-true,RVU-true[]
-The trap vector base address can be different depending on whether the exception traps to S-Mode or M-Mode.
-It is the purpose of the CSR Unit to figure out where to trap to and present the correct address to PC Gen.
+ifeval::[{CustomInstrWidth} > 0]
+*Long instructions.*
+Custom instructions of 48 or 64 bits, in the standard length encoding, are extracted up to `CustomInstrWidth` ({CustomInstrWidth} bits).
+A 48-bit instruction needs C, to be a whole number of fragments.
+A longer encoding is taken as a 32-bit instruction.
 endif::[]
 
-* *Pipeline starting fetching from COMMIT PC:* When the commit stage is halted by a WFI instruction or when the pipeline has been flushed due to CSR change, next PC takes the value of the PC coming from the COMMIT submodule.
-As CSR instructions do not exist in a compressed form, PC is unconditionally incremented by 4.
+*Instruction sizes.*
+The sizes of the realigner, of the prediction tables and of the instruction queue derive from three widths:
 
-ifeval::[{DebugEn} == true]
-* *Debug:* Debug has the highest order of precedence as it can interrupt any control flow requests. It also the only source of control flow change which can actually happen simultaneously to any other of the forced control flow changes.
-The debug jump is requested by CSR.
-The address to be jumped into is HW coded.
-endif::[]
+[cols="1,3",options="header"]
+|===
+|Parameter |Meaning
+|`FETCH_WIDTH` |Fetch block, 32 or 64 bits.
+|`MIN_INSTR_WIDTH` |Fragment: the shortest instruction and the alignment of every instruction. 16 bits with C, 32 bits without.
+|`MAX_INSTR_WIDTH` |Longest instruction, a multiple of `MIN_INSTR_WIDTH`. It may exceed `FETCH_WIDTH`.
+|===
 
-All program counters are logical addressed.
-ifeval::[{MmuPresent} == true]
-If the logical to physical mapping changes, a ``fence.vm`` instruction should be used to flush the pipeline and TLBs.
-endif::[]
+From them: `FETCH_FRAGMENTS` fragments per fetch block, which is also the number of realign ports and of BHT/BTB columns; `MAX_INSTR_FRAGMENTS` fragments in the longest instruction; `INSTR_FRAGSIZE_BITS`, the width of the size carried down the pipeline; and `INSTR_REALIGN_BLOCKS`.
+An instruction of `MAX_INSTR_FRAGMENTS` fragments starting at the last fragment of a block spans `1 + ceil((MAX_INSTR_FRAGMENTS - 1) / FETCH_FRAGMENTS)` blocks; `INSTR_REALIGN_BLOCKS` is that number, and at least two.
+`MAX_INSTR_WIDTH` also sets the instruction field of an instruction queue entry.
 
-[[fetch-stage]]
-Fetch Stage
-^^^^^^^^^^^
+`MAX_INSTR_WIDTH` is 32, 48 or 64 bits (`CustomInstrWidth`).
+The length of an instruction is decoded from its first 16 bits, in `ariane_pkg::instr_fragsize_m1`, the only length decode of the core.
 
-Fetch stage controls the CACHE module by a handshaking protocol.
-Fetched data is a {ifetch-len}-bit block with a word-aligned address.
-A granted fetch is processed by the instr_realign submodule to produce instructions.
-Then instructions are pushed into an internal instruction FIFO called instruction queue (instr_queue submodule).
-This submodule stores the instructions with its associated address and sends them to the DECODE module.
+*Pop control.*
+The realigner does not decide which instructions leave.
+frontend_dispatch gives:
 
-Before sending the instructions to the DECODE stage, the frontend calculates a prediction address in case of a JUMP or Branch. This predicted address is sent to the DECODE stage along with the instruction and its fetch address.
-The prediction address is not valid if there is no prediction.
-Instructions following a predicted taken control flow instruction are dropped.
+* `pop_i`: the ports taken in this cycle, always a prefix. A block is popped when all its fragments are taken.
+* `flush_after_pop_i`: empties the buffer after the taken ports, after a predicted taken instruction.
+With `prediction_pending_i`, the block pushed in the same cycle (the predicted target) is kept.
 
-// TO_BE_COMPLETED MMU also feedback an exception, but not present in 65X
+A push and a pop can happen in the same cycle: a full buffer can free a slot and accept a block in the same cycle.
 
-Memory can feedback potential exceptions which can be bus errors, invalid accesses or instruction page faults.
-The FRONTEND transmits the exception from CACHES to DECODE.
+*Consecutive blocks.*
+The realigner holds consecutive fetch blocks only: every break of sequence empties it, and a block it refuses is fetched again.
+The predictor relies on it.
+The realigner holds the instructions only (data, sizes, faults), not their prediction entries.
 
-
-
-[[submodules]]
-Submodules
-^^^^^^^^^^
-
-image:frontend_modules.png[FRONTEND submodules]
-
-image:ZoominFrontend.png[FRONTEND submodule interconnections]
-
-[[instr_realign-submodule]]
-Instr_realign submodule
-+++++++++++++++++++++++
-
-The {ifetch-len}-bit aligned block coming from the CACHE module enters the instr_realign submodule.
-This submodule extracts the instructions from the {ifetch-len}-bit blocks.
-Based on the fetch address and the fetched data, the instr_realign module extracts the valid instructions to be sent to the queue.
-It is possible to fetch up to {instr-per-fetch} instructions per cycle when C extension is used.
-A not-compressed instruction can be misaligned on the block size, interleaved with two cache blocks.
-In that case, two cache accesses are needed to get the whole instruction.
-The instr_realign submodule provides up to {instr-per-fetch} instructions per cycle when compressed extension is enabled, else one instruction per cycle.
-Incomplete instruction is stored in instr_realign submodule until its second half is fetched.
-
-Below is a table that explains how the instr_realign works:
-
-* _C: compressed instruction_
-* _I: not compressed instruction_
-* _UI: Incomplete instruction stored in the instr_realign_
-
-ifeval::[{Superscalar} == true]
-
-|==========================================================
-|*Address[2:1]* |*Incomplete Access* |*64-48* |*48-32* |*32-16* |*16-0*
-.13+^.^|0
-
-.5+^.^|1
-|UI
-2.+^.^|I
-|UI
-|C
-2.+^.^|I
-|UI
-2.+^.^|I
-|C |UI
-|C |C |C |UI
-|UI |C |C |UI
-
-.8+^.^|0
-|UI
-2.+^.^|I
-|C
-|C
-2.+^.^|I
-|C
-2.+^.^|I
-|C
-|C
-|UI |C |C |C
-|C |C |C |C
-|UI |C
-2.+^.^|I
-|C |C
-2.+^.^|I
-2.+^.^|I
-2.+^.^|I
-
-.5+^.^|1
-.5+^.^|__
-|* |UI
-2.+^.^|I
-|* |C
-2.+^.^|I
-|*
-2.+^.^|I
-|C
-|* |UI |C |C
-|* |C |C |C
-
-.3+^.^|2
-.3+^.^|__
-2.+^.^|*
-|UI |C
-2.+^.^|*
-|C |C
-2.+^.^|*
-2.+^.^|I
-
-.2+^.^|3
-.2+^.^|__
-3.+^.^|*
-|UI
-3.+^.^|*
-|C
-
-|==========================================================
-
-endif::[]
-ifeval::[{Superscalar} == false]
-
-|==========================================================
-|*Address[2:1]* |*Incomplete Access* |*32-16*   |*16-0*
-.5+^.^|0
-
-.3+^.^|0
-2.+^.^|I
-|C
-|C
-|UI
-|C
-
-.2+^.^|1
-|UI
-|UI
-|C
-|UI
-
-.2+^.^|1
-.2+^.^|__
-|* |C
-|* |UI
-
-|==========================================================
-
-endif::[]
-
-The Instr_realign can be flushed when the frontend requests the cache to kill the incoming instruction, in this case the incomplete instruction is deleted.
+*Faults.*
+A block that carries a fetch fault ends the instruction that reaches it.
+That instruction is presented with its fault flag, even if it is incomplete: the fragments after the fault never come.
 
 include::port_instr_realign.adoc[]
 
-[[instr_queue-submodule]]
-Instr_queue submodule
-+++++++++++++++++++++
+[[instr_scan]]
+instr_scan
+^^^^^^^^^^
 
-The instr_queue receives multiple instructions from instr_realign submodule to create a valid stream to be executed.
-Frontend pushes instructions and all related information into the FIFO for storage, including details needed in case of a misprediction or exception: the instructions themselves, instruction control flow type, exception, exception address, and predicted address.
-DECODE pops them when decode stage is ready and indicates to the FRONTEND the instruction has been consumed.
+instr_scan is combinational.
+One instance pre-decodes every realign port.
+It classifies each valid instruction and gives the immediate used for the predicted target.
 
+ifeval::[{RVC} == true]
+[cols="1,3",options="header"]
+|===
+|Output |Instructions
 
-The instruction queue contains two FIFOs: one for instructions and one for addresses, which stores addresses in case of a prediction.
-The instruction FIFO can hold up to 4×{instr-per-fetch} instructions, while the address FIFO can hold up to 2 addresses.
-If the instruction FIFO is full, a replay request is sent to inform the fetch mechanism to replay the fetch.
-If the address FIFO is full and there is a prediction, a replay request is sent to inform the fetch mechanism to replay the fetch, even if the instruction FIFO is not full.
+|`is_branch_o` |Conditional branches: BRANCH opcode, c.beqz, c.bnez.
+|`is_jump_o` |jal, c.j, c.jal (RV32), mret, sret.
+|`is_jalr_o` |jalr, c.jr, c.jalr, when not a return.
+|`is_return_o` |jalr with rs1 = x1 or x5 and rd != rs1; c.jr with rs1 = x1 or x5; c.jalr with rs1 = x5.
+|`is_call_o` |jal or jalr with rd = x1 or x5; c.jalr; c.jal (RV32). c.jalr with rs1 = x5 is both a call and a return.
+|`imm_o` |Offset of the target of a jal or a branch; 0 for mret and sret.
+|===
+endif::[]
+ifeval::[{RVC} == false]
+[cols="1,3",options="header"]
+|===
+|Output |Instructions
 
-The instruction queue can be flushed by the flush signal coming from the CONTROLLER.
+|`is_branch_o` |Conditional branches: BRANCH opcode.
+|`is_jump_o` |jal, mret, sret.
+|`is_jalr_o` |jalr, when not a return.
+|`is_return_o` |jalr with rs1 = x1 or x5 and rd != rs1.
+|`is_call_o` |jal or jalr with rd = x1 or x5.
+|`imm_o` |Offset of the target of a jal or a branch; 0 for mret and sret.
+|===
+endif::[]
 
-
-include::port_instr_queue.adoc[]
-
-[[instr_scan-submodule]]
-Instr_scan submodule
-++++++++++++++++++++
-
-As compressed extension is enabled, {instr-per-fetch} instr_scan are instantiated to handle up to {instr-per-fetch} instructions per cycle.
-
-Each instr_scan submodule pre-decodes the fetched instructions coming from the instr_realign module, also calculate the immediate, instructions could be compressed or not.
-The instr_scan submodule is a flow controller which provides the instruction type: branch, jump, return, jalr, imm, call or others.
-These outputs are used by the branch prediction feature.
+mret and sret are predicted as a jump to themselves: the fetch spins on their own address instead of running ahead on a path that is never executed.
+The size of the instruction, not its opcode bits [1:0], selects the immediate.
 
 include::port_instr_scan.adoc[]
 
-ifeval::[{BHTEntries} > 0]
-[[bht-branch-history-table-submodule]]
-BHT (Branch History Table) submodule
-++++++++++++++++++++++++++++++++++++
+[[frontend_predictor]]
+frontend_predictor
+^^^^^^^^^^^^^^^^^^
 
-The BHT is implemented as a memory which is composed of {BHTEntries} entries.
-The BHT is a two-dimensional table:
-
-*   The first dimension represents the access address, with a length equal to `{BHTEntries} / {instr-per-fetch}`.
-*   The second dimension represents the row index, with a length equal to `{instr-per-fetch}`.
-
-In the case of branch prediction, the BHT uses only part of the virtual address to get the value of the saturation counter.
-In the case of a valid misprediction, the BHT uses only part of the misprediction address to access the BHT table and update the saturation counter.
-
-`UPPER_ADDRESS_INDEX = $clog2(BHTDepth) + ((RVC == 1) ? 1 : 2)`
-
-`LOWER_ADDRESS_INDEX = (RVC == 1) ? 1 : 2 + $clog2(INSTR_PER_FETCH)`
-
-`ACCESS_ADDRESS = PC/MISPREDICT_ADDRESS [ UPPER_ADDRESS_INDEX : LOWER_ADDRESS_INDEX ]`
-
-The lower address bits of the virtual address point to the memory entry.
-
-`UPPER_ADDRESS_INDEX = (RVC == 1) ? 1 : 2 +  $clog2(INSTR_PER_FETCH)`
-
-`LOWER_ADDRESS_INDEX = (RVC == 1) ? 1 : 2 +    $clog2(INSTR_PER_FETCH)`
-
-`ACCESS_INDEX = PC/MISPREDICT_ADDRESS [ UPPER_ADDRESS_INDEX : LOWER_ADDRESS_INDEX]`
-
-_Two distinct branches with different addresses can share the same BHT entry if they have the same ACCESS_ADDRESS._
-
-Each BHT entry contains a two-bit saturating counter and a valid bit.
-On reset, the counters are set to 0 (strongly not taken) and the valid bits are cleared.
-When a branch instruction is resolved by the EX_STAGE module, the valid bit is set and the counter is updated.
-The two bit counter is updated by the successive execution of the instructions as shown in the following figure.
-
-image:bht.png[BHT saturation]
-
-When a branch instruction is pre-decoded by instr_scan submodule, the BHT valids whether the PC address is inside the BHT and provides the taken or not prediction.
-The prediction is the most significant bit from the counter, where 1 means "taken".
-
-When the Execute stage processes a branch instruction, it sends the branch status (whether it's taken or not) to the Frontend to update the BHT table
-
-ifeval::[{DebugEn} == true]
-FIXME The BHT is not updated if processor is in debug mode.
+frontend_predictor is the branch predictor.
+It holds frontend_bp_tables and frontend_bp.
+Its inputs and outputs are grouped in two structures (`bp_i`, `bp_o`).
+ifeval::[{DclsCommonBP} == true]
+With `DclsCommonBP`, one frontend_predictor (tables, prediction and RAS), outside the cores, is shared by the two cores of the DCLS (dcls_common_bp).
+The main core drives it and takes its outputs.
+The shadow core gets the same outputs `DclsDelay` cycles later and never drives the predictor.
+The tables and the row store are in this common unit.
+Each core keeps its own realigner and its own instr_scan.
 endif::[]
 
+include::port_frontend_predictor.adoc[]
 
-The BHT is never flushed.
+[[frontend_bp_tables]]
+frontend_bp_tables
+++++++++++++++++++
+
+frontend_bp_tables holds the BHT and the BTB.
+A table without entries (`BHTEntries` or `BTBEntries` = 0) is not built and reads as empty.
+
+*Read at fetch.*
+frontend_bp_tables reads the BHT and BTB row of the fetch block in flight, from the address registered by the fetch block (`inflight_vaddr_o`).
+The row holds one {valid, taken} BHT entry and one {valid, target} BTB entry per instruction slot of the block.
+
+*Row store.*
+The row store keeps the row of each fetch block the realigner holds.
+It has `INSTR_REALIGN_SLOTS` slots, indexed like the slots of the realigner, by the block address bits just above the alignment of a fetch block.
+A slot is written when the realigner accepts a block (`push_valid`, `push_addr`), with the row read in that cycle.
+The block in flight is the block pushed, so the row is the row of that block.
+A refused block is not written.
+
+The realigner holds consecutive fetch blocks only, at most `INSTR_REALIGN_BLOCKS` of them.
+The blocks held thus have distinct slots, and the slot of a block is overwritten only after the block has left.
+The slots have no valid bit and no flush or pop tracking: only the slots of the blocks held are read.
+
+Each realigned instruction reads the entry of its column in the slot of its own address.
+An instruction spanning two blocks takes the entry of the block it starts in.
+frontend_bp predicts from these entries.
+
+image::frontend_bp_row_store.svg["Row store of frontend_bp_tables"]
+
+Simulation assertions check these properties: the blocks held by the realigner are consecutive (`blocks_are_consecutive`), the slot read by each port holds the block of its address (`slot_holds_block`), a block returned outside a flush is accepted (`push_is_ready`), and the block pushed is the block whose row is read (`push_is_lookup`).
+
+*Update.*
+
+* The BHT is updated by every resolved conditional branch. The update is also written into the stored entries of the same BHT row, as the BHT writes its own entry. A row pushed in the cycle of the update wins: it is read with the update already seen.
+ifeval::[{BTBEntries} > 0]
+* The BTB is updated by a mispredicted jalr only. Returns are predicted by the RAS. The misprediction empties the realigner: no row in the row store needs the update.
+endif::[]
+* The BTB, and the BHT of type bht, are not updated in debug mode.
+* `flush_bp_i` empties the BHT and the BTB.
+
+include::port_frontend_bp_tables.adoc[]
+
+[[frontend_bp]]
+frontend_bp
++++++++++++
+
+frontend_bp comes after instr_scan.
+It predicts each realigned instruction from its pre-decode and from the entries the realigner gives it.
+It holds the RAS.
+
+[cols="1,3",options="header"]
+|===
+|Class |Prediction
+
+|Branch |BHT. Without a valid BHT entry, a backward branch (negative offset) is taken. Target: PC + immediate.
+|jal |Always taken. Target: PC + immediate.
+ifeval::[{BTBEntries} > 0]
+|jalr |BTB. Without a valid BTB entry, not predicted.
+endif::[]
+ifeval::[{BTBEntries} == 0]
+|jalr |Not predicted (no BTB in this configuration).
+endif::[]
+|Return |RAS top entry. An empty stack predicts nothing.
+|===
+
+The lowest port with a taken prediction redirects the fetch (`redirect_o`, `predict_address_o`).
+While a predicted instruction waits for the instruction queue (`hold_redirect_i`), the fetch is not redirected again.
+
+*RAS hints.*
+The RAS operations follow the return-address stack prediction hints of the RISC-V unprivileged ISA (JALR, table "Return-address stack prediction hints" [isa-manual:modules/unpriv/pages/rv32.adoc:495-510@7a90b34e]), where "link" is x1 or x5:
+
+[cols="1,1,1,2",options="header"]
+|===
+|rd is link |rs1 is link |rd = rs1 |RAS action
+
+|No |No |- |None
+|No |Yes |- |Pop
+|Yes |No |- |Push
+|Yes |Yes |No |Pop, then push
+|Yes |Yes |Yes |Push
+|===
+
+A call pushes the address of the next instruction.
+A return that is also a call (pop, then push) replaces the top entry.
+ifeval::[{RVC} == true]
+c.jalr writes x1 (rd = x1).
+With rs1 = x5, it is a pop, then a push.
+With rs1 = x1, it is a push only.
+instr_scan thus flags c.jalr with rs1 = x5 as both a call and a return.
+endif::[]
+
+*Update.*
+
+* The RAS is pushed or popped only when the instruction is pushed into the instruction queue, not when it is predicted. Nothing is pushed or popped on a flush.
+ifeval::[{RASCkptEntries} > 0]
+* A misprediction restores the RAS from its checkpoints.
+endif::[]
+* `flush_bp_i` empties the RAS.
+
+include::port_frontend_bp.adoc[]
+
+ifeval::[{BHTEntries} > 0]
+ifeval::["{BPType}" == "config_pkg::BHT"]
+[[bht]]
+bht
++++
+
+The BHT holds `BHTEntries` ({BHTEntries}) 2-bit saturating counters.
+The upper bit of a counter predicts the branch taken.
+An entry is valid once a branch updated it.
+
+image::frontend_bht.svg["BHT: rows of entries, 2-bit saturating counter"]
+endif::[]
+ifeval::["{BPType}" == "config_pkg::PH_BHT"]
+[[bht2lvl]]
+bht2lvl (private history BHT)
++++++++++++++++++++++++++++++
+
+The BHT holds `BHTEntries` ({BHTEntries}) entries.
+Each entry keeps the last `BHTHist` ({BHTHist}) outcomes of its branch, and one 2-bit saturating counter per history value.
+The counter selected by the history of the entry predicts.
+An update moves the selected counter and shifts the new outcome into the history.
+
+image::frontend_bht2lvl.svg["Private history BHT: rows of entries, history and counters of an entry"]
+endif::[]
+
+*Layout and lookup.*
+The entries form a table of rows and columns.
+A row holds the entries of one fetch block: one column per instruction alignment in the block.
+The column is given by the PC bits just above the instruction alignment, the row by the bits above.
+One row per fetch block is read, once, from the address of the fetch in flight.
+The row is kept in the row store of frontend_bp_tables, and each port takes the entry of its start fragment.
+A read sees an update of the same cycle (BHT and private history BHT).
+
+ifeval::["{BPType}" == "config_pkg::BHT"]
+The BHT is not updated in debug mode.
+`flush_bp_i` invalidates every entry and resets the counters to weakly taken.
+ifeval::[{FpgaEn} == false]
+The table is made of flip-flops.
+endif::[]
+ifeval::[{FpgaEn} == true]
+On FPGA, the table is one copy of asynchronous distributed RAM, one word per row.
+An update is a read-modify-write of a row, through the second read port of the RAM.
+The table has no per-line copies.
+`flush_bp_i` is not supported on FPGA.
+endif::[]
 
 include::port_bht.adoc[]
 endif::[]
+ifeval::["{BPType}" == "config_pkg::PH_BHT"]
+`flush_bp_i` resets every entry: history cleared, counters weakly taken.
+The table is made of flip-flops, on FPGA too.
 
-[[btb-branch-target-buffer-submodule]]
-BTB (Branch Target Buffer) submodule
-++++++++++++++++++++++++++++++++++++
+include::port_bht2lvl.adoc[]
+endif::[]
+endif::[]
 
 ifeval::[{BTBEntries} > 0]
-BTB is implemented as an array which is composed of {BTBEntries} entries.
-The lower address bits of the virtual address point to the memory entry.
+[[btb]]
+btb
++++
 
-When an JALR instruction is found mispredicted by the EX_STAGE module, the JALR PC and the target address are stored into the BTB.
+The BTB holds `BTBEntries` ({BTBEntries}) target addresses of jalr instructions.
+It has the same row and column layout as the BHT: one row per fetch block, read once from the address of the fetch in flight.
+The row is kept in the row store of frontend_bp_tables, and each port takes the entry of its start fragment.
+A BTB read does not see an update of the same cycle: the update is a misprediction, which flushes the realigner.
 
-// TODO: Specify the behaviour when BTB is saturated
+It is updated by a mispredicted jalr only, except in debug mode.
+`flush_bp_i` invalidates every entry.
 
-// TODO: when debug enabled, The BTB is not updated if processor is in debug mode.
+image::frontend_btb.svg["BTB: rows of entries, valid bit and target"]
 
-When a JALR instruction is pre-decoded by instr_scan submodule, the BTB informs whether the input PC address is in the BTB.
-In this case, the BTB provides the predicted target address.
-
-The BTB is never flushed.
+ifeval::[{FpgaEn} == false]
+The table is made of flip-flops.
+endif::[]
+ifeval::[{FpgaEn} == true]
+On FPGA, the table is in asynchronous distributed RAM: one RAM per column, indexed by row.
+An update writes a single entry.
+The table has no per-line copies.
+`flush_bp_i` is not supported on FPGA.
+endif::[]
 
 include::port_btb.adoc[]
 endif::[]
-ifeval::[{BTBEntries} == 0]
-There is no BTB in {ohg-config}.
-As a consequence, no valid address is returned from BTB.
+
+[[ras]]
+ras
++++
+
+The RAS (return address stack) holds `RASDepth` ({RASDepth}) entries.
+
+*Linked entries.*
+Each entry holds a return address and the index of the entry below it (`prev`).
+The stack is a linked list in the buffer.
+Its state is `top` (index of the top entry) and `slots` (one bit per entry, set for the entries of the stack).
+The stack is empty when `slots` is zero.
+
+* A push writes {address, prev = top} into a free entry n, then `top` takes n.
+* A pop clears the bit of the top entry and follows the link: `top` takes its `prev`.
+When the bit of `prev` is clear, the stack becomes empty: a broken link never gives an invalid index.
+* A pop and a push in the same cycle replace the top entry: the new entry links to the entry below the popped one.
+* A flush (`flush_bp_i`) empties the stack.
+
+*Entry of a push.*
+An entry is busy when it is on the stack or pinned.
+A push takes `top` + 1 when it is not busy, so that a stack without misprediction is laid out as an in-place stack.
+Otherwise it takes the first entry not busy.
+When every entry is busy, the push takes an entry pinned only: a restorable state loses an entry, never the stack in use.
+When every entry is on the stack (full), the push takes `top` + 1, the bottom entry of an in-place stack.
+A pop that reaches an entry whose `prev` is no longer on the stack empties the stack.
+
+ifeval::[{RASCkptEntries} > 0]
+*Checkpoints.*
+The stack is updated before the branches are resolved: a misprediction can leave it wrong.
+Each push or pop takes a checkpoint (`RASCkptEntries` = {RASCkptEntries}).
+Each instruction in the queue carries the id of its checkpoint (`ras_checkpoint_valid`, `ras_checkpoint_id`).
+
+* A mispredicted instruction restores the stack as it was after its own push or pop, and frees the younger checkpoints.
+* A correctly predicted instruction frees the older checkpoints.
+* With no free checkpoint, a call or return waits in the realigner.
+
+A checkpoint does not copy the stack.
+It keeps only {`top`, `slots`} after its operation; a restore copies them back.
+The entries of a state that can still be restored (a live checkpoint, or the base state before the oldest one) are *pinned*: a push does not write them.
+A restored stack thus holds the addresses it had when its checkpoint was taken.
+A restore drops the push and pop of its cycle: the misprediction flushes the realigner.
+
+With checkpoints, a pop and a push keep the top entry and write a new entry: the popped entry is free again once the checkpoints before the pop and push are freed.
+endif::[]
+ifeval::[{RASCkptEntries} == 0]
+Without checkpoints (`RASCkptEntries` = 0), a misprediction does not restore the stack, and a pop and a push rewrite the top entry in place.
 endif::[]
 
-ifeval::[{RASDepth} > 0]
-[[ras-return-address-stack-submodule]]
-RAS (Return Address Stack) submodule
-++++++++++++++++++++++++++++++++++++
-
-RAS is implemented as a LIFO which is composed of {RASDepth} entries.
-
-When a "call" JAL instruction (rd = x1 or x5) is added to the instruction queue, the PC of the instruction following the JAL instruction is pushed into the stack.
-
-When a "ret" JALR instruction (rs1 = x1 or x5, and rd != rs1) is added to the instruction queue, the predicted return address is popped from the stack.
-If the predicted return address is wrong due for instance to speculation or RAS depth limitation, a mispredict will be generated.
-
-The RAS is never flushed.
+image::frontend_ras.svg["RAS: linked entries, slots and checkpoints"]
 
 include::port_ras.adoc[]
+
+[[frontend_dispatch]]
+frontend_dispatch
+^^^^^^^^^^^^^^^^^
+
+frontend_dispatch chooses which realigned instructions are pushed into the instruction queue in each cycle.
+It pushes the complete instructions on the first ports, up to the room left in the queue (`NrInstrQueuePushPort` at most).
+
+Rules:
+
+* Nothing after a predicted taken instruction is pushed. Once it is pushed, the realigner is emptied (`realign_flush_after_pop_o`).
+* At most one call or return is pushed per cycle: the dispatch stops after it. Each one takes a RAS checkpoint.
+ifeval::[{RASCkptEntries} > 0]
+* A call or return waits while no RAS checkpoint is free.
 endif::[]
+* A predicted taken instruction waits while the instruction queue has no free target entry.
+* An instruction that waits holds the ones after it.
+
+*Pending prediction.*
+If the queue cannot take the predicted instruction yet, its prediction is kept in frontend_dispatch.
+The fetch is not redirected again (`prediction_pending_o`) until it is pushed.
+The kept prediction moves down the ports as the instructions before it are taken.
+Meanwhile, the realigner only takes the fetch block of the cycle it is emptied: the predicted target.
+
+The realigner still pops the blocks of the instructions after a predicted one: they are dropped once the predicted instruction is pushed.
+
+include::port_frontend_dispatch.adoc[]
+
+[[instr_queue]]
+instr_queue
+^^^^^^^^^^^
+
+instr_queue buffers the instructions between the FRONTEND and the DECODE module.
+Up to `NrInstrQueuePushPort` instructions are pushed and up to {issue-width} popped per cycle, in order.
+Its depth is `INSTR_QUEUE_FIFO_DEPTH` instructions.
+
+*Banks.*
+The instructions are stored in `NrInstrQueuePushPort` banks.
+The slot of an instruction is its rank in the queue; its bank is the slot modulo the number of banks.
+Push port i writes the bank of slot (write pointer + i): each bank has a single write port.
+The queue stays compact: the pushed instructions are always a prefix of the ports.
+Each slot keeps the instruction, its size, the kind of its prediction, its RAS checkpoint and its fault flag.
+
+*Targets.*
+The predicted targets are kept apart, in order, in a small FIFO of `InstrQueueTargetEntries` ({InstrQueueTargetEntries}) entries.
+At most one instruction per push is predicted taken: nothing after it is pushed.
+A predicted taken instruction waits while this FIFO is full.
+Both readiness signals (`push_ready_o`, `push_target_full_o`) come from registers.
+
+*Address chain.*
+Only the address of the oldest instruction is stored.
+The address of the next instruction is the target of the instruction if it is predicted taken, else its address plus its size.
+
+*Flush.*
+`flush_i` empties the queue and the target FIFO.
+The queue does not replay: a fetch block the realigner cannot take is replayed by the fetch block.
+
+include::port_instr_queue.adoc[]
+
+[[frontend-exceptions]]
+Fetch exceptions
+^^^^^^^^^^^^^^^^
+
+A fetch fault
+ifeval::[{MmuPresent} == true]
+(instruction page fault, or instruction access fault)
+endif::[]
+ifeval::[{MmuPresent} == false]
+(instruction access fault)
+endif::[]
+goes through the realigner like a fetch block without data.
+The first instruction that reaches it carries the exception into the queue (fault flag).
+`tval` is the address the fetch started from, not the aligned block.
+
+Only the oldest fetch exception is stored, in the FRONTEND (`oldest_ex_q`).
+The instructions only carry a flag.
+They take the exception from this register when they leave the instruction queue.
+The instruction it flags traps, and the trap flushes the FRONTEND.
+The exception is dropped once no buffered instruction refers to it, e.g. when a prediction discards its block.
+
+After a fault, no new fetch is sent until a redirection.
+
+[[frontend-idempotency]]
+Executable regions
+^^^^^^^^^^^^^^^^^^
+
+The fetch is speculative: it may read ahead of an instruction that traps, and it cannot keep out of a non-idempotent region.
+For non-idempotent regions, the RISC-V privileged architecture forbids early or speculative implicit reads, with limited exceptions (Physical Memory Attributes, Idempotency PMAs).
+An elaboration check of CVA6 therefore requires every execute region to be idempotent.
+With no execute region everything is executable, and no region may be non-idempotent.
