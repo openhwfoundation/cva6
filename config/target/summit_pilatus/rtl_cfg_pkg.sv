@@ -66,6 +66,7 @@ package cva6_config_pkg;
       ExceptionAddress: 64'h808,
       RASDepth: unsigned'(2),
       InstrQueueTargetEntries: unsigned'(2),
+      RASCkptEntries: unsigned'(0),
       BTBEntries: unsigned'(0),
       BPType: config_pkg::BHT,
       BHTEntries: unsigned'(0),

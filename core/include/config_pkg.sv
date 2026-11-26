@@ -256,11 +256,18 @@ package config_pkg;
     int unsigned                 NrLoadBufEntries;
     // Maximum number of outstanding stores
     int unsigned                 MaxOutstandingStores;
-    // Return address stack depth
+    // Return address stack entries, at least 1. Calls nested deeper than
+    // RASDepth overwrite the oldest return addresses.
     int unsigned                 RASDepth;
-    // Targets of the predicted taken instructions held by the instruction
-    // queue: from 1 to the depth of the queue
+    // Predicted taken instructions the instruction queue holds at once, one
+    // target address each: from 1 to the depth of the queue. While all are
+    // used, the next predicted taken instruction waits.
     int unsigned                 InstrQueueTargetEntries;
+    // Return address stack checkpoints: 0 or a power of 2 from 2. Each call
+    // or return not yet resolved holds one, used to restore the stack if it
+    // is mispredicted; while none is free, the next call or return waits.
+    // With 0, the stack is not restored after a misprediction.
+    int unsigned                 RASCkptEntries;
     // Branch target buffer entries
     int unsigned                 BTBEntries;
     // Branch predictor type
@@ -375,6 +382,11 @@ package config_pkg;
     logic [63:0] HaltAddress;
     logic [63:0] ExceptionAddress;
     int unsigned RASDepth;
+    // Checkpoints of the return address stack, taken at each push and pop
+    // and restored on a misprediction. 0 without return address stack.
+    int unsigned RASCkptEntries;
+    // Width of a return address stack checkpoint id
+    int unsigned RAS_CKPT_ID_BITS;
     int unsigned BTBEntries;
     // BTB entries sharing a row, selected by the PC bits below the row index
     int unsigned BTBElmtPerFetchAddr;

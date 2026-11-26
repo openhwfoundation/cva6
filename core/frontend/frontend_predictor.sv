@@ -72,27 +72,33 @@ module frontend_predictor #(
   // --------------------
   frontend_bp #(
       .CVA6Cfg            (CVA6Cfg),
-      .branchpredict_sbe_t(branchpredict_sbe_t)
+      .branchpredict_sbe_t(branchpredict_sbe_t),
+      .bp_resolve_t       (bp_resolve_t)
   ) i_frontend_bp (
       .clk_i,
       .rst_ni,
-      .flush_bp_i       (bp_i.flush_predictors),
-      .flush_i          (bp_i.flush),
-      .hold_redirect_i  (bp_i.hold_redirect),
-      .addr_i           (bp_i.addr),
-      .is_branch_i      (bp_i.is_branch),
-      .is_jump_i        (bp_i.is_jump),
-      .is_jalr_i        (bp_i.is_jalr),
-      .is_return_i      (bp_i.is_return),
-      .is_call_i        (bp_i.is_call),
-      .imm_i            (bp_i.imm),
-      .bht_i            (bht),
-      .btb_valid_i      (btb_valid),
-      .btb_target_i     (btb_target),
-      .committed_i      (bp_i.committed),
-      .redirect_o       (bp_o.redirect),
-      .predict_address_o(bp_o.predict_address),
-      .branch_predict_o (bp_o.branch_predict)
+      .flush_bp_i            (bp_i.flush_predictors),
+      .flush_i               (bp_i.flush),
+      .hold_redirect_i       (bp_i.hold_redirect),
+      .addr_i                (bp_i.addr),
+      .is_branch_i           (bp_i.is_branch),
+      .is_jump_i             (bp_i.is_jump),
+      .is_jalr_i             (bp_i.is_jalr),
+      .is_return_i           (bp_i.is_return),
+      .is_call_i             (bp_i.is_call),
+      .imm_i                 (bp_i.imm),
+      .bht_i                 (bht),
+      .btb_valid_i           (btb_valid),
+      .btb_target_i          (btb_target),
+      .committed_i           (bp_i.committed),
+      .resolved_branch_i     (bp_i.resolved_branch),
+      .redirect_o            (bp_o.redirect),
+      .predict_address_o     (bp_o.predict_address),
+      .branch_predict_o      (bp_o.branch_predict),
+      .ras_operation_o       (bp_o.ras_operation),
+      .ras_checkpoint_full_o (bp_o.ras_checkpoint_full),
+      .ras_checkpoint_valid_o(bp_o.ras_checkpoint_valid),
+      .ras_checkpoint_id_o   (bp_o.ras_checkpoint_id)
   );
 
 endmodule

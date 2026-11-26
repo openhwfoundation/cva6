@@ -102,6 +102,8 @@ module instr_queue
     logic [CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] fragsize_m1;
     logic                                   predicted;
     cf_t                                    control_flow_type;
+    logic                                   ras_checkpoint_valid;
+    logic [CVA6Cfg.RAS_CKPT_ID_BITS-1:0]    ras_checkpoint_id;
     logic                                   ex_valid;
   } entry_t;
 
@@ -188,6 +190,8 @@ module instr_queue
         fetch_entry_o[i].branch_predict.valid = read_entry[i].predicted;
         fetch_entry_o[i].branch_predict.cf = read_entry[i].control_flow_type;
         fetch_entry_o[i].branch_predict.predict_address = target_addr_q[target_ptr];
+        fetch_entry_o[i].branch_predict.ras_checkpoint_valid = read_entry[i].ras_checkpoint_valid;
+        fetch_entry_o[i].branch_predict.ras_checkpoint_id = read_entry[i].ras_checkpoint_id;
         if (read_entry[i].ex_valid) fetch_entry_o[i].ex = fetch_ex_i;
         if (read_entry[i].predicted) begin
           addr = target_addr_q[target_ptr];
@@ -263,6 +267,8 @@ module instr_queue
               fragsize_m1: fragsize_m1_i[port],
               predicted: branch_predict_i[port].valid,
               control_flow_type: branch_predict_i[port].cf,
+              ras_checkpoint_valid: branch_predict_i[port].ras_checkpoint_valid,
+              ras_checkpoint_id: branch_predict_i[port].ras_checkpoint_id,
               ex_valid: ex_valid_i[port]
           };
         end

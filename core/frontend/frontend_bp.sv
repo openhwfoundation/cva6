@@ -15,28 +15,29 @@
 //
 // Description: Branch prediction of the frontend
 //
-// Predicts each realigned instruction from its pre-decode (instr_scan) and
-// from its BHT and BTB entries (rows read at fetch time and stored for the
-// block by frontend_bp_tables):
-//   branch: BHT; with no valid BHT entry, backward branches are taken
+// Predicts each port of the realigner from the pre-decode of instr_scan and
+// from the BHT and BTB entries of the row store (frontend_bp_tables):
+//   branch: BHT; with no valid BHT entry, taken when backward
 //   jal:    always taken, target = pc + imm
-//   jalr:   BTB
-//   return: RAS
-// The lowest port with a prediction redirects the fetch to its target.
-// While a predicted instruction waits for the instruction queue
-// (hold_redirect_i), the fetch is not redirected again.
+//   jalr:   BTB target, not predicted without a valid entry
+//   return: RAS top entry, not predicted when the stack is empty
+// The lowest predicted port redirects the fetch to its target. While a
+// predicted instruction waits for the instruction queue (hold_redirect_i),
+// the fetch already went to its target and is not redirected again.
 //
-// RAS: pushed (call) or popped (return) only when the instruction is pushed
-// into the instruction queue (committed_i).
-//
-// Ports, by group: clock and reset; controls (flushes, held redirection);
-// realigned instructions; prediction.
+// The RAS is pushed (call) or popped (return) only when the instruction is
+// pushed into the instruction queue (committed_i), never on a flush: a
+// prediction that is not dispatched leaves the stack unchanged. The
+// prediction of each port carries the RAS checkpoint that a misprediction of
+// the instruction restores (see ras). See the "Frontend" chapter of the
+// design manual (frontend_bp).
 
 module frontend_bp
   import ariane_pkg::*;
 #(
     parameter config_pkg::cva6_cfg_t CVA6Cfg = config_pkg::cva6_cfg_empty,
-    parameter type branchpredict_sbe_t = logic
+    parameter type branchpredict_sbe_t = logic,
+    parameter type bp_resolve_t = logic
 ) (
     // Subsystem Clock - SUBSYSTEM
     input logic clk_i,
@@ -76,13 +77,27 @@ module frontend_bp
     // Instruction pushed into the instruction queue - DISPATCH
     input logic [CVA6Cfg.NrInstrRealignPort-1:0] committed_i,
 
+    // Resolved branches
+    // Resolved control flow instruction - EX_STAGE
+    input bp_resolve_t resolved_branch_i,
+
     // Prediction
     // Redirect the fetch to predict_address_o - PCGEN
     output logic redirect_o,
     // Target of the lowest predicted instruction - PCGEN
     output logic [CVA6Cfg.VLEN-1:0] predict_address_o,
     // Prediction of each realigned instruction - DISPATCH
-    output branchpredict_sbe_t [CVA6Cfg.NrInstrRealignPort-1:0] branch_predict_o
+    output branchpredict_sbe_t [CVA6Cfg.NrInstrRealignPort-1:0] branch_predict_o,
+
+    // RAS
+    // The instruction pushes or pops the RAS - DISPATCH
+    output logic [CVA6Cfg.NrInstrRealignPort-1:0] ras_operation_o,
+    // No checkpoint of the RAS is free - DISPATCH
+    output logic ras_checkpoint_full_o,
+    // The checkpoint each instruction restores is valid - DISPATCH
+    output logic [CVA6Cfg.NrInstrRealignPort-1:0] ras_checkpoint_valid_o,
+    // Checkpoint each instruction restores - DISPATCH
+    output logic [CVA6Cfg.NrInstrRealignPort-1:0][CVA6Cfg.RAS_CKPT_ID_BITS-1:0] ras_checkpoint_id_o
 );
 
   localparam type btb_prediction_t = struct packed {
@@ -105,8 +120,15 @@ module frontend_bp
   logic [CVA6Cfg.NrInstrRealignPort-1:0] prediction_valid;
   logic [CVA6Cfg.NrInstrRealignPort-1:0] taken;
 
+  // The instruction of the port pushes or pops the RAS. The dispatch stops
+  // after it, so at most one RAS operation, and one checkpoint, per cycle.
+  logic [CVA6Cfg.NrInstrRealignPort-1:0] ras_operation;
   // Prediction of each realigned instruction
   branchpredict_sbe_t [CVA6Cfg.NrInstrRealignPort-1:0] branch_predict;
+  // No checkpoint is free, and checkpoint each instruction pushed restores
+  logic ras_checkpoint_full;
+  logic [CVA6Cfg.NrInstrRealignPort-1:0] ras_checkpoint_valid;
+  logic [CVA6Cfg.NrInstrRealignPort-1:0][CVA6Cfg.RAS_CKPT_ID_BITS-1:0] ras_checkpoint_id;
 
   // --------------------
   // Selection
@@ -124,8 +146,10 @@ module frontend_bp
     ras_push = 1'b0;
     ras_pop = 1'b0;
     ras_push_addr = '0;
+    ras_operation = '0;
 
     for (int i = CVA6Cfg.NrInstrRealignPort - 1; i >= 0; i--) begin
+      ras_operation[i] = is_call_i[i] || (is_return_i[i] && ras_top_valid);
       unique case ({
         is_branch_i[i], is_return_i[i], is_jump_i[i], is_jalr_i[i]
       })
@@ -198,7 +222,11 @@ module frontend_bp
   // was already redirected to its target: do not redirect again.
   assign redirect_o = |prediction_valid && !hold_redirect_i;
   assign predict_address_o = predict_address;
+  assign ras_operation_o = ras_operation;
   assign branch_predict_o = branch_predict;
+  assign ras_checkpoint_full_o = ras_checkpoint_full;
+  assign ras_checkpoint_valid_o = ras_checkpoint_valid;
+  assign ras_checkpoint_id_o = ras_checkpoint_id;
 
   for (genvar i = 0; i < CVA6Cfg.NrInstrRealignPort; i++) begin : gen_port_prediction
     assign bht_prediction[i] = bht_i[i];
@@ -211,19 +239,29 @@ module frontend_bp
   // --------------------
   if (CVA6Cfg.RASDepth == 0) begin : gen_no_ras
     assign ras_top_valid = 1'b0;
-    assign ras_top_addr  = '0;
+    assign ras_top_addr = '0;
+    assign ras_checkpoint_full = 1'b0;
+    assign ras_checkpoint_valid = '0;
+    assign ras_checkpoint_id = '0;
   end else begin : gen_ras
     ras #(
-        .CVA6Cfg(CVA6Cfg)
+        .CVA6Cfg     (CVA6Cfg),
+        .bp_resolve_t(bp_resolve_t)
     ) i_ras (
         .clk_i,
         .rst_ni,
-        .flush_bp_i (flush_bp_i),
-        .push_i     (ras_push),
-        .pop_i      (ras_pop),
-        .push_addr_i(ras_push_addr),
-        .top_valid_o(ras_top_valid),
-        .top_addr_o (ras_top_addr)
+        .flush_bp_i              (flush_bp_i),
+        .flush_frontend_i        (flush_i),
+        .push_i                  (ras_push),
+        .pop_i                   (ras_pop),
+        .push_addr_i             (ras_push_addr),
+        .top_valid_o             (ras_top_valid),
+        .top_addr_o              (ras_top_addr),
+        .dispatch_ras_operation_i(ras_operation & committed_i),
+        .checkpoint_full_o       (ras_checkpoint_full),
+        .checkpoint_valid_o      (ras_checkpoint_valid),
+        .checkpoint_id_o         (ras_checkpoint_id),
+        .resolved_branch_i       (resolved_branch_i)
     );
   end
 
