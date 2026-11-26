@@ -150,36 +150,38 @@ points are in it.
 | Branch prediction | BHT, private-history BHT or none, RVC, SuperscalarEn |
 | ALU | XLEN, B, ZKN |
 
-Single values: BigEndianEn, DclsEn, DcacheEccEnable, PMP entries, TvalEn,
-DebugEn, NrLoadBufEntries (1, 2 to 15, 16 and more), NrLoadPipeRegs and
+Single values: BigEndianEn, CustomInstrWidth (0, 48, 64), DclsEn,
+DcacheEccEnable, PMP entries, TvalEn, DebugEn, NrLoadBufEntries (1, 2 to
+15, 16 and more), NrLoadPipeRegs and
 NrStorePipeRegs (0, 1, 2), each also paired with the memory subsystem or the
 privilege where they interact.
 
 The axes of each summit target are in the `matrix:` key of its `doc.yml`.
 
-| Target | XLEN | Superscalar | Zcmp/Zcmt | Privilege | MMU | Memory | FP | Sdtrig |
-|---|---|---|---|---|---|---|---|---|
-| `summit_titlis` | 32 | SS | none | M | nommu | HPD-WB | none | nodbg |
-| `summit_pilatus` | 32 | SS | t | MU | nommu | HPD-WB | F | off |
-| `summit_saentis` | 32 | SS | none | MSU | mmu | HPD-WT | F | dbg |
-| `summit_eiger` | 32 | 2c | none | M | nommu | HPD-WT | none | off |
-| `summit_pizpalue` | 32 | SS | pt | MU | nommu | HPD-WT | F | nodbg |
-| `summit_toedi` | 32 | 1c | t | M | nommu | HPD-WT_WB | none | dbg |
-| `summit_galenstock` | 32 | SS+byp | t | M | nommu | HPD-WT_WB | none | nodbg |
-| `summit_dammastock` | 32 | SS+byp | none | MSU | mmu+stlb | OBI | F | off |
-| `summit_oldenhorn` | 32 | 1c | t | MSU | nommu | OBI | F | nodbg |
-| `summit_dom` | 64 | 1c | none | MSUH | mmu+stlb | HPD-WB | FD+xf | off |
-| `summit_weisshorn` | 64 | 1c | p | MSUH | mmu | HPD-WT | none | dbg |
-| `summit_matterhorn` | 64 | 1c | p | MSUH | mmu+stlb | HPD-WT | none | nodbg |
-| `summit_grandcombin` | 64 | 2c | none | MSU | mmu+stlb+napot | HPD-WT | FD | nodbg |
-| `summit_dentblanche` | 64 | SS+byp | none | MSUH | mmu+stlb+napot | HPD-WT | none | off |
-| `summit_nadelhorn` | 64 | SS+byp | pt | MU | nommu | HPD-WT | none | dbg |
-| `summit_grandesjorasses` | 64 | SS | none | MSUH | mmu+napot | HPD-WT_WB | FD+xf | nodbg |
-| `summit_finsteraarhorn` | 64 | 1c | none | M | nommu | HPD-WT_WB | none | off |
-| `summit_monterosa` | 64 | 1c | none | MSU | nommu | HPD-WT_WB | FD | nodbg |
-| `summit_lyskamm` | 64 | 1c | pt | M | nommu | HPD-WT_WB | none | dbg |
-| `summit_barredesecrins` | 64 | SS | p | MSUH | mmu | OBI | none | dbg |
-| `summit_grandparadis` | 64 | SS | p | MSU | mmu+napot | OBI | none | dbg |
+| Target | XLEN | Superscalar | Zcmp/Zcmt | Privilege | MMU | Memory | FP | Sdtrig | Long |
+|---|---|---|---|---|---|---|---|---|---|
+| `summit_titlis` | 32 | SS | none | M | nommu | HPD-WB | none | nodbg | - |
+| `summit_pilatus` | 32 | SS | t | MU | nommu | HPD-WB | F | off | - |
+| `summit_saentis` | 32 | SS | none | MSU | mmu | HPD-WT | F | dbg | - |
+| `summit_eiger` | 32 | 2c | none | M | nommu | HPD-WT | none | off | 64b |
+| `summit_pizpalue` | 32 | SS | pt | MU | nommu | HPD-WT | F | nodbg | - |
+| `summit_toedi` | 32 | 1c | t | M | nommu | HPD-WT_WB | none | dbg | 64b |
+| `summit_galenstock` | 32 | SS+byp | t | M | nommu | HPD-WT_WB | none | nodbg | 48b |
+| `summit_dammastock` | 32 | SS+byp | none | MSU | mmu+stlb | OBI | F | off | - |
+| `summit_wildstrubel` | 32 | SS+byp | none | MSU | mmu+stlb | OBI | F | off | 64b |
+| `summit_oldenhorn` | 32 | 1c | t | MSU | nommu | OBI | F | nodbg | 48b |
+| `summit_dom` | 64 | 1c | none | MSUH | mmu+stlb | HPD-WB | FD+xf | off | - |
+| `summit_weisshorn` | 64 | 1c | p | MSUH | mmu | HPD-WT | none | dbg | 64b |
+| `summit_matterhorn` | 64 | 1c | p | MSUH | mmu+stlb | HPD-WT | none | nodbg | - |
+| `summit_grandcombin` | 64 | 2c | none | MSU | mmu+stlb+napot | HPD-WT | FD | nodbg | - |
+| `summit_dentblanche` | 64 | SS+byp | none | MSUH | mmu+stlb+napot | HPD-WT | none | off | - |
+| `summit_nadelhorn` | 64 | SS+byp | pt | MU | nommu | HPD-WT | none | dbg | - |
+| `summit_grandesjorasses` | 64 | SS | none | MSUH | mmu+napot | HPD-WT_WB | FD+xf | nodbg | - |
+| `summit_finsteraarhorn` | 64 | 1c | none | M | nommu | HPD-WT_WB | none | off | - |
+| `summit_monterosa` | 64 | 1c | none | MSU | nommu | HPD-WT_WB | FD | nodbg | - |
+| `summit_lyskamm` | 64 | 1c | pt | M | nommu | HPD-WT_WB | none | dbg | - |
+| `summit_barredesecrins` | 64 | SS | p | MSUH | mmu | OBI | none | dbg | 64b |
+| `summit_grandparadis` | 64 | SS | p | MSU | mmu+napot | OBI | none | dbg | - |
 
 ## Target Directory Structure
 

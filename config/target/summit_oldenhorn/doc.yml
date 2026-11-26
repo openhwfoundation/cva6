@@ -46,4 +46,5 @@ matrix:
   LdBuf: "1"
   LdPipe: "1"
   StPipe: "0"
+  Long: "48b"
   description: "cv32a6_imfc_zcmt_bare_obi_c1_msu_nob_trignd_dbg_nobp_be_tval_nopc_ldb1"

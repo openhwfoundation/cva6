@@ -84,6 +84,10 @@
      - ``bit``
      - Big endian data accesses: mstatus.MBE, SBE and UBE are writable
 
+   * - ``CustomInstrWidth``
+     - ``int unsigned``
+     - Length in bits of the longest custom instruction supported, in the standard 48-bit or 64-bit length encoding: 0 (none), 48 (needs RVC) or 64. Instructions longer than it are illegal.
+
    * - ``RVF``
      - ``bit``
      - Floating Point

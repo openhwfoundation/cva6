@@ -87,7 +87,10 @@ module instr_scan #(
   // The size, not the opcode bits [1:0], selects the immediate: without C
   // a word whose bits [1:0] are not 2'b11 is 32 bits long, and a 48 or 64
   // bit instruction has bits [1:0] = 2'b11 without being RVI
-  localparam int unsigned FRAGSIZE_M1_32BIT = 32 / CVA6Cfg.MIN_INSTR_WIDTH - 1;
+  // Size of a 32-bit instruction in fragments minus one; a fragment wider
+  // than 32 bits holds a 32-bit instruction alone: size 0
+  localparam int unsigned FRAGSIZE_M1_32BIT =
+      CVA6Cfg.MIN_INSTR_WIDTH < 32 ? 32 / CVA6Cfg.MIN_INSTR_WIDTH - 1 : 0;
   for (genvar i = 0; i < CVA6Cfg.NrInstrRealignPort; i++) begin : gen_imm
     assign imm_o[i] = (32'(fragsize_m1_i[i]) == FRAGSIZE_M1_32BIT) ? rvi_imm[i] : rvc_imm[i];
   end

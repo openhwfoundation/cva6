@@ -40,6 +40,13 @@ module decoder
     input logic is_illegal_i,
     // Instruction from fetch stage - FRONTEND
     input logic [31:0] instruction_i,
+    // A custom instruction longer than 32 bits, rewritten as instruction_i
+    // with long_imm_i as its immediate - custom_long_decoder
+    input logic is_long_i,
+    // Its encoding as fetched, for tval - FRONTEND
+    input logic [63:0] long_instr_i,
+    // Its immediate - custom_long_decoder
+    input logic [CVA6Cfg.XLEN-1:0] long_imm_i,
     // Is a macro instruction - macro_decoder
     input logic is_macro_instr_i,
     // Is a last macro instruction - macro_decoder
@@ -1728,7 +1735,9 @@ module decoder
         default: illegal_instr = 1'b1;
       endcase
     end
-    if (CVA6Cfg.CvxifEn) begin
+    // A long instruction is never offloaded: the coprocessor interface
+    // carries 32 bits
+    if (CVA6Cfg.CvxifEn && !(CVA6Cfg.CustomInstrWidth > 32 && is_long_i)) begin
       if (~ex_i.valid && (is_illegal_i || illegal_instr)) begin
         instruction_o.fu = CVXIF;
         instruction_o.rs1 = instr.r4type.rs1;
@@ -1747,7 +1756,8 @@ module decoder
   // Sign extend immediate
   // --------------------------------
   always_comb begin : sign_extend
-    imm_i_type = {{CVA6Cfg.XLEN - 12{instruction_i[31]}}, instruction_i[31:20]};
+    imm_i_type = (CVA6Cfg.CustomInstrWidth > 32 && is_long_i) ? long_imm_i :
+        {{CVA6Cfg.XLEN - 12{instruction_i[31]}}, instruction_i[31:20]};
     imm_s_type = {
       {CVA6Cfg.XLEN - 12{instruction_i[31]}}, instruction_i[31:25], instruction_i[11:7]
     };
@@ -1871,7 +1881,9 @@ module decoder
       // if we didn't already get an exception save the instruction here as we may need it
       // in the commit stage if we got a access exception to one of the CSR registers
       if (CVA6Cfg.TvalEn)
-        instruction_o.ex.tval  = (is_compressed_i) ? {{CVA6Cfg.XLEN-16{1'b0}}, compressed_instr_i} : {{CVA6Cfg.XLEN-32{1'b0}}, instruction_i};
+        instruction_o.ex.tval  = (is_compressed_i) ? {{CVA6Cfg.XLEN-16{1'b0}}, compressed_instr_i} :
+            (CVA6Cfg.CustomInstrWidth > 32 && is_long_i) ? CVA6Cfg.XLEN'(long_instr_i) :
+            {{CVA6Cfg.XLEN-32{1'b0}}, instruction_i};
       else instruction_o.ex.tval = '0;
       if (CVA6Cfg.RVH) instruction_o.ex.tinst = tinst;
       else instruction_o.ex.tinst = '0;
@@ -1880,7 +1892,8 @@ module decoder
       // check here if we decoded an invalid instruction or if the compressed decoder already decoded
       // a invalid instruction
       if (illegal_instr || is_illegal_i) begin
-        if (!CVA6Cfg.CvxifEn) instruction_o.ex.valid = 1'b1;
+        if (!CVA6Cfg.CvxifEn || (CVA6Cfg.CustomInstrWidth > 32 && is_long_i))
+          instruction_o.ex.valid = 1'b1;
         // we decoded an illegal exception here
         instruction_o.ex.cause = riscv::ILLEGAL_INSTR;
       end else if (CVA6Cfg.RVH && virtual_illegal_instr) begin

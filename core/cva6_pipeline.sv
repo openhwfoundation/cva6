@@ -198,7 +198,7 @@ module cva6_pipeline
   // store the decompressed instruction
   localparam type fetch_entry_t = struct packed {
     logic [CVA6Cfg.VLEN-1:0] address;  // the address of the instructions from below
-    logic [31:0] instruction;  // instruction word
+    logic [CVA6Cfg.MAX_INSTR_WIDTH-1:0] instruction;  // instruction word
     // size of the instruction in memory, in fragments minus one
     logic [CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] fragsize_m1;
     branchpredict_sbe_t     branch_predict; // this field contains branch prediction information regarding the forward branch path
@@ -1104,7 +1104,7 @@ CVA6Cfg.NrCommitPorts
   logic [CVA6Cfg.NrIssuePorts-1:0][31:0] fetch_sdtrig_instr;
   for (genvar i = 0; i < CVA6Cfg.NrIssuePorts; ++i) begin : gen_fetch_sdtrig
     assign fetch_sdtrig_pc[i] = CVA6Cfg.SdtrigMcontrol6ExecAddr ? fetch_entry_if_id[i].address : '0;
-    assign fetch_sdtrig_instr[i] = CVA6Cfg.SdtrigMcontrol6ExecData ? fetch_entry_if_id[i].instruction : '0;
+    assign fetch_sdtrig_instr[i] = CVA6Cfg.SdtrigMcontrol6ExecData ? fetch_entry_if_id[i].instruction[31:0] : '0;
   end
 
   csr_regfile #(
@@ -1377,7 +1377,7 @@ CVA6Cfg.NrCommitPorts
   logic [CVA6Cfg.NrCommitPorts-1:0][63:0] wdata_commit_id_padded;
 
   for (genvar i = 0; i < CVA6Cfg.NrIssuePorts; ++i) begin
-    assign fetch_instructions[i] = fetch_entry_if_id[i].instruction;
+    assign fetch_instructions[i] = fetch_entry_if_id[i].instruction[31:0];
   end
 
   for (genvar i = 0; i < CVA6Cfg.NrCommitPorts; ++i) begin
@@ -1480,7 +1480,7 @@ CVA6Cfg.NrCommitPorts
   //RVFI INSTR
   logic [CVA6Cfg.NrIssuePorts-1:0][31:0] rvfi_fetch_instr;
   for (genvar i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin
-    assign rvfi_fetch_instr[i] = fetch_entry_if_id[i].instruction;
+    assign rvfi_fetch_instr[i] = fetch_entry_if_id[i].instruction[31:0];
   end
 
   cva6_rvfi_probes #(
