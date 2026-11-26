@@ -8,5 +8,5 @@
 # Original Author: Yannick Casamatta (yannick.casamatta@thalesgroup.com)
 
 gates: 97499
-coremark_cycle: 330492
-dhrystone_cycle: 23961
+coremark_cycle: 326815
+dhrystone_cycle: 23425

@@ -8,9 +8,9 @@
 # Original Author: Yannick Casamatta (yannick.casamatta@thalesgroup.com)
 
 gates: 142628
-coremark_cycle: 213436
-dhrystone_cycle: 17079
-yosys_cells: 110096
-yosys_registers: 8698
-gtech_cells: 62983
-gtech_registers: 8712
+coremark_cycle: 208923
+dhrystone_cycle: 16125
+yosys_cells: 111089
+yosys_registers: 7694
+gtech_cells: 61921
+gtech_registers: 7578
