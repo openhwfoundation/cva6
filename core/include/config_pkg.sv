@@ -95,6 +95,10 @@ package config_pkg;
     bit                          RVZihpm;
     // Big endian data accesses: mstatus.MBE, SBE and UBE are writable
     bit                          BigEndianEn;
+    // Length in bits of the longest custom instruction supported, in the
+    // standard 48-bit or 64-bit length encoding: 0 (none), 48 (needs RVC) or
+    // 64. Instructions longer than it are illegal.
+    int unsigned                 CustomInstrWidth;
     // Floating Point
     bit                          RVF;
     // Floating Point
@@ -348,6 +352,7 @@ package config_pkg;
     bit          RVZifencei;
     bit          RVZihpm;
     bit          BigEndianEn;
+    int unsigned CustomInstrWidth;
 
     int unsigned NR_SB_ENTRIES;
     int unsigned TRANS_ID_BITS;
@@ -463,22 +468,32 @@ package config_pkg;
     // The fetch port is virtually indexed (YPB P2P-VIPT, index then tag
     // phase); else physical, one request phase, responses in order
     bit          FetchVipt;
+    // Width in bits of a fetch block
     int unsigned FETCH_WIDTH;
-    int unsigned FETCH_BE_WIDTH;
+    // Address bits of a byte within a fetch block
     int unsigned FETCH_ALIGN_BITS;
-    int unsigned INSTR_PER_FETCH;
-    int unsigned LOG2_INSTR_PER_FETCH;
+    // Width in bits of the longest instruction, may exceed FETCH_WIDTH
     int unsigned MAX_INSTR_WIDTH;
+    // Width in bits of a fragment, the shortest instruction and the
+    // alignment of every instruction: 16 with C, 32 without
     int unsigned MIN_INSTR_WIDTH;
+    // Address bits of a byte within a fragment
+    int unsigned FRAGMENT_OFFSET_BITS;
+    // Fragments of a fetch block
+    int unsigned FETCH_FRAGMENTS;
+    // Address bits of a fragment within a fetch block
+    int unsigned FETCH_FRAGMENT_BITS;
+    // Fragments of the longest instruction
+    int unsigned MAX_INSTR_FRAGMENTS;
     // Width of the instruction size carried down the pipeline, encoded as its
-    // number of MIN_INSTR_WIDTH fragments minus one. Never zero: without C a
-    // single bit, constant 0, that synthesis removes.
+    // number of fragments minus one. At least 1: when every instruction is a
+    // single fragment, it is a constant 0 that synthesis removes.
     int unsigned INSTR_FRAGSIZE_BITS;
-    // Upper bound of the instructions a fetch block can hold
-    int unsigned MAX_INSTR_PER_FETCH;
-    // Instructions instr_realign extracts per cycle, and BHT/BTB entries read
+    // Instructions the realigner extracts per cycle, and BHT/BTB entries read
+    // per cycle
     int unsigned NrInstrRealignPort;
-    // Fetch blocks the realigner holds at most
+    // Fetch blocks the realigner holds at most: the blocks an instruction
+    // can span, and at least two
     int unsigned INSTR_REALIGN_BLOCKS;
     // Block slots of the realigner and of the row store of the branch
     // predictor, indexed by the block address: the power of two at or above

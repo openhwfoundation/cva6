@@ -149,6 +149,9 @@ TARGETS = [
     "summit_toedi",
     "summit_galenstock",
     "summit_dammastock",
+    # Custom instructions of 48 and 64 bits with Sv32: a page fault inside
+    # an instruction, two long instructions in one issue cycle
+    "summit_wildstrubel",
     "summit_oldenhorn",
     "summit_dom",
     "summit_weisshorn",
@@ -205,6 +208,10 @@ TARGETS = [
 #                  RVZiCbom
 #   testlist_sdtrig  Sdtrig
 #   testlist_sdtrig_h  Sdtrig and RVH
+#   base_long_instr  CustomInstrWidth (48-bit custom instructions) and RVC
+#   base_long_instr_64  CustomInstrWidth = 64 (with RVC, the tests also run
+#                  the 48-bit format and compressed instructions)
+#   base_long_instr_mmu  CustomInstrWidth with Sv32
 TESTLISTS = {
     "cv32a60x": ["base_rv32_p", "base_csr", "base_le", "base_obi"],
     "cv32a65x": [
@@ -415,6 +422,7 @@ TESTLISTS = {
         "base_rv32_ma_fetch",
         "base_csr",
         "base_le",
+        "base_long_instr_64",
     ],
     "summit_pizpalue": [
         "base_rv32_p",
@@ -436,6 +444,8 @@ TESTLISTS = {
         "base_zcmt",
         "base_le",
         "testlist_sdtrig",
+        "base_long_instr",
+        "base_long_instr_64",
     ],
     "summit_galenstock": [
         "base_rv32_p",
@@ -446,6 +456,21 @@ TESTLISTS = {
         "base_le",
         "dcache_ecc",
         "testlist_sdtrig",
+        "base_long_instr",
+    ],
+    "summit_wildstrubel": [
+        "base_rv32_p",
+        "base_rv32_ma_fetch",
+        "base_rv32_fp_p",
+        "base_rv32_v",
+        "base_rv32_mmu",
+        "base_pmp",
+        "base_csr",
+        "base_le",
+        "base_obi",
+        "base_long_instr",
+        "base_long_instr_64",
+        "base_long_instr_mmu",
     ],
     "summit_dammastock": [
         "base_rv32_p",
@@ -465,6 +490,7 @@ TESTLISTS = {
         "base_be",
         "base_obi",
         "testlist_sdtrig",
+        "base_long_instr",
     ],
     "summit_dom": [
         "base_rv64_p",
@@ -502,6 +528,8 @@ TESTLISTS = {
         "base_zicbom_h",
         "dcache_wt",
         "testlist_sdtrig_h",
+        "base_long_instr",
+        "base_long_instr_64",
     ],
     "summit_matterhorn": [
         "base_rv64_p",
@@ -621,6 +649,8 @@ TESTLISTS = {
         "base_le",
         "base_obi",
         "testlist_sdtrig_h",
+        "base_long_instr",
+        "base_long_instr_64",
     ],
     "summit_grandparadis": [
         "base_rv64_p",

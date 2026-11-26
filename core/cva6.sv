@@ -145,11 +145,11 @@ module cva6
   `CVA6_CFG_CHECK(bht_entries, (CVA6Cfg.BHTEntries & (CVA6Cfg.BHTEntries - 1)) == 0,
                   "BHTEntries must be 0 or a power of two")
   `CVA6_CFG_CHECK(btb_rows,
-                  CVA6Cfg.BTBEntries == 0 || CVA6Cfg.BTBEntries >= CVA6Cfg.INSTR_PER_FETCH,
-                  "BTBEntries must be 0 or at least INSTR_PER_FETCH (one row per fetch group)")
+                  CVA6Cfg.BTBEntries == 0 || CVA6Cfg.BTBEntries >= CVA6Cfg.BTBElmtPerFetchAddr,
+                  "BTBEntries must be 0 or at least FETCH_FRAGMENTS (one row per fetch block)")
   `CVA6_CFG_CHECK(bht_rows,
-                  CVA6Cfg.BHTEntries == 0 || CVA6Cfg.BHTEntries >= CVA6Cfg.INSTR_PER_FETCH,
-                  "BHTEntries must be 0 or at least INSTR_PER_FETCH (one row per fetch group)")
+                  CVA6Cfg.BHTEntries == 0 || CVA6Cfg.BHTEntries >= CVA6Cfg.BHTElmtPerFetchAddr,
+                  "BHTEntries must be 0 or at least FETCH_FRAGMENTS (one row per fetch block)")
   `CVA6_CFG_CHECK(nr_nonidempotent_rules, CVA6Cfg.NrNonIdempotentRules <= config_pkg::NrMaxRules,
                   "NrNonIdempotentRules must be at most NrMaxRules")
   `CVA6_CFG_CHECK(nr_execute_region_rules, CVA6Cfg.NrExecuteRegionRules <= config_pkg::NrMaxRules,
@@ -187,6 +187,19 @@ module cva6
   `CVA6_CFG_CHECK(nr_pmp_entries, CVA6Cfg.NrPMPEntries <= 64, "NrPMPEntries must be at most 64")
   `CVA6_CFG_CHECK(fetch_width, CVA6Cfg.FETCH_WIDTH == 32 || CVA6Cfg.FETCH_WIDTH == 64,
                   "The fetch width must be 32 or 64 bits")
+  // A fragment is 16 bits with C, 32 bits without: the alignment of the
+  // instructions (IALIGN)
+  `CVA6_CFG_CHECK(fragment_width, CVA6Cfg.MIN_INSTR_WIDTH == 16 || CVA6Cfg.MIN_INSTR_WIDTH == 32,
+                  "MIN_INSTR_WIDTH must be 16 or 32 bits")
+  // Every instruction is a whole number of fragments: a 48-bit instruction
+  // needs 16-bit fragments (C).
+  `CVA6_CFG_CHECK(instr_width, CVA6Cfg.MAX_INSTR_WIDTH % CVA6Cfg.MIN_INSTR_WIDTH == 0,
+                  "MAX_INSTR_WIDTH must be a multiple of MIN_INSTR_WIDTH")
+  // Length encodings implemented by ariane_pkg::instr_fragsize_m1
+  `CVA6_CFG_CHECK(
+      custom_instr_width,
+      CVA6Cfg.CustomInstrWidth == 0 || CVA6Cfg.CustomInstrWidth == 48 || CVA6Cfg.CustomInstrWidth == 64,
+      "CustomInstrWidth must be 0, 48 or 64")
   `CVA6_CFG_CHECK(
       realign_slots,
       CVA6Cfg.INSTR_REALIGN_SLOTS >= CVA6Cfg.INSTR_REALIGN_BLOCKS && (CVA6Cfg.INSTR_REALIGN_SLOTS & (CVA6Cfg.INSTR_REALIGN_SLOTS - 1)) == 0,

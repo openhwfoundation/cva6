@@ -197,6 +197,8 @@ def _hw_labels(cfg_file):
         add("SVNAPOT")
     if p.get("BigEndianEn"):
         add("BIG ENDIAN")
+    if p.get("CustomInstrWidth"):
+        add(f"CUSTOM {p.get('CustomInstrWidth')}B")
     if p.get("DcacheEccEnable") and "MEM_OBI" not in str(p.get("MemSubsystem")):
         add("ECC")
     if not p.get("BHTEntries"):

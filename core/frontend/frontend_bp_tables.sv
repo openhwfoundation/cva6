@@ -17,8 +17,9 @@
 //
 // Holds the BHT (bht, or bht2lvl with BPType = PH_BHT) and the BTB; a table
 // without entries is not built and reads as empty. Each table reads one row
-// per fetch block, one entry per column (the instruction slots of the
-// block), from lookup_addr_i, the registered address of the block in flight.
+// per fetch block, one entry per column (the fragments of MIN_INSTR_WIDTH
+// bits of the block), from lookup_addr_i, the registered address of the
+// block in flight.
 //
 // Row store: INSTR_REALIGN_SLOTS slots, indexed like the slots of the
 // realigner by the block address bits just above the fetch block alignment.
@@ -80,9 +81,10 @@ module frontend_bp_tables
     input bp_resolve_t resolved_branch_i
 );
 
-  localparam int unsigned NR_COLUMNS = CVA6Cfg.MAX_INSTR_PER_FETCH;
-  localparam int unsigned COLUMN_OFFSET_BITS = $clog2(CVA6Cfg.MIN_INSTR_WIDTH / 8);
-  localparam int unsigned COLUMN_BITS = CVA6Cfg.FETCH_ALIGN_BITS - COLUMN_OFFSET_BITS;
+  // One column per fragment of a fetch block
+  localparam int unsigned NR_COLUMNS = CVA6Cfg.FETCH_FRAGMENTS;
+  localparam int unsigned COLUMN_OFFSET_BITS = CVA6Cfg.FRAGMENT_OFFSET_BITS;
+  localparam int unsigned COLUMN_BITS = CVA6Cfg.FETCH_FRAGMENT_BITS;
   localparam int unsigned COLUMN_INDEX_WIDTH = COLUMN_BITS > 0 ? COLUMN_BITS : 1;
   // Slots of the row store: the slots of the realigner
   localparam int unsigned NR_SLOTS = CVA6Cfg.INSTR_REALIGN_SLOTS;

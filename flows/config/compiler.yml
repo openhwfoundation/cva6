@@ -112,6 +112,8 @@ my_summit_galenstock_toolchain:
   <<: *gcc_15
 my_summit_dammastock_toolchain:
   <<: *gcc_15
+my_summit_wildstrubel_toolchain:
+  <<: *gcc_15
 my_summit_oldenhorn_toolchain:
   <<: *gcc_15
 my_summit_dom_toolchain:

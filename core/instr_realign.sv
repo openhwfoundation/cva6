@@ -15,36 +15,32 @@
 //
 // Description: Instruction realigner
 //
-// Splits the fetch blocks into instructions. The blocks are written into a
-// buffer of INSTR_REALIGN_SLOTS block slots, a block into the slot given by
-// its address bits just above the fetch block alignment (the slots of the
-// row store of frontend_bp_tables). Each slot holds the block, a valid bit,
-// its fetch fault flag and the size of an instruction starting at each of
-// its fragments of MIN_INSTR_WIDTH bits (16 bits with C, 32 bits without),
-// decoded at push.
+// Splits the fetch blocks returned by the fetch interface into instructions
+// for instr_scan, frontend_predictor and frontend_dispatch.
 //
-// The buffer is also a ring of fragments indexed by the address bits of a
-// fragment, modulo its size. From the address of the next instruction
-// (head_addr_q), the realigner chains the sizes and presents up to
-// NrInstrRealignPort instructions per cycle, at any alignment and across
-// block boundaries. An instruction is complete when its fragments lie in
-// valid slots, within INSTR_REALIGN_BLOCKS blocks of the head block.
+// The fetch blocks are written into INSTR_REALIGN_SLOTS block slots, a block
+// into the slot given by its address bits just above the fetch block
+// alignment, as in the row store of frontend_bp_tables: there is no read or
+// write pointer. Each slot holds the block, a valid bit, a fetch fault flag
+// and the size of an instruction starting at each fragment (MIN_INSTR_WIDTH
+// bits), decoded at push so that the extraction chains registered sizes.
 //
-// The valid slots hold consecutive fetch blocks from the head block: a
-// block is accepted only while fewer than INSTR_REALIGN_BLOCKS blocks
-// remain, and every break of sequence empties the buffer. The realigner
-// does not decide which instructions leave:
-//   - pop_i: the ports taken in this cycle (always a prefix). The slots of
-//     the blocks entirely taken are freed.
-//   - flush_after_pop_i: empties the buffer after the taken ports, used
-//     after a predicted taken branch. With prediction_pending_i the block
-//     pushed in the same cycle (the predicted target) is kept.
+// From the address of the next instruction (head_addr_q), the slots are read
+// as one ring of fragments: up to NrInstrRealignPort instructions are
+// presented per cycle, at any alignment and across block boundaries. An
+// instruction is complete when its fragments lie in valid slots within
+// INSTR_REALIGN_BLOCKS blocks of the head block.
 //
-// A block that carries a fetch fault ends the instruction that reaches it:
-// that instruction is presented with ex_valid_o even if it is incomplete.
+// Invariant: the valid slots hold consecutive fetch blocks from the head
+// block. A block is accepted only while fewer than INSTR_REALIGN_BLOCKS are
+// held, and every break of sequence empties the realigner. The row store
+// depends on it. Which instructions leave is decided by frontend_dispatch:
+// pop_i frees the blocks the popped ports leave entirely; flush_after_pop_i
+// empties the realigner after a predicted taken instruction, keeping, with
+// prediction_pending_i, the block pushed in the same cycle (the target).
 //
-// Ports, by group: clock, reset and flush; push of fetch blocks (fetch
-// interface); pop controls (dispatch); realigned instructions.
+// A fault flag ends the instruction that reaches it: the fetch stops after a
+// fault, so the instruction is presented, with ex_valid_o, even incomplete.
 
 module instr_realign
   import ariane_pkg::*;
@@ -94,11 +90,13 @@ module instr_realign
 );
 
   localparam int unsigned FRAGMENT_WIDTH = CVA6Cfg.MIN_INSTR_WIDTH;
-  localparam int unsigned FRAGMENT_OFFSET_BITS = $clog2(FRAGMENT_WIDTH / 8);
-  localparam int unsigned MAX_INSTR_FRAGMENTS = CVA6Cfg.MAX_INSTR_WIDTH / FRAGMENT_WIDTH;
+  localparam int unsigned FRAGMENT_OFFSET_BITS = CVA6Cfg.FRAGMENT_OFFSET_BITS;
+  localparam int unsigned MAX_INSTR_FRAGMENTS = CVA6Cfg.MAX_INSTR_FRAGMENTS;
+  // A size in fragments, 1 to MAX_INSTR_FRAGMENTS, takes
+  // MAX_INSTR_FRAGMENTS_LOG2 + 1 bits
   localparam int unsigned MAX_INSTR_FRAGMENTS_LOG2 = $clog2(MAX_INSTR_FRAGMENTS);
-  localparam int unsigned BLOCK_FRAGMENTS = CVA6Cfg.FETCH_WIDTH / FRAGMENT_WIDTH;
-  localparam int unsigned BLOCK_FRAGMENT_BITS = CVA6Cfg.FETCH_ALIGN_BITS - FRAGMENT_OFFSET_BITS;
+  localparam int unsigned BLOCK_FRAGMENTS = CVA6Cfg.FETCH_FRAGMENTS;
+  localparam int unsigned BLOCK_FRAGMENT_BITS = CVA6Cfg.FETCH_FRAGMENT_BITS;
   localparam int unsigned NR_SLOTS = CVA6Cfg.INSTR_REALIGN_SLOTS;
   localparam int unsigned SLOT_BITS = $clog2(NR_SLOTS);
   localparam int unsigned MAX_BLOCKS = CVA6Cfg.INSTR_REALIGN_BLOCKS;
@@ -137,11 +135,12 @@ module instr_realign
     assign buffer_valid[f] = slot_valid_q[f/BLOCK_FRAGMENTS];
   end
 
-  // Size decoded at each fragment of the block pushed
+  // Size decoded at each fragment of the block pushed, from its low 16
+  // bits: the length encoding lies in the first 16 bits of an instruction
   logic [BLOCK_FRAGMENTS-1:0][CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] push_fragsize_m1;
   for (genvar k = 0; k < BLOCK_FRAGMENTS; k++) begin : gen_predecode
     assign push_fragsize_m1[k] = CVA6Cfg.INSTR_FRAGSIZE_BITS'(ariane_pkg::instr_fragsize_m1(
-        CVA6Cfg, 16'(push_data_i[k*FRAGMENT_WIDTH+:FRAGMENT_WIDTH])
+        CVA6Cfg, push_data_i[k*FRAGMENT_WIDTH+:16]
     ));
   end
 

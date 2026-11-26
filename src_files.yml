@@ -15,6 +15,7 @@ ariane:
     src/cache_ctrl.sv,
     src/commit_stage.sv,
     src/compressed_decoder.sv,
+    src/custom_long_decoder.sv,
     src/controller.sv,
     src/csr_buffer.sv,
     src/csr_regfile.sv,
