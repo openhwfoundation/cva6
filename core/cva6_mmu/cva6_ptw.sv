@@ -185,7 +185,8 @@ module cva6_ptw
   assign ypb_mmu_ptw_req_o.vaddr = ptw_pptr_q;  // TODO chech why vaddr is needed
   assign ypb_mmu_ptw_req_o.paddr = ptw_pptr_q;
   // we are never going to kill this request
-  assign ypb_mmu_ptw_req_o.kill_req = '0;
+  assign ypb_mmu_ptw_req_o.flush_inflight = '0;
+  assign ypb_mmu_ptw_req_o.flush_presented = 1'b0;
   // we are never going to write with the HPTW
   assign ypb_mmu_ptw_req_o.wdata = '0;
   // we only issue one single request at a time

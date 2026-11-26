@@ -1410,7 +1410,7 @@ CVA6Cfg.NrCommitPorts
       .st_valid(ex_stage_i.lsu_i.i_store_unit.store_buffer_i.valid_i),
       .st_paddr(ex_stage_i.lsu_i.i_store_unit.store_buffer_i.paddr_i),
       .ld_valid(ex_stage_i.lsu_i.i_load_unit.ypb_load_req_o.preq),
-      .ld_kill(ex_stage_i.lsu_i.i_load_unit.ypb_load_req_o.kill_req),
+      .ld_kill(ex_stage_i.lsu_i.i_load_unit.ypb_load_req_o.flush_inflight),
       .ld_paddr(ex_stage_i.lsu_i.i_load_unit.paddr_i),
       .resolve_branch(resolved_branch),
       .commit_exception(commit_stage_i.exception_o),

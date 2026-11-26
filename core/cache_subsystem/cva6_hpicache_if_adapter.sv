@@ -200,7 +200,7 @@ module cva6_hpicache_if_adapter
   assign hpicache_req_valid_o = forward_fetch | forward_flush;
   assign hpicache_req = forward_flush ? hpicache_req_flush : hpicache_req_fetch; //flush has higher priority
   // Tag phase of the request accepted in the previous cycle
-  assign hpicache_req_abort_o = fetch_accepted_q & ypb_fetch_req_i.kill_req;
+  assign hpicache_req_abort_o = fetch_accepted_q & ypb_fetch_req_i.flush_inflight;
   assign hpicache_req_tag_o = get_icache_addr_tag(ypb_fetch_req_i.paddr);
   assign hpicache_req_pma_o.bufferable = ypb_fetch_req_i.bufferable;
   assign hpicache_req_pma_o.uncacheable = !ypb_fetch_req_i.cacheable;
@@ -238,7 +238,7 @@ module cva6_hpicache_if_adapter
   vipt_tag_next_cycle_assert :
   assert property (@(posedge clk_i) disable iff (rst_ni !== 1'b1)
       (forward_fetch && hpicache_req_ready_i)
-      |=> (ypb_fetch_req_i.preq || ypb_fetch_req_i.kill_req))
+      |=> (ypb_fetch_req_i.preq || ypb_fetch_req_i.flush_inflight))
   else $error("Virtually indexed fetch accepted without a tag or an abort in the next cycle");
   //  A tag phase only follows an accepted index
   tag_after_index_assert :

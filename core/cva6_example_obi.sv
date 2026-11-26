@@ -103,6 +103,12 @@ module cva6_example_obi
       obi_amo_req_t     obi_amo_req;
       obi_mmu_ptw_req_t obi_mmu_ptw_req;
       obi_zcmt_req_t    obi_zcmt_req;
+      // Flush of the fetches in flight, beside the OBI channels (not OBI):
+      // the slave may answer the fetches given up at once, with no valid data
+      struct packed {
+        logic inflight;   // every fetch granted and not answered is given up
+        logic presented;  // the request presented, waiting for its grant, too
+      } obi_fetch_flush;
     },
     parameter type noc_resp_t = struct packed {
       obi_fetch_rsp_t   obi_fetch_rsp;

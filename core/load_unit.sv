@@ -315,7 +315,8 @@ module load_unit
   logic stall_ypb, stall_translation;
   logic data_req;
 
-  assign ypb_load_req_o.kill_req = kill_req_q || kill_s1;
+  assign ypb_load_req_o.flush_inflight = kill_req_q || kill_s1;
+  assign ypb_load_req_o.flush_presented = 1'b0;
 
   // Non-idempotent stall, which gates the request itself: such a load must not
   // leave until it is the oldest in flight.

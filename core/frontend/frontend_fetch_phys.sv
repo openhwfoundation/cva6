@@ -8,40 +8,35 @@
 // Contributors:
 //   Yannick Casamatta, Thales - Original Author
 //
-// Description: Memory interface of the frontend, on OBI
+// Description: Physical fetch, one request phase
 //
-// Sends the fetch requests on the YPB fetch port of the OBI adapter, at the
-// address given by the PC generation, and returns the fetch blocks in order.
-// Only one useful fetch is in flight at a time.
+// Sends the fetch requests of frontend_pcgen on the YPB fetch port, in
+// physical mode, and returns the fetch blocks, in order, to the realigner.
+// The slave of the port answers the requests in their order. Only one
+// useful fetch is in flight at a time.
 //
-// The fetch is physically addressed: the request is sent with the physical
-// address in the cycle of the translation, and the access check is done in
-// that cycle. A request cannot be removed before its grant: refused, it is
-// held, with its address in preq_paddr_q, until granted.
-// On a redirection the fetch in flight is given up (kill_req) and the new
-// fetch is sent in the same cycle. The slave may ignore kill_req: the
-// response of the fetch given up is dropped when it arrives; at most one
-// such response can be pending.
+// The fetch is physically addressed and takes one cycle: the request
+// (preq) carries the physical address in the cycle of the translation, and
+// the access check (pmp_fetch_check) is done in that cycle. A new fetch is
+// issued in the cycle the data of the previous one arrives.
 //
-// Response channel (rsp_*): one fetch block, or, with an MMU, a fetch fault
-// without data (page fault, or access fault of the translated address),
-// returned in the cycle the MMU reports the translation. With no MMU a fetch
-// block may carry a PMP access fault. After a fault no new fetch is sent
-// until a redirection.
-//
-// Fetches dropped:
-//   - flush_i (redirection of the controller): every fetch in flight.
-//   - flush_last_i (prediction): the last fetch issued only.
-//   - replay: a fetch block the consumer does not take (rsp_ready_i low)
-//     cannot be held. It is dropped, and in the next cycle, from a register,
-//     every fetch in flight is dropped and the PC generation is sent back to
-//     the address of the block (refetch_o).
-// A fault is not held: it is returned in the cycle the MMU reports it, or
-// waits in the MMU while rsp_ready_i is low.
-//
-// Ports, by group: clock and reset; flushes; request from the PC generation
-// (req_*, advance_o, refetch_*); response to the realigner (rsp_*); address
-// translation (areq/arsp); CSR state of the access check; YPB fetch port.
+//   - A request stays presented until granted (YPB physical mode): a
+//     refused request is held, its address in preq_paddr_q, and no new
+//     fetch is issued.
+//   - On a redirection the fetch in flight is given up on the YPB sideband
+//     (flush_inflight, and flush_presented if it still waits for its grant),
+//     which the slave may use or ignore, and the new fetch is sent in the
+//     same cycle. The responses come in
+//     order: the response of the given-up fetch is dropped when it arrives,
+//     and at most one such response is pending.
+//   - With an MMU, a fault is returned without data in the cycle the MMU
+//     reports it, and waits in the MMU while the realigner cannot take it.
+//     Without an MMU, the fetch block carries the PMP access fault. After a
+//     fault no fetch is sent until a redirection.
+//   - A fetch block the realigner cannot take is dropped and replayed one
+//     cycle later, from a register: rsp_ready_i never reaches the fetch
+//     address nor the YPB request.
+// Details: design manual, "Frontend" chapter, section frontend_fetch_phys.
 
 module frontend_fetch_phys
   import ariane_pkg::*;
@@ -417,7 +412,12 @@ module frontend_fetch_phys
 
   assign ypb_fetch_req_o.vreq = 1'b1;
   assign ypb_fetch_req_o.vaddr = req_vaddr_i;
-  assign ypb_fetch_req_o.kill_req = flush_any && (inflight_valid_q || dropped_pending_q);
+  assign ypb_fetch_req_o.flush_inflight = flush_any && (inflight_valid_q || dropped_pending_q);
+  // The request presented with the flush still waits for its grant: it may
+  // not be withdrawn, and it is given up too. Otherwise the request
+  // presented with the flush is the fetch of the new address.
+  assign ypb_fetch_req_o.flush_presented = ypb_fetch_req_o.flush_inflight &&
+                                          preq_state_q == PREQ_WAIT_GNT;
   assign ypb_fetch_req_o.paddr = {
     preq_state_q == PREQ_IDLE ? req_paddr[CVA6Cfg.PLEN-1:CVA6Cfg.FETCH_ALIGN_BITS] : preq_paddr_q[CVA6Cfg.PLEN-1:CVA6Cfg.FETCH_ALIGN_BITS],
     {CVA6Cfg.FETCH_ALIGN_BITS{1'b0}}
