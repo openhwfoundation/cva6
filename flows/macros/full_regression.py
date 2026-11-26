@@ -742,6 +742,12 @@ SIM_CYCLE_TIMEOUT = 200000
 # test, through the MMU and the memory stalls. Twice the longest that passes.
 SIM_CYCLE_TIMEOUT_V = 600000
 
+# Cycle budget of the riscv-dv generated tests: their length depends on the
+# generator seed, drawn at random in each run. A sub-program test can call
+# its sub-programs hundreds of times and run about 200 000 cycles under the
+# memory stalls of the OBI agent.
+SIM_CYCLE_TIMEOUT_GEN = 300000
+
 # Benchmarks are long: they keep the default recipe timeout
 BENCHMARK_SIM_TIMEOUT = 3000
 
@@ -1306,12 +1312,13 @@ def _job_testlist_compile(target, testlists, quiet):
         raise JobFailure(f"failed testlist(s): {', '.join(failed)}")
 
 
-def _job_testlist_run(target, testlists, tandem, quiet):
+def _job_testlist_run(target, testlists, tandem, quiet, cycle_timeout=None):
     """
     Run the given testlists of the target, one testlist after the other.
 
     `tandem` compares every test with Spike: needed by the tests that do
-    not check their own result (the generated ones).
+    not check their own result (the generated ones). `cycle_timeout`
+    overrides the cycle budget of every testlist.
     """
     failed = []
     for testlist in testlists:
@@ -1333,9 +1340,8 @@ def _job_testlist_run(target, testlists, tandem, quiet):
                 run_opts=[],
                 uvm_seed=str(random.getrandbits(31)),
                 sim_timeout=SIM_TIMEOUT,
-                cycle_timeout=(
-                    SIM_CYCLE_TIMEOUT_V if name.endswith("_v") else SIM_CYCLE_TIMEOUT
-                ),
+                cycle_timeout=cycle_timeout
+                or (SIM_CYCLE_TIMEOUT_V if name.endswith("_v") else SIM_CYCLE_TIMEOUT),
                 quiet=quiet,
             )
         except JobFailure:
@@ -1573,6 +1579,7 @@ def _add_uvm_regression(scheduler, target, elab_job, deps_job, fpga, altera, qui
                 testlists=[generated],
                 tandem=True,
                 quiet=quiet,
+                cycle_timeout=SIM_CYCLE_TIMEOUT_GEN,
             ),
             target_dir / "simulation" / "sim_rtl" / Path(generated).stem,
             deps=[elab_job, gen_compile],

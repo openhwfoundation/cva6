@@ -7,6 +7,7 @@
 #
 # Original Author: Yannick Casamatta (yannick.casamatta@thalesgroup.com)
 
-coremark_cycle: 329057
-dhrystone_cycle: 22904
-# Synthesis figures not measured yet.
+coremark_cycle: 328882
+dhrystone_cycle: 23095
+yosys_cells: 174549
+yosys_registers: 14864
