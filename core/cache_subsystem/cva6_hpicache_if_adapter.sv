@@ -7,12 +7,20 @@
 // SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
 // You may obtain a copy of the License at https://solderpad.org/licenses/
 //
-// Authors: Cesar Fuguet
-// Date: June, 2025
+// Contributors:
+//   Cesar Fuguet, CEA - Original Author
+//   Yannick Casamatta, Thales - YPB protocol, virtually indexed fetch
+//
 // Description: Interface adapter for the CVA6 core fetch interface
 //
-// Additional contributions by:
-// June, 2025 - Yannick Casamatta, Thales : YBP Protocol
+// Connects the YPB fetch port of the frontend to the HPIcache. A fetch is
+// virtually indexed: the index (vreq, vaddr) is sent when the cache is
+// ready, and the tag and PMA (preq, paddr) follow in the next cycle, when
+// the frontend may abort the fetch instead (flush_inflight). An aborted
+// fetch gets no response. The icache flush shares the request port, has
+// priority over the fetch, and is answered on the reserved transaction ID
+// '1, never forwarded to the frontend. See the "Frontend" chapter of the
+// design manual for the fetch port protocol.
 
 module cva6_hpicache_if_adapter
 //  Parameters
@@ -136,10 +144,21 @@ module cva6_hpicache_if_adapter
   end
   //  }}}
 
-  assign forward_fetch = ypb_fetch_req_i.preq;
+  // The fetch is virtually indexed: the index with the request, the tag
+  // and the PMA in the next cycle, when the request may be aborted
+  assign forward_fetch = ypb_fetch_req_i.vreq & !forward_flush;
+
+  // A fetch, not a flush, was accepted in the previous cycle. The cache
+  // samples the abort in the cycle after any virtually indexed request,
+  // the flush included: the abort of the fetch port must not reach a flush.
+  logic fetch_accepted_q;
+  always_ff @(posedge clk_i or negedge rst_ni) begin : fetch_accepted_ff
+    if (!rst_ni) fetch_accepted_q <= 1'b0;
+    else fetch_accepted_q <= forward_fetch & hpicache_req_ready_i;
+  end
 
   assign hpicache_req_fetch = '{
-          addr_offset: get_icache_addr_index(ypb_fetch_req_i.paddr),
+          addr_offset: get_icache_addr_index(CVA6Cfg.PLEN'(ypb_fetch_req_i.vaddr)),
           wdata: ypb_fetch_req_i.wdata,
           op: hpdcache_pkg::HPDCACHE_REQ_LOAD,
           be: ypb_fetch_req_i.be,
@@ -147,11 +166,11 @@ module cva6_hpicache_if_adapter
           sid: '0,
           tid: '0,
           need_rsp: 1'b1,
-          phys_indexed: 1'b1,
-          addr_tag: get_icache_addr_tag(ypb_fetch_req_i.paddr),
+          phys_indexed: 1'b0,
+          addr_tag: '0,  // unused on virtually indexed requests
           pma: '{
-              bufferable: ypb_fetch_req_i.bufferable,
-              uncacheable: !ypb_fetch_req_i.cacheable,
+              bufferable: 1'b0,  // unused on virtually indexed requests
+              uncacheable: 1'b0,
               io: 1'b0,
               wr_policy_hint: hpdcache_pkg::HPDCACHE_WR_POLICY_AUTO
           }
@@ -180,10 +199,11 @@ module cva6_hpicache_if_adapter
 
   assign hpicache_req_valid_o = forward_fetch | forward_flush;
   assign hpicache_req = forward_flush ? hpicache_req_flush : hpicache_req_fetch; //flush has higher priority
-  assign hpicache_req_abort_o = 1'b0;  // unused on physically indexed requests
-  assign hpicache_req_tag_o = '0;  // unused on physically indexed requests
-  assign hpicache_req_pma_o.bufferable = 1'b0;
-  assign hpicache_req_pma_o.uncacheable = 1'b0;
+  // Tag phase of the request accepted in the previous cycle
+  assign hpicache_req_abort_o = fetch_accepted_q & ypb_fetch_req_i.kill_req;
+  assign hpicache_req_tag_o = get_icache_addr_tag(ypb_fetch_req_i.paddr);
+  assign hpicache_req_pma_o.bufferable = ypb_fetch_req_i.bufferable;
+  assign hpicache_req_pma_o.uncacheable = !ypb_fetch_req_i.cacheable;
   assign hpicache_req_pma_o.io = 1'b0;
   assign hpicache_req_pma_o.wr_policy_hint = hpdcache_pkg::HPDCACHE_WR_POLICY_AUTO;
   assign hpicache_req_o = hpicache_req;
@@ -192,9 +212,12 @@ module cva6_hpicache_if_adapter
   //  Response forwarding
   //  {{{
   logic ypb_fetch_valid;
-  assign ypb_fetch_valid = hpicache_rsp_valid_i && (hpicache_rsp_i.tid != '1);
-  assign ypb_fetch_rsp_o.pgnt = hpicache_req_ready_i & ypb_fetch_req_i.preq & !forward_flush;
-  assign ypb_fetch_rsp_o.vgnt = ypb_fetch_req_i.vreq;
+  // An aborted fetch gets no response on the fetch port
+  assign ypb_fetch_valid = hpicache_rsp_valid_i && (hpicache_rsp_i.tid != '1) &&
+                           !hpicache_rsp_i.aborted;
+  // The tag is always taken in the cycle after the index
+  assign ypb_fetch_rsp_o.pgnt = ypb_fetch_req_i.preq;
+  assign ypb_fetch_rsp_o.vgnt = hpicache_req_ready_i & forward_fetch;
   assign ypb_fetch_rsp_o.rvalid = ypb_fetch_valid;
   assign ypb_fetch_rsp_o.rid = hpicache_rsp_i.tid;
   assign ypb_fetch_rsp_o.err = '0;
@@ -209,10 +232,19 @@ module cva6_hpicache_if_adapter
   )))
   else $error("Only one request shall be forwarded");
 
-  v_and_p_request_active_assert :
+  //  The HPIcache reads the tag of a virtually indexed request in the cycle
+  //  after it accepts it: the physical phase follows at once, or the request
+  //  is aborted
+  vipt_tag_next_cycle_assert :
   assert property (@(posedge clk_i) disable iff (rst_ni !== 1'b1)
-      (ypb_fetch_req_i.preq |-> ypb_fetch_req_i.vreq))
-  else $error("Fetch physical requests imply a virtual request");
+      (forward_fetch && hpicache_req_ready_i)
+      |=> (ypb_fetch_req_i.preq || ypb_fetch_req_i.kill_req))
+  else $error("Virtually indexed fetch accepted without a tag or an abort in the next cycle");
+  //  A tag phase only follows an accepted index
+  tag_after_index_assert :
+  assert property (@(posedge clk_i) disable iff (rst_ni !== 1'b1)
+      ypb_fetch_req_i.preq |-> fetch_accepted_q)
+  else $error("Fetch tag phase without an index accepted in the previous cycle");
 `endif  // HPDCACHE_ASSERT_OFF
   //  }}}
 

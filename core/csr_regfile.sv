@@ -2469,7 +2469,9 @@ CVA6Cfg.NrCommitPorts
           end else begin
             dpc_d = {
               {CVA6Cfg.XLEN - CVA6Cfg.VLEN{commit_instr_i.pc[CVA6Cfg.VLEN-1]}},
-              commit_instr_i.pc + (commit_instr_i.is_compressed ? 'h2 : 'h4)
+              commit_instr_i.pc + CVA6Cfg.VLEN'(ariane_pkg::instr_bytes(
+                CVA6Cfg, commit_instr_i.fragsize_m1
+              ))
             };
           end
           debug_mode_d   = 1'b1;
