@@ -66,6 +66,8 @@ module branch_unit #(
     resolved_branch_o.valid = branch_valid_i;
     resolved_branch_o.is_mispredict = 1'b0;
     resolved_branch_o.cf_type = branch_predict_i.cf;
+    resolved_branch_o.ras_checkpoint_valid = branch_predict_i.ras_checkpoint_valid;
+    resolved_branch_o.ras_checkpoint_id = branch_predict_i.ras_checkpoint_id;
     // calculate next PC, depending on whether the instruction is compressed or not this may be different
     // IMPROVEMENT: We already calculate this a couple of times, maybe re-use?
     next_pc = pc_i + CVA6Cfg.VLEN'(ariane_pkg::instr_bytes(CVA6Cfg, 32'(instr_fragsize_m1_i)));

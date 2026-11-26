@@ -73,10 +73,20 @@ testlist:
     <<: *custom_test_config
     asm_tests: <path_var>/custom/alu/alu_chain_test.S
 
+  - test: ras_mispredict_shadow
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/alu/ras_mispredict_shadow.S
+
   - test: ras_empty_younger_pred
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/frontend/ras_empty_younger_pred.S
+
+  - test: ras_probe
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/frontend/ras_probe.S
 
   - test: false_4k_alias
     iterations: 1

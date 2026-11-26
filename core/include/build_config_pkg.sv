@@ -140,6 +140,9 @@ package build_config_pkg;
     cfg.HaltAddress = CVA6Cfg.HaltAddress;
     cfg.ExceptionAddress = CVA6Cfg.ExceptionAddress;
     cfg.RASDepth = CVA6Cfg.RASDepth;
+    // No checkpoint without a stack
+    cfg.RASCkptEntries = CVA6Cfg.RASDepth != 0 ? CVA6Cfg.RASCkptEntries : 0;
+    cfg.RAS_CKPT_ID_BITS = $clog2(cfg.RASCkptEntries) + 1;
     cfg.BTBEntries = CVA6Cfg.BTBEntries;
     cfg.BTBElmtPerFetchAddr = cfg.FETCH_FRAGMENTS;
     cfg.BPType = CVA6Cfg.BPType;

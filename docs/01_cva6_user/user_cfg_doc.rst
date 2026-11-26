@@ -358,11 +358,14 @@
 
    * - ``RASDepth``
      - ``int unsigned``
-     - Return address stack depth
+     - Return address stack entries, at least 1. Calls nested deeper than RASDepth overwrite the oldest return addresses.
 
    * - ``InstrQueueTargetEntries``
      - ``int unsigned``
-     - Targets of the predicted taken instructions held by the instruction queue: from 1 to the depth of the queue (4 instructions per instruction slot of a fetch block)
+     - Predicted taken instructions the instruction queue holds at once, one target address each: from 1 to the depth of the queue. While all are used, the next predicted taken instruction waits.
+   * - ``RASCkptEntries``
+     - ``int unsigned``
+     - Return address stack checkpoints: 0 or a power of 2 from 2. Each call or return not yet resolved holds one, used to restore the stack if it is mispredicted; while none is free, the next call or return waits. With 0, the stack is not restored after a misprediction.
 
    * - ``BTBEntries``
      - ``int unsigned``

@@ -10,19 +10,18 @@
 //
 // Description: Hand-off of the realigned instructions to the instruction queue
 //
-// Chooses which realigned instructions are pushed into the instruction
-// queue in this cycle: the complete instructions on the first ports, up to
-// the room left in the queue (NrInstrQueuePushPort at most).
+// Chooses, from the realigned instructions and their predictions
+// (instr_realign, frontend_predictor), which ones are pushed into
+// instr_queue in this cycle: the complete instructions on the first ports,
+// up to the room left in the queue.
 //
-// Rules:
-//   - nothing after a predicted taken instruction is pushed; once it is
+//   - Nothing after a predicted taken instruction is pushed; once it is
 //     pushed, the realigner is emptied.
-//   - if the queue cannot take the predicted instruction yet, its
-//     prediction is kept here and the fetch is not redirected again
-//     (prediction_pending_o) until it is pushed.
-//
-// Ports, by group: clock, reset and flush; realigned instructions and their
-// prediction; instruction queue; realigner controls.
+//   - The fetch is redirected in the cycle of the prediction. If the queue
+//     cannot take the predicted instruction then, its prediction is kept
+//     here (prediction_pending_o) until it is pushed, and is not made again.
+//   - At most one call or return is pushed per cycle, since each one takes
+//     a RAS checkpoint; it waits while no checkpoint is free.
 
 module frontend_dispatch
   import ariane_pkg::*;
@@ -42,6 +41,10 @@ module frontend_dispatch
     input logic [CVA6Cfg.NrInstrRealignPort-1:0] realign_valid_i,
     // Prediction of each realigned instruction - BP
     input branchpredict_sbe_t [CVA6Cfg.NrInstrRealignPort-1:0] branch_predict_i,
+    // The instruction pushes or pops the return address stack - BP
+    input logic [CVA6Cfg.NrInstrRealignPort-1:0] ras_operation_i,
+    // No checkpoint of the return address stack is free - BP
+    input logic ras_checkpoint_full_i,
 
     // Instruction queue
     // Room in the instruction queue for each push port - INSTR_QUEUE
@@ -92,13 +95,17 @@ module frontend_dispatch
     end
   end
 
-  // Complete instructions the queue has room for. An instruction waiting for
-  // room or a target in the queue holds the ones after it.
+  // Complete instructions the queue has room for, up to the first one
+  // pushing or popping the return address stack. An instruction waiting for
+  // room, a RAS checkpoint or a target entry in the queue holds the ones
+  // after it.
   always_comb begin
     pop = '0;
     for (int i = 0; i < NR_PORTS; i++) begin
+      if (ras_operation_i[i] && ras_checkpoint_full_i) break;
       if (predicted[i] && queue_target_full_i) break;
       if (realign_valid_i[i] && queue_ready[i]) pop[i] = 1'b1;
+      if (ras_operation_i[i]) break;
     end
   end
 

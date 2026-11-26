@@ -210,6 +210,7 @@ module frontend
   // Dispatch
   logic [CVA6Cfg.NrInstrRealignPort-1:0] queue_push;
   branchpredict_sbe_t [CVA6Cfg.NrInstrRealignPort-1:0] dispatch_branch_predict;
+  branchpredict_sbe_t [CVA6Cfg.NrInstrRealignPort-1:0] queue_branch_predict;
   logic [CVA6Cfg.NrInstrRealignPort-1:0] realign_pop;
   logic realign_flush_after_pop;
   logic prediction_pending;
@@ -435,6 +436,8 @@ module frontend
       .flush_i                  (flush_dispatch),
       .realign_valid_i          (realign_valid),
       .branch_predict_i         (bp_outputs.branch_predict),
+      .ras_operation_i          (bp_outputs.ras_operation),
+      .ras_checkpoint_full_i    (bp_outputs.ras_checkpoint_full),
       .queue_push_ready_i       (queue_push_ready),
       .queue_target_full_i      (queue_target_full),
       .queue_push_o             (queue_push),
@@ -447,6 +450,16 @@ module frontend
   assign fetch_rsp_ready = prediction_pending ? realign_flush_after_pop : realign_push_ready;
   assign realign_push_accepted = fetch_rsp_valid && !flush_realign &&
                                  (!realign_flush_after_pop || prediction_pending);
+
+  // The checkpoint is the one of the cycle the instruction is pushed, a kept
+  // prediction included
+  always_comb begin
+    queue_branch_predict = dispatch_branch_predict;
+    for (int unsigned i = 0; i < CVA6Cfg.NrInstrRealignPort; i++) begin
+      queue_branch_predict[i].ras_checkpoint_valid = bp_outputs.ras_checkpoint_valid[i];
+      queue_branch_predict[i].ras_checkpoint_id    = bp_outputs.ras_checkpoint_id[i];
+    end
+  end
 
   // -----------------------
   // Oldest fetch exception
@@ -496,7 +509,7 @@ module frontend
       .instr_i           (realign_instr[CVA6Cfg.NrInstrQueuePushPort-1:0]),
       .fragsize_m1_i     (realign_fragsize_m1[CVA6Cfg.NrInstrQueuePushPort-1:0]),
       .ex_valid_i        (realign_ex_valid[CVA6Cfg.NrInstrQueuePushPort-1:0]),
-      .branch_predict_i  (dispatch_branch_predict[CVA6Cfg.NrInstrQueuePushPort-1:0]),
+      .branch_predict_i  (queue_branch_predict[CVA6Cfg.NrInstrQueuePushPort-1:0]),
       .fetch_ex_i        (oldest_ex_q),
       .valid_o           (fetch_entry_valid_o),
       .ready_i           (fetch_entry_ready_i),

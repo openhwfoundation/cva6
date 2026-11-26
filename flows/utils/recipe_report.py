@@ -123,6 +123,7 @@ KNOWN_BENCHMARKS = {
         "DMIPS/MHz": {"factor": 1.0 / 1757, "kpi": "dmips_per_mhz"},
     },
     "coremark": {"CM/MHz": {"factor": 1.0, "kpi": "per_mhz"}},
+    "callbench": {"Callbench/MHz": {"factor": 1.0, "kpi": "per_mhz"}},
 }
 
 

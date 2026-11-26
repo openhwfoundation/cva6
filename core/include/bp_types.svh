@@ -23,6 +23,11 @@
     logic valid;  /* valid control flow prediction */ \
     ariane_pkg::cf_t cf;  /* type of control flow prediction */ \
     logic [Cfg.VLEN-1:0] predict_address;  /* target address at which to jump, or not */ \
+    /* RAS checkpoint this instruction restores if it is mispredicted: */ \
+    /* the last push or pop before it, or its own push or pop for a call */ \
+    /* or a return */ \
+    logic ras_checkpoint_valid; \
+    logic [Cfg.RAS_CKPT_ID_BITS-1:0] ras_checkpoint_id; \
   }
 
 // Resolution of a control flow instruction, from the branch unit
@@ -34,6 +39,9 @@
     logic is_mispredict;  /* set if this was a mis-predict */ \
     logic is_taken;  /* branch is taken */ \
     ariane_pkg::cf_t cf_type;  /* Type of control flow change */ \
+    /* Checkpoint of the return address stack of the resolved instruction */ \
+    logic ras_checkpoint_valid; \
+    logic [Cfg.RAS_CKPT_ID_BITS-1:0] ras_checkpoint_id; \
   }
 
 // Inputs of the branch predictor (frontend_predictor) from the frontend of
@@ -69,6 +77,10 @@
 `define BP_OUTPUTS_T(Cfg, branchpredict_sbe_t) \
   struct packed { \
     /* Prediction (frontend_bp): RAS, prediction per port, redirection */ \
+    logic [Cfg.NrInstrRealignPort-1:0] ras_operation; \
+    logic ras_checkpoint_full; \
+    logic [Cfg.NrInstrRealignPort-1:0] ras_checkpoint_valid; \
+    logic [Cfg.NrInstrRealignPort-1:0][Cfg.RAS_CKPT_ID_BITS-1:0] ras_checkpoint_id; \
     branchpredict_sbe_t [Cfg.NrInstrRealignPort-1:0] branch_predict; \
     logic redirect; \
     logic [Cfg.VLEN-1:0] predict_address; \
