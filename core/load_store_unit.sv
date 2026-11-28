@@ -214,53 +214,60 @@ module load_store_unit
     assign g_overflow = 1'b0;
   end
 
-  logic                    st_valid_i;
-  logic                    ld_valid_i;
-  logic                    ld_translation_req;
-  logic                    st_translation_req;
-  logic                    mmu_is_store;
-  logic                    lsu_ctrl_is_lr;
-  logic [CVA6Cfg.VLEN-1:0] ld_vaddr;
-  logic [            31:0] ld_tinst;
-  logic                    ld_hs_ld_st_inst;
-  logic                    ld_hlvx_inst;
-  logic [CVA6Cfg.VLEN-1:0] st_vaddr;
-  logic [            31:0] st_tinst;
-  logic                    st_hs_ld_st_inst;
-  logic                    st_hlvx_inst;
-  logic                    translation_req;
-  logic                    translation_valid;
-  logic [CVA6Cfg.VLEN-1:0] mmu_vaddr;
-  logic [CVA6Cfg.PLEN-1:0] mmu_paddr, fetch_vaddr_plen, lsu_paddr;
-  logic        [         CVA6Cfg.VLEN-1:0] pmp_vaddr_q;
-  logic                                    pmp_is_store_q;
-  logic                                    pmp_hlvx_inst_q;
-  logic        [                     31:0] mmu_tinst;
-  logic                                    mmu_hs_ld_st_inst;
-  logic                                    mmu_hlvx_inst;
-  exception_t                              mmu_exception;
-  exception_t                              pmp_exception;
-  mmu_arsp_t                               pmp_fetch_arsp;
-  logic                                    pmp_translation_valid;
-  logic                                    dtlb_hit;
-  logic        [         CVA6Cfg.PPNW-1:0] dtlb_ppn;
+  logic                                   st_valid_i;
+  logic                                   ld_valid_i;
+  logic                                   ld_translation_req;
+  logic                                   st_translation_req;
+  logic                                   mmu_is_store;
+  logic                                   lsu_ctrl_is_lr;
+  logic       [         CVA6Cfg.VLEN-1:0] ld_vaddr;
+  logic       [                     31:0] ld_tinst;
+  logic                                   ld_hs_ld_st_inst;
+  logic                                   ld_hlvx_inst;
+  logic       [         CVA6Cfg.VLEN-1:0] st_vaddr;
+  logic       [                     31:0] st_tinst;
+  logic                                   st_hs_ld_st_inst;
+  logic                                   st_hlvx_inst;
+  logic                                   translation_req;
+  logic       [         CVA6Cfg.VLEN-1:0] mmu_vaddr;
+  logic       [         CVA6Cfg.PLEN-1:0] fetch_vaddr_plen;
+  logic                                   pmp_hs_ld_st_inst;
+  logic       [                     31:0] mmu_tinst;
+  logic                                   mmu_hs_ld_st_inst;
+  logic                                   mmu_hlvx_inst;
+  mmu_arsp_t                              pmp_fetch_arsp;
+  logic                                   mmu_csr_hs_ld_st_inst;
+  // Address translation of the load store unit, same interface as the
+  // Frontend: the MMU response (lsu_arsp) is combinational, in the cycle of
+  // the request.
+  mmu_areq_t                              lsu_areq;
+  mmu_arsp_t                              lsu_arsp;
+  // DTLB hit of the request presented this cycle: the load and store units
+  // stall until the DTLB hits. The PPN for the load non-idempotent check
+  logic                                   dtlb_hit;
+  logic       [         CVA6Cfg.PPNW-1:0] dtlb_ppn;
+  // Exception of the translation response after the PMP check, to the load
+  // and store units with its physical address ldst_paddr (s1 with
+  // TwoPhaseReq, s0 without)
+  logic       [         CVA6Cfg.PLEN-1:0] ldst_paddr;
+  exception_t                             ldst_ex;
 
-  logic                                    ld_valid;
-  logic        [CVA6Cfg.TRANS_ID_BITS-1:0] ld_trans_id;
-  logic        [         CVA6Cfg.XLEN-1:0] ld_result;
-  logic                                    st_valid;
-  logic        [CVA6Cfg.TRANS_ID_BITS-1:0] st_trans_id;
-  logic        [         CVA6Cfg.XLEN-1:0] st_result;
+  logic                                   ld_valid;
+  logic       [CVA6Cfg.TRANS_ID_BITS-1:0] ld_trans_id;
+  logic       [         CVA6Cfg.XLEN-1:0] ld_result;
+  logic                                   st_valid;
+  logic       [CVA6Cfg.TRANS_ID_BITS-1:0] st_trans_id;
+  logic       [         CVA6Cfg.XLEN-1:0] st_result;
 
-  logic        [                     11:0] page_offset;
-  logic                                    page_offset_matches;
+  logic       [                     11:0] page_offset;
+  logic                                   page_offset_matches;
 
-  exception_t                              misaligned_exception;
-  exception_t                              ld_ex;
-  exception_t                              st_ex;
+  exception_t                             misaligned_exception;
+  exception_t                             ld_ex;
+  exception_t                             st_ex;
 
-  logic                                    hs_ld_st_inst;
-  logic                                    hlvx_inst;
+  logic                                   hs_ld_st_inst;
+  logic                                   hlvx_inst;
 
   logic [1:0] sum, mxr;
   logic [CVA6Cfg.PPNW-1:0] satp_ppn[2:0];
@@ -293,20 +300,12 @@ module load_store_unit
         .fetch_arsp_o(pmp_fetch_arsp),
         // misaligned bypass
         .misaligned_ex_i(misaligned_exception),
-        .lsu_req_i(translation_req),
-        .lsu_vaddr_i(mmu_vaddr),
+        .lsu_areq_i(lsu_areq),
+        .lsu_arsp_o(lsu_arsp),
+        .lsu_dtlb_hit_o(dtlb_hit),  // same cycle as the request
         .lsu_tinst_i(mmu_tinst),
         .lsu_is_store_i(mmu_is_store),
-        .csr_hs_ld_st_inst_o(csr_hs_ld_st_inst_o),
-        .lsu_dtlb_hit_o(dtlb_hit),  // send in the same cycle as the request
-        .lsu_dtlb_ppn_o(dtlb_ppn),  // send in the same cycle as the request
-
-        .lsu_valid_o    (pmp_translation_valid),
-        .lsu_paddr_o    (lsu_paddr),
-        .lsu_exception_o(pmp_exception),
-        .lsu_vaddr_o    (pmp_vaddr_q),
-        .lsu_is_store_o (pmp_is_store_q),
-        .lsu_hlvx_inst_o(pmp_hlvx_inst_q),
+        .csr_hs_ld_st_inst_o(mmu_csr_hs_ld_st_inst),
 
         .priv_lvl_i      (priv_lvl_i),
         .v_i,
@@ -360,22 +359,147 @@ module load_store_unit
     assign ypb_mmu_ptw_req_o = '0;
     assign itlb_miss_o = 1'b0;
     assign dtlb_miss_o = 1'b0;
+    assign mmu_csr_hs_ld_st_inst = 1'b0;
     assign dtlb_hit = 1'b1;
 
-    //  The PMP checks the request in the cycle it is presented.
-    assign pmp_translation_valid = translation_req;
-    assign pmp_exception = misaligned_exception;
-    assign pmp_vaddr_q = mmu_vaddr;
-    assign pmp_is_store_q = mmu_is_store;
-    assign pmp_hlvx_inst_q = mmu_hlvx_inst;
+    // Without an MMU the response is valid with the request, the physical
+    // address is the virtual one and only a misaligned exception can fault it.
+    assign lsu_arsp.valid = lsu_areq.req;
+    assign lsu_arsp.valid_next = 1'b0;
+    assign lsu_arsp.exception = misaligned_exception;
     if (CVA6Cfg.VLEN > CVA6Cfg.PLEN) begin : gen_paddr_vlen_greater
-      assign lsu_paddr = mmu_vaddr[CVA6Cfg.PLEN-1:0];
+      assign lsu_arsp.paddr = lsu_areq.vaddr[CVA6Cfg.PLEN-1:0];
     end else begin : gen_paddr_plen_greater
-      assign lsu_paddr = CVA6Cfg.PLEN'(mmu_vaddr);
+      assign lsu_arsp.paddr = CVA6Cfg.PLEN'(lsu_areq.vaddr);
     end
-    assign dtlb_ppn = lsu_paddr[CVA6Cfg.PLEN-1:12];
 
   end
+
+  assign lsu_areq.req = translation_req;
+  assign lsu_areq.vaddr = mmu_vaddr;
+
+  // PPN for the load non-idempotent check
+  assign dtlb_ppn = lsu_arsp.paddr[CVA6Cfg.PLEN-1:12];
+
+  // ------------------
+  // Translation response to PMP
+  // ------------------
+  // The LSU keeps from the translation response only what the response to
+  // the load and store units is built from (lsu_tr_t), and the PMP is a
+  // checker with a 1-bit result. The cause and tval of an exception
+  // are built after the PMP check, from the kept fields: the PMP result only
+  // sets exception.valid (and gva with the hypervisor).
+  //
+  // With TwoPhaseReq the PMP checks the request in s1, the cycle after the
+  // request: the LSU registers the kept fields, and the load and store units
+  // read the PMP-checked response in s1. Without TwoPhaseReq the PMP checks
+  // the request in the cycle it is presented (s0).
+
+  // The exceptions the translation (misaligned check and MMU) can raise, each
+  // with a load and a store cause
+  typedef enum logic [1:0] {
+    LSU_EX_ADDR_MISALIGNED,
+    LSU_EX_ACCESS_FAULT,
+    LSU_EX_PAGE_FAULT,
+    LSU_EX_GUEST_PAGE_FAULT
+  } lsu_ex_kind_e;
+
+  // tval exists with TvalEn only, tval2, tinst and gva with the hypervisor
+  // only: one bit tied to 0 otherwise
+  localparam int unsigned TrVaddrBits = CVA6Cfg.TvalEn ? CVA6Cfg.VLEN : 1;
+  localparam int unsigned TrTval2Bits = CVA6Cfg.RVH ? CVA6Cfg.GPLEN : 1;
+  localparam int unsigned TrTinstBits = CVA6Cfg.RVH ? 32 : 1;
+
+  typedef struct packed {
+    // The translation is valid: the PMP checks its physical address
+    logic                    valid;
+    logic [CVA6Cfg.PLEN-1:0] paddr;
+    // The access type of the PMP check
+    logic                    is_store;
+    logic                    hlvx_inst;
+    // The translation raised an exception
+    logic                    ex_valid;
+    // Cause of the exception: of the translation with ex_valid, otherwise the
+    // access fault of the PMP
+    lsu_ex_kind_e            ex_kind;
+    logic                    ex_store;
+    // tval is the virtual address, sign-extended for an exception of the
+    // MMU, zero-extended for the misaligned check and the PMP
+    logic                    ex_tval_sext;
+    logic [TrVaddrBits-1:0]  vaddr;
+    logic [TrTval2Bits-1:0]  tval2;
+    logic [TrTinstBits-1:0]  tinst;
+    logic                    gva;
+  } lsu_tr_t;
+
+  // Kept fields of the translation of this cycle (s0), and of the
+  // translation checked by the PMP (s1 with TwoPhaseReq, s0 without)
+  lsu_tr_t lsu_tr, pmp_tr;
+
+  always_comb begin : lsu_tr_kept
+    lsu_tr           = '0;
+    lsu_tr.valid     = lsu_arsp.valid;
+    lsu_tr.paddr     = lsu_arsp.paddr;
+    lsu_tr.is_store  = mmu_is_store;
+    lsu_tr.hlvx_inst = CVA6Cfg.RVH && mmu_hlvx_inst;
+    lsu_tr.ex_valid  = lsu_arsp.exception.valid;
+    if (CVA6Cfg.TvalEn) lsu_tr.vaddr = TrVaddrBits'(mmu_vaddr);
+    if (lsu_arsp.exception.valid) begin
+      case (lsu_arsp.exception.cause)
+        riscv::LD_ADDR_MISALIGNED, riscv::ST_ADDR_MISALIGNED: begin
+          lsu_tr.ex_kind = LSU_EX_ADDR_MISALIGNED;
+        end
+        riscv::LD_ACCESS_FAULT, riscv::ST_ACCESS_FAULT: begin
+          lsu_tr.ex_kind = LSU_EX_ACCESS_FAULT;
+        end
+        riscv::LOAD_GUEST_PAGE_FAULT, riscv::STORE_GUEST_PAGE_FAULT: begin
+          lsu_tr.ex_kind = CVA6Cfg.RVH ? LSU_EX_GUEST_PAGE_FAULT : LSU_EX_PAGE_FAULT;
+        end
+        default: begin
+          lsu_tr.ex_kind = LSU_EX_PAGE_FAULT;
+        end
+      endcase
+      lsu_tr.ex_store = lsu_arsp.exception.cause inside {
+        riscv::ST_ADDR_MISALIGNED,
+        riscv::ST_ACCESS_FAULT,
+        riscv::STORE_PAGE_FAULT,
+        riscv::STORE_GUEST_PAGE_FAULT
+      };
+      // The MMU raises its exceptions only without a misaligned exception
+      lsu_tr.ex_tval_sext = !misaligned_exception.valid;
+      if (CVA6Cfg.RVH) begin
+        lsu_tr.tval2 = TrTval2Bits'(lsu_arsp.exception.tval2);
+        lsu_tr.tinst = TrTinstBits'(lsu_arsp.exception.tinst);
+        lsu_tr.gva   = lsu_arsp.exception.gva;
+      end
+    end else begin
+      lsu_tr.ex_kind  = LSU_EX_ACCESS_FAULT;
+      lsu_tr.ex_store = mmu_is_store;
+    end
+  end
+
+  if (CVA6Cfg.TwoPhaseReq) begin : gen_pmp_s1
+    lsu_tr_t lsu_tr_q;
+    logic lsu_hs_ld_st_inst_q;
+    always_ff @(posedge clk_i or negedge rst_ni) begin
+      if (~rst_ni) begin
+        lsu_tr_q            <= '0;
+        lsu_hs_ld_st_inst_q <= 1'b0;
+      end else begin
+        lsu_tr_q            <= lsu_tr;
+        lsu_hs_ld_st_inst_q <= mmu_hs_ld_st_inst;
+      end
+    end
+    assign pmp_tr            = lsu_tr_q;
+    assign pmp_hs_ld_st_inst = lsu_hs_ld_st_inst_q;
+  end else begin : gen_pmp_s0
+    assign pmp_tr            = lsu_tr;
+    assign pmp_hs_ld_st_inst = 1'b0;
+  end
+
+  // The hypervisor load/store flag selects the privilege of the translation
+  // (request presented, s0) and of the PMP check (s1 with TwoPhaseReq).
+  assign csr_hs_ld_st_inst_o = mmu_csr_hs_ld_st_inst || (CVA6Cfg.RVH && pmp_hs_ld_st_inst);
 
   // ------------------
   // PMP
@@ -385,52 +509,57 @@ module load_store_unit
   // of the fetch (pmp_fetch_check) after its own translation register
   assign fetch_arsp_o = pmp_fetch_arsp;
 
+  // The PMP checks a valid translation without exception: misaligned and
+  // address translation exceptions have a higher priority.
+  logic pmp_access_fault;
   pmp_data_if #(
-      .CVA6Cfg    (CVA6Cfg),
-      .exception_t(exception_t)
+      .CVA6Cfg(CVA6Cfg)
   ) i_pmp_data_if (
       .clk_i           (clk_i),
       .rst_ni          (rst_ni),
-      .lsu_valid_i     (pmp_translation_valid),
-      .lsu_paddr_i     (lsu_paddr),
-      .lsu_vaddr_i     (pmp_vaddr_q),
-      .lsu_exception_i (pmp_exception),
-      .lsu_is_store_i  (pmp_is_store_q),
-      .lsu_hlvx_inst_i (pmp_hlvx_inst_q),
-      .lsu_valid_o     (translation_valid),
-      .lsu_paddr_o     (mmu_paddr),
-      .lsu_exception_o (mmu_exception),
+      .check_i         (pmp_tr.valid && !pmp_tr.ex_valid),
+      .paddr_i         (pmp_tr.paddr),
+      .is_store_i      (pmp_tr.is_store),
+      .hlvx_inst_i     (pmp_tr.hlvx_inst),
       .ld_st_priv_lvl_i(ld_st_priv_lvl_i),
-      .ld_st_v_i       (ld_st_v_i),
       .pmpcfg_i        (pmpcfg_i),
-      .pmpaddr_i       (pmpaddr_i)
+      .pmpaddr_i       (pmpaddr_i),
+      .access_fault_o  (pmp_access_fault)
   );
 
+  // Response to the load and store units. Only exception.valid and gva depend
+  // on the PMP result, which ends a long path: cause and tval hold the access
+  // fault of the PMP even when there is no exception, and are read only with
+  // exception.valid.
+  assign ldst_paddr = pmp_tr.paddr;
 
-  // The load unit reads the translated address and its exception in s1 with
-  // TwoPhaseReq. With an MMU the MMU provides them there. Without one the
-  // translation and the PMP check happen in the request cycle, as for a store,
-  // and their result is registered for the load.
-  logic [CVA6Cfg.PLEN-1:0] ld_paddr;
-  exception_t ld_ex_s1;
-  if (CVA6Cfg.TwoPhaseReq && !CVA6Cfg.MmuPresent) begin : gen_ld_s1
-    logic [CVA6Cfg.PLEN-1:0] ld_paddr_q;
-    exception_t ld_ex_q;
-    always_ff @(posedge clk_i or negedge rst_ni) begin
-      if (~rst_ni) begin
-        ld_paddr_q <= '0;
-        ld_ex_q    <= '0;
-      end else begin
-        ld_paddr_q <= mmu_paddr;
-        ld_ex_q    <= mmu_exception;
-        ld_ex_q.valid <= mmu_exception.valid && ld_translation_req && ld_valid_i;
+  always_comb begin : ldst_response
+    ldst_ex       = '0;
+    ldst_ex.valid = pmp_tr.ex_valid || pmp_access_fault;
+    case (pmp_tr.ex_kind)
+      LSU_EX_ADDR_MISALIGNED: begin
+        ldst_ex.cause = pmp_tr.ex_store ? riscv::ST_ADDR_MISALIGNED : riscv::LD_ADDR_MISALIGNED;
       end
+      LSU_EX_ACCESS_FAULT: begin
+        ldst_ex.cause = pmp_tr.ex_store ? riscv::ST_ACCESS_FAULT : riscv::LD_ACCESS_FAULT;
+      end
+      LSU_EX_PAGE_FAULT: begin
+        ldst_ex.cause = pmp_tr.ex_store ? riscv::STORE_PAGE_FAULT : riscv::LOAD_PAGE_FAULT;
+      end
+      default: begin
+        ldst_ex.cause = pmp_tr.ex_store ? riscv::STORE_GUEST_PAGE_FAULT :
+                                          riscv::LOAD_GUEST_PAGE_FAULT;
+      end
+    endcase
+    if (CVA6Cfg.TvalEn) begin
+      if (pmp_tr.ex_tval_sext) ldst_ex.tval = CVA6Cfg.XLEN'($signed(pmp_tr.vaddr));
+      else ldst_ex.tval = CVA6Cfg.XLEN'(pmp_tr.vaddr);
     end
-    assign ld_paddr = ld_paddr_q;
-    assign ld_ex_s1 = ld_ex_q;
-  end else begin : gen_ld_direct
-    assign ld_paddr = mmu_paddr;
-    assign ld_ex_s1 = mmu_exception;
+    if (CVA6Cfg.RVH) begin
+      ldst_ex.tval2 = CVA6Cfg.GPLEN'(pmp_tr.tval2);
+      ldst_ex.tinst = 32'(pmp_tr.tinst);
+      ldst_ex.gva   = pmp_tr.gva || (pmp_access_fault && ld_st_v_i);
+    end
   end
 
   logic store_buffer_empty;
@@ -470,8 +599,8 @@ module load_store_unit
       .tinst_o              (st_tinst),
       .hs_ld_st_inst_o      (st_hs_ld_st_inst),
       .hlvx_inst_o          (st_hlvx_inst),
-      .paddr_i              (mmu_paddr),
-      .ex_i                 (mmu_exception),
+      .paddr_i              (ldst_paddr),
+      .ex_i                 (ldst_ex),
       .dtlb_hit_i           (dtlb_hit),
       // Load Unit
       .page_offset_i        (page_offset),
@@ -515,8 +644,8 @@ module load_store_unit
       .tinst_o              (ld_tinst),
       .hs_ld_st_inst_o      (ld_hs_ld_st_inst),
       .hlvx_inst_o          (ld_hlvx_inst),
-      .paddr_i              (ld_paddr),
-      .ex_i                 (ld_ex_s1),
+      .paddr_i              (ldst_paddr),
+      .ex_i                 (ldst_ex),
       .dtlb_hit_i           (dtlb_hit),
       .dtlb_ppn_i           (dtlb_ppn),
       // to store unit
@@ -844,7 +973,7 @@ module load_store_unit
   // Probe only: the translated address of the access currently presented to
   // the store buffer / AMO buffer. Pairing it with the access it belongs to is
   // done in cva6_rvfi.sv, no RVFI logic lives in the CPU RTL.
-  assign rvfi_mem_paddr_o = mmu_paddr;
+  assign rvfi_mem_paddr_o = ldst_paddr;
 
   //pragma translate_off
   // A load data trigger break goes with the load it matched, which leaves the

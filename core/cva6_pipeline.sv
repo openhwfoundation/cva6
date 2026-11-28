@@ -181,11 +181,11 @@ module cva6_pipeline
   };
 
   localparam type mmu_arsp_t = struct packed {
-    exception_t              exception;   // exception occurred during fetch
+    exception_t              exception;   // exception of the translation
     logic                    valid;       // address translation valid
-    logic [CVA6Cfg.PLEN-1:0] paddr;       // physical address in
+    logic [CVA6Cfg.PLEN-1:0] paddr;       // translated physical address
     // The translation will be valid in the next cycle: the ITLB is filled
-    // in this one, the same request presented again hits
+    // in this one, the same request presented again hits (Frontend only)
     logic                    valid_next;
   };
 

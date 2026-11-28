@@ -248,7 +248,7 @@ module frontend_fetch_vipt
   logic abort_slot, abort_tag;
   // With an MMU: the fetch in its tag phase missed the ITLB. The PC
   // generation goes back to its address and nothing is fetched until the
-  // MMU fills the ITLB. It tells it one cycle ahead (fetch_valid_next): the
+  // MMU fills the ITLB. It tells it one cycle ahead (valid_next): the
   // fetch of the address then hits. A walk ending with a fault fills
   // nothing: the fault is registered and returned in the next cycle, as a
   // fault of the tag phase, so that the fault response stays off the path
@@ -264,7 +264,7 @@ module frontend_fetch_vipt
   //                      fault is returned, the wait ends.
   //   ITLB_FILLED_FAULT: both in the same cycle. A walk reports its fill
   //                      and its fault in different states of the PTW, but
-  //                      fetch_valid_next reports any fill of the ITLB, a
+  //                      valid_next reports any fill of the ITLB, a
   //                      hit of the shared TLB included, and a fault may
   //                      come from an ITLB hit. The wait ends as on a fill
   //                      and the fault is returned, ending the fetch stream.
