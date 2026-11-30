@@ -482,6 +482,7 @@ module riscv_peripherals #(
     .axi_resp_o  ( clint_axi_resp ),
     .rtc_i                         ,
     .timer_irq_o                   ,
+    .mtime_o     (                ),
     .ipi_o
   );
 
