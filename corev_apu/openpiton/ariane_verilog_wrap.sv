@@ -185,6 +185,7 @@ module ariane_verilog_wrap
       .irq_i        (irq),
       .ipi_i        (ipi),
       .time_irq_i   (time_irq),
+      .time_i       ('0),
       .debug_req_i  (debug_req),
       .rvfi_probes_o(  /* unused */),
       .cvxif_req_o  (  /* unused */),

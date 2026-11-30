@@ -47,6 +47,7 @@ module cva6_top
       logic [1:0] irq;
       logic ipi;
       logic time_irq;
+      logic [63:0] mtime;
       logic debug_req;
       cvxif_resp_t cvxif_resp;
       noc_resp_t noc_resp;
@@ -89,6 +90,8 @@ module cva6_top
     input logic ipi_i,
     // Timer (async) interrupt - SUBSYSTEM
     input logic time_irq_i,
+    // Platform real-time counter (mtime) - SUBSYSTEM
+    input logic [63:0] time_i,
     // Debug (async) request - SUBSYSTEM
     input logic debug_req_i,
     // Probes to build RVFI, can be left open when not used - RVFI
@@ -109,7 +112,7 @@ module cva6_top
     core_inputs_t main_inputs, main_inputs_delayed;
     core_outputs_t main_outputs, shadow_outputs;
 
-    assign main_inputs  = '{irq_i, ipi_i, time_irq_i, debug_req_i, cvxif_resp_i, noc_resp_i};
+    assign main_inputs  = '{irq_i, ipi_i, time_irq_i, time_i, debug_req_i, cvxif_resp_i, noc_resp_i};
     assign main_outputs = '{cvxif_req_o, noc_req_o};
     // ********* DCLS CTRL *********
     logic rst_shadow;
@@ -175,6 +178,7 @@ module cva6_top
         .irq_i(irq_i),
         .ipi_i(ipi_i),
         .time_irq_i(time_irq_i),
+        .time_i(time_i),
         .debug_req_i(debug_req_i),
         .rvfi_probes_o(rvfi_probes_o),
         .cvxif_req_o(cvxif_req_o),
@@ -200,6 +204,7 @@ module cva6_top
         .irq_i(main_inputs_delayed.irq),
         .ipi_i(main_inputs_delayed.ipi),
         .time_irq_i(main_inputs_delayed.time_irq),
+        .time_i(main_inputs_delayed.mtime),
         .debug_req_i(main_inputs_delayed.debug_req),
         .rvfi_probes_o(),
         .cvxif_req_o(shadow_outputs.cvxif_req),
@@ -223,6 +228,7 @@ module cva6_top
         .irq_i(irq_i),
         .ipi_i(ipi_i),
         .time_irq_i(time_irq_i),
+        .time_i(time_i),
         .debug_req_i(debug_req_i),
         .rvfi_probes_o(rvfi_probes_o),
         .cvxif_req_o(cvxif_req_o),
