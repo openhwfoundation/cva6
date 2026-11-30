@@ -93,6 +93,8 @@ package config_pkg;
     bit                          RVZifencei;
     // Zihpm RISC-V extension
     bit                          RVZihpm;
+    // Sstc RISC-V extension
+    bit                          SstcEn;
     // Big endian data accesses: mstatus.MBE, SBE and UBE are writable
     bit                          BigEndianEn;
     // Longest custom instruction in bits: 0 (none), 48 (needs RVC) or 64
@@ -349,6 +351,7 @@ package config_pkg;
     bit          RVZicntr;
     bit          RVZifencei;
     bit          RVZihpm;
+    bit          SstcEn;
     bit          BigEndianEn;
     int unsigned CustomInstrWidth;
 

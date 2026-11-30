@@ -328,6 +328,7 @@ CVA6Cfg.NrCommitPorts
   logic [CVA6Cfg.XLEN-1:0] hedeleg_q, hedeleg_d;
   logic [CVA6Cfg.XLEN-1:0] hideleg_q, hideleg_d;
   logic [CVA6Cfg.XLEN-1:0] hcounteren_q, hcounteren_d;
+  logic [63:0] htimedelta_q, htimedelta_d;
   logic [CVA6Cfg.XLEN-1:0] hgeie_q, hgeie_d;
   logic [CVA6Cfg.XLEN-1:0] htinst_q, htinst_d;
   logic [CVA6Cfg.XLEN-1:0] htval_q, htval_d;
@@ -337,6 +338,18 @@ CVA6Cfg.NrCommitPorts
   logic [CVA6Cfg.XLEN-1:0] vsepc_q, vsepc_d;
   logic [CVA6Cfg.XLEN-1:0] vscause_q, vscause_d;
   logic [CVA6Cfg.XLEN-1:0] vstval_q, vstval_d;
+
+  // Sstc: supervisor timer compare registers and enables
+  logic [63:0] stimecmp_q, stimecmp_d;
+  logic [63:0] vstimecmp_q, vstimecmp_d;
+  logic menvcfg_stce_q, menvcfg_stce_d;  // menvcfg.STCE
+  logic henvcfg_stce_q, henvcfg_stce_d;  // henvcfg.STCE as written
+  logic stip_sstc;  // time >= stimecmp
+  logic vstip_sstc_q, vstip_sstc_d;  // time + htimedelta >= vstimecmp
+
+  // mip with the VS-level timer interrupt of vstimecmp ORed in: the software
+  // writable bit stays in mip_q, behind hvip.VSTIP
+  logic [CVA6Cfg.XLEN-1:0] mip_pending;
 
   dcache_cfg_t dcache_q, dcache_d;
   //  The ECC presence bits are not stored: they read the configuration
@@ -462,6 +475,61 @@ CVA6Cfg.NrCommitPorts
   ) : csr_addr;
   assign fs_o = mstatus_q.fs;
   assign vfs_o = (CVA6Cfg.RVH) ? vsstatus_q.fs : riscv::Off;
+
+  // ----------------
+  // Sstc
+  // ----------------
+  if (CVA6Cfg.SstcEn) begin : gen_sstc
+    // the S-level timer interrupt: mip.STIP follows it while menvcfg.STCE=1
+    assign stip_sstc = (time_i >= stimecmp_q);
+    if (CVA6Cfg.RVH) begin : gen_sstc_h
+      // the VS-level timer interrupt, ORed into hip.VSTIP while henvcfg.STCE=1
+      assign vstip_sstc_d = henvcfg_stce_q && menvcfg_stce_q && ((time_i + htimedelta_q) >= vstimecmp_q);
+    end else begin : gen_sstc_no_h
+      assign vstip_sstc_d   = 1'b0;
+    end
+  end else begin : gen_no_sstc
+    assign stip_sstc      = 1'b0;
+    assign vstip_sstc_d   = 1'b0;
+  end
+
+  if (CVA6Cfg.SstcEn) begin : gen_sstc_regs
+    always_ff @(posedge clk_i or negedge rst_ni) begin
+      if (~rst_ni) begin
+        // the reset value of stimecmp is UNSPECIFIED
+        // all ones keeps the interrupt clear until software programs it
+        stimecmp_q     <= '1;
+        menvcfg_stce_q <= 1'b0;
+      end else begin
+        stimecmp_q     <= stimecmp_d;
+        menvcfg_stce_q <= menvcfg_stce_d;
+      end
+    end
+  end else begin : gen_no_sstc_regs
+    assign stimecmp_q     = '1;
+    assign menvcfg_stce_q = 1'b0;
+  end
+
+  if (CVA6Cfg.SstcEn && CVA6Cfg.RVH) begin : gen_sstc_h_regs
+    always_ff @(posedge clk_i or negedge rst_ni) begin
+      if (~rst_ni) begin
+        vstimecmp_q    <= '1;
+        henvcfg_stce_q <= 1'b0;
+        vstip_sstc_q   <= 1'b0;
+      end else begin
+        vstimecmp_q    <= vstimecmp_d;
+        henvcfg_stce_q <= henvcfg_stce_d;
+        vstip_sstc_q   <= vstip_sstc_d;
+      end
+    end
+  end else begin : gen_no_sstc_h_regs
+    assign vstimecmp_q    = '1;
+    assign henvcfg_stce_q = 1'b0;
+    assign vstip_sstc_q   = 1'b0;
+  end
+
+  assign mip_pending = mip_q | (CVA6Cfg.XLEN'(vstip_sstc_q) << riscv::IRQ_VS_TIMER);
+
   // ----------------
   // CSR Read logic
   // ----------------
@@ -576,7 +644,7 @@ CVA6Cfg.NrCommitPorts
         else read_access_exception = 1'b1;
         riscv::CSR_VSIP:
         if (CVA6Cfg.RVH)
-          csr_rdata = (mip_q & VS_DELEG_INTERRUPTS[CVA6Cfg.XLEN-1:0] & hideleg_q) >> 1;
+          csr_rdata = (mip_pending & VS_DELEG_INTERRUPTS[CVA6Cfg.XLEN-1:0] & hideleg_q) >> 1;
         else read_access_exception = 1'b1;
         riscv::CSR_VSTVEC:
         if (CVA6Cfg.RVH) csr_rdata = vstvec_q;
@@ -592,6 +660,12 @@ CVA6Cfg.NrCommitPorts
         else read_access_exception = 1'b1;
         riscv::CSR_VSTVAL:
         if (CVA6Cfg.RVH) csr_rdata = vstval_q;
+        else read_access_exception = 1'b1;
+        riscv::CSR_VSTIMECMP:
+        if (CVA6Cfg.RVH && CVA6Cfg.SstcEn) csr_rdata = vstimecmp_q[CVA6Cfg.XLEN-1:0];
+        else read_access_exception = 1'b1;
+        riscv::CSR_VSTIMECMPH:
+        if (CVA6Cfg.RVH && CVA6Cfg.SstcEn && CVA6Cfg.IS_XLEN32) csr_rdata = CVA6Cfg.XLEN'(vstimecmp_q[63:32]);
         else read_access_exception = 1'b1;
         riscv::CSR_VSATP:
         // intercept reads to VSATP if in VS-Mode and VTVM is enabled
@@ -633,6 +707,15 @@ CVA6Cfg.NrCommitPorts
         riscv::CSR_STVAL:
         if (CVA6Cfg.RVS) csr_rdata = stval_q;
         else read_access_exception = 1'b1;
+        // Sstc: in VS-mode, an access to stimecmp is redirected to vstimecmp
+        riscv::CSR_STIMECMP:
+        if (CVA6Cfg.SstcEn) begin
+          csr_rdata = stimecmp_q[CVA6Cfg.XLEN-1:0];
+        end else read_access_exception = 1'b1;
+        riscv::CSR_STIMECMPH:
+        if (CVA6Cfg.SstcEn && CVA6Cfg.IS_XLEN32) begin
+          csr_rdata = CVA6Cfg.XLEN'(stimecmp_q[63:32]);
+        end else read_access_exception = 1'b1;
         riscv::CSR_SATP: begin
           if (CVA6Cfg.RVS) begin
             // intercept reads to SATP if in S-Mode and TVM is enabled
@@ -670,7 +753,7 @@ CVA6Cfg.NrCommitPorts
         if (CVA6Cfg.RVH) csr_rdata = mie_q & HS_DELEG_INTERRUPTS[CVA6Cfg.XLEN-1:0];
         else read_access_exception = 1'b1;
         riscv::CSR_HIP:
-        if (CVA6Cfg.RVH) csr_rdata = mip_q & HS_DELEG_INTERRUPTS[CVA6Cfg.XLEN-1:0];
+        if (CVA6Cfg.RVH) csr_rdata = mip_pending & HS_DELEG_INTERRUPTS[CVA6Cfg.XLEN-1:0];
         else read_access_exception = 1'b1;
         riscv::CSR_HVIP:
         if (CVA6Cfg.RVH) csr_rdata = mip_q & VS_DELEG_INTERRUPTS[CVA6Cfg.XLEN-1:0];
@@ -697,10 +780,18 @@ CVA6Cfg.NrCommitPorts
               csr_rdata[5:4] = hcbie_q;
               csr_rdata[6]   = hcbcfe_q;
             end
+            // STCE is bit 63 (H is RV64 only)
+            if (CVA6Cfg.SstcEn && menvcfg_stce_q) csr_rdata[CVA6Cfg.XLEN-1] = henvcfg_stce_q;
           end else begin
             read_access_exception = 1'b1;
           end
         end
+        riscv::CSR_HTIMEDELTA:
+        if (CVA6Cfg.RVH) csr_rdata = htimedelta_q[CVA6Cfg.XLEN-1:0];
+        else read_access_exception = 1'b1;
+        riscv::CSR_HTIMEDELTAH:
+        if (CVA6Cfg.RVH && CVA6Cfg.IS_XLEN32) csr_rdata = CVA6Cfg.XLEN'(htimedelta_q[63:32]);
+        else read_access_exception = 1'b1;
         riscv::CSR_HGATP: begin
           if (CVA6Cfg.RVH) begin
             // intercept reads to HGATP if in HS-Mode and TVM is enabled
@@ -744,7 +835,7 @@ CVA6Cfg.NrCommitPorts
         riscv::CSR_MTVAL2:
         if (CVA6Cfg.RVH) csr_rdata = mtval2_q;
         else read_access_exception = 1'b1;
-        riscv::CSR_MIP: csr_rdata = mip_q;
+        riscv::CSR_MIP: csr_rdata = mip_pending;
         riscv::CSR_MENVCFG: begin
           csr_rdata = '0;
           if (CVA6Cfg.RVU) begin
@@ -754,13 +845,19 @@ CVA6Cfg.NrCommitPorts
             csr_rdata[5:4] = mcbie_q;
             csr_rdata[6]   = mcbcfe_q;
           end
+          // STCE is bit 63, in menvcfgh on RV32
+          if (CVA6Cfg.SstcEn && CVA6Cfg.IS_XLEN64) begin
+            csr_rdata[CVA6Cfg.XLEN-1] = menvcfg_stce_q;
+          end
           if (!CVA6Cfg.RVU && !CVA6Cfg.RVZiCbom) begin
             read_access_exception = 1'b1;
           end
         end
         riscv::CSR_MENVCFGH: begin
-          if (CVA6Cfg.RVU && CVA6Cfg.IS_XLEN32) csr_rdata = '0;
-          else read_access_exception = 1'b1;
+          if (CVA6Cfg.RVU && CVA6Cfg.IS_XLEN32) begin
+            csr_rdata = '0;
+            if (CVA6Cfg.SstcEn) csr_rdata[CVA6Cfg.XLEN-1] = menvcfg_stce_q;
+          end else read_access_exception = 1'b1;
         end
         riscv::CSR_MVENDORID: csr_rdata = {{CVA6Cfg.XLEN - 32{1'b0}}, OPENHWGROUP_MVENDORID};
         riscv::CSR_MARCHID: csr_rdata = {{CVA6Cfg.XLEN - 32{1'b0}}, ARIANE_MARCHID};
@@ -1184,6 +1281,14 @@ CVA6Cfg.NrCommitPorts
     fiom_d   = fiom_q;
     sfiom_d  = sfiom_q;
     hfiom_d  = hfiom_q;
+    if (CVA6Cfg.SstcEn) begin
+      stimecmp_d     = stimecmp_q;
+      menvcfg_stce_d = menvcfg_stce_q;
+    end
+    if (CVA6Cfg.SstcEn && CVA6Cfg.RVH) begin
+      vstimecmp_d    = vstimecmp_q;
+      henvcfg_stce_d = henvcfg_stce_q;
+    end
     dcache_d = dcache_csr;
     icache_d = icache_q;
 
@@ -1199,6 +1304,7 @@ CVA6Cfg.NrCommitPorts
       hideleg_d                = hideleg_q;
       hgeie_d                  = hgeie_q;
       hcounteren_d             = hcounteren_q;
+      htimedelta_d             = htimedelta_q;
       htinst_d                 = htinst_q;
       htval_d                  = htval_q;
       en_ld_st_g_translation_d = en_ld_st_g_translation_q;
@@ -1438,6 +1544,23 @@ CVA6Cfg.NrCommitPorts
         riscv::CSR_VSTVAL:
         if (CVA6Cfg.RVH) vstval_d = csr_wdata;
         else update_access_exception = 1'b1;
+        riscv::CSR_VSTIMECMP: begin
+          if (CVA6Cfg.RVH && CVA6Cfg.SstcEn) begin
+            vstimecmp_d[CVA6Cfg.XLEN-1:0] = csr_wdata;
+            // re-evaluate the pending timer interrupt before the next instruction
+            flush_o = 1'b1;
+          end else begin
+            update_access_exception = 1'b1;
+          end
+        end
+        riscv::CSR_VSTIMECMPH: begin
+          if (CVA6Cfg.RVH && CVA6Cfg.SstcEn && CVA6Cfg.IS_XLEN32) begin
+            vstimecmp_d[63:32] = csr_wdata;
+            flush_o = 1'b1;
+          end else begin
+            update_access_exception = 1'b1;
+          end
+        end
         // virtual supervisor address translation and protection
         riscv::CSR_VSATP: begin
           if (CVA6Cfg.RVH) begin
@@ -1534,6 +1657,24 @@ CVA6Cfg.NrCommitPorts
         riscv::CSR_STVAL: begin
           if (!CVA6Cfg.RVS) update_access_exception = 1'b1;
           else if (CVA6Cfg.TvalEn) stval_d = csr_wdata;
+        end
+        // Sstc: in VS-mode, an access to stimecmp is redirected to vstimecmp
+        riscv::CSR_STIMECMP: begin
+          if (CVA6Cfg.SstcEn) begin
+            stimecmp_d[CVA6Cfg.XLEN-1:0] = csr_wdata;
+            // re-evaluate the pending timer interrupt before the next instruction
+            flush_o = 1'b1;
+          end else begin
+            update_access_exception = 1'b1;
+          end
+        end
+        riscv::CSR_STIMECMPH: begin
+          if (CVA6Cfg.SstcEn && CVA6Cfg.IS_XLEN32) begin
+            stimecmp_d[63:32] = csr_wdata;
+            flush_o = 1'b1;
+          end else begin
+            update_access_exception = 1'b1;
+          end
         end
         // supervisor address translation and protection
         riscv::CSR_SATP: begin
@@ -1672,6 +1813,22 @@ CVA6Cfg.NrCommitPorts
             update_access_exception = 1'b1;
           end
         end
+        riscv::CSR_HTIMEDELTA: begin
+          if (CVA6Cfg.RVH) begin
+            htimedelta_d[CVA6Cfg.XLEN-1:0] = csr_wdata;
+            flush_o = 1'b1;
+          end else begin
+            update_access_exception = 1'b1;
+          end
+        end
+        riscv::CSR_HTIMEDELTAH: begin
+          if (CVA6Cfg.RVH && CVA6Cfg.IS_XLEN32) begin
+            htimedelta_d[63:32] = csr_wdata;
+            flush_o = 1'b1;
+          end else begin
+            update_access_exception = 1'b1;
+          end
+        end
         riscv::CSR_HGATP: begin
           if (CVA6Cfg.RVH) begin
             // intercept HGATP writes if in HS-Mode and TVM is enabled
@@ -1710,6 +1867,10 @@ CVA6Cfg.NrCommitPorts
                 default: hcbie_d = hcbie_q;
               endcase
               hcbcfe_d = csr_wdata[6];
+            end
+            if (CVA6Cfg.SstcEn) begin
+              henvcfg_stce_d = csr_wdata[CVA6Cfg.XLEN-1] && menvcfg_stce_q;
+              flush_o = 1'b1;
             end
           end else begin
             update_access_exception = 1'b1;
@@ -1911,6 +2072,9 @@ CVA6Cfg.NrCommitPorts
           end else begin
             mask = '0;
           end
+          // Sstc: STIP is read-only while menvcfg.STCE=1
+          if (CVA6Cfg.SstcEn && menvcfg_stce_q)
+            mask = mask & ~CVA6Cfg.XLEN'(riscv::MIP_STIP);
           mip_d   = (mip_q & ~mask) | (csr_wdata & mask);
           // interrupts are attached at decode, re-decode the younger instructions
           flush_o = 1'b1;
@@ -1928,9 +2092,18 @@ CVA6Cfg.NrCommitPorts
             endcase
             mcbcfe_d = csr_wdata[6];
           end
+          if (CVA6Cfg.SstcEn && CVA6Cfg.IS_XLEN64) begin
+            menvcfg_stce_d = csr_wdata[CVA6Cfg.XLEN-1];
+            flush_o = 1'b1;
+          end
         end
         riscv::CSR_MENVCFGH: begin
-          if (!CVA6Cfg.RVU || !CVA6Cfg.IS_XLEN32) update_access_exception = 1'b1;
+          if (!CVA6Cfg.RVU || !CVA6Cfg.IS_XLEN32) begin
+            update_access_exception = 1'b1;
+          end else if (CVA6Cfg.SstcEn) begin
+            menvcfg_stce_d = csr_wdata[CVA6Cfg.XLEN-1];
+            flush_o = 1'b1;
+          end
         end
         riscv::CSR_MCOUNTINHIBIT:
         if (CVA6Cfg.PerfCounterEn)
@@ -2237,6 +2410,8 @@ CVA6Cfg.NrCommitPorts
     mip_d[riscv::IRQ_M_SOFT] = CVA6Cfg.SoftwareInterruptEn && ipi_i;
     // Timer interrupt pending, coming from platform timer
     mip_d[riscv::IRQ_M_TIMER] = time_irq_i;
+    // Sstc: while menvcfg.STCE=1, STIP reflects the stimecmp comparison
+    if (CVA6Cfg.SstcEn && menvcfg_stce_q) mip_d[riscv::IRQ_S_TIMER] = stip_sstc;
 
     // -----------------------
     // Manage Exception Stack
@@ -2685,6 +2860,7 @@ CVA6Cfg.NrCommitPorts
       csr_we   = 1'b0;
       csr_read = 1'b0;
     end
+
     // A virtual-instruction exception must not update the CSR. Keep csr_read, so that a CSR
     // that does not exist still raises an illegal instruction, and keep the write to a
     // read-only CSR (address bits 11:10 = 11), which raises an illegal instruction too.
@@ -2696,7 +2872,7 @@ CVA6Cfg.NrCommitPorts
   end
 
   assign irq_ctrl_o.mie = mie_q;
-  assign irq_ctrl_o.mip = mip_q;
+  assign irq_ctrl_o.mip = mip_pending;
   if (CVA6Cfg.RVH) begin
     assign irq_ctrl_o.sie = (v_q) ? vsstatus_q.sie : mstatus_q.sie;
   end else begin
@@ -2742,6 +2918,14 @@ CVA6Cfg.NrCommitPorts
         if (!debug_mode && csr_addr_i[11:4] == 8'h7b) begin
           privilege_violation = 1'b1;
         end
+        // A write to a read-only CSR is illegal in every mode. Such an access
+        // is not HS-qualified either, since HS-mode could not write it, so it
+        // must stay an illegal-instruction exception when V=1 (a read of the
+        // same CSR, which HS-mode allows, still raises a virtual instruction).
+        if (csr_op_i != CSR_READ && csr_addr_i[11:10] == 2'b11) begin
+          privilege_violation = 1'b1;
+          virtual_privilege_violation = 1'b0;
+        end
         // check counter-enabled counter CSR accesses
         // counter address range is C00 to C1F
         if (CVA6Cfg.RVZihpm) begin
@@ -2784,6 +2968,30 @@ CVA6Cfg.NrCommitPorts
             end
           end
         end
+        if (CVA6Cfg.SstcEn) begin
+          automatic logic sstc_hs;
+          automatic logic sstc_vs;
+          automatic logic sstc_vs_access;
+          if (csr_addr_i inside {riscv::CSR_STIMECMP, riscv::CSR_VSTIMECMP} ||
+              (CVA6Cfg.IS_XLEN32 && csr_addr_i inside {riscv::CSR_STIMECMPH, riscv::CSR_VSTIMECMPH})) begin
+            // Allowed in HS-mode: menvcfg.STCE and mcounteren.TM.
+            sstc_hs = menvcfg_stce_q & mcounteren_q[1];
+            // VS-mode stimecmp (really vstimecmp) also needs henvcfg.STCE and hcounteren.TM.
+            sstc_vs = sstc_hs & henvcfg_stce_q & hcounteren_q[1];
+            sstc_vs_access = csr_addr_i inside {riscv::CSR_VSTIMECMP, riscv::CSR_VSTIMECMPH};
+            if (priv_lvl_o == riscv::PRIV_LVL_M) begin
+              // always accessible
+            end else if (!sstc_hs || (!v_q && priv_lvl_o == riscv::PRIV_LVL_U)) begin
+              privilege_violation = 1'b1;
+            end else if (v_q && (priv_lvl_o == riscv::PRIV_LVL_U || sstc_vs_access || !sstc_vs)) begin
+              virtual_privilege_violation = 1'b1;
+            end
+          end
+          if (!CVA6Cfg.IS_XLEN32 && csr_addr_i inside {riscv::CSR_STIMECMPH, riscv::CSR_VSTIMECMPH}) begin
+            privilege_violation = 1'b1;
+            virtual_privilege_violation = 1'b0;
+          end
+        end
       end
     end else begin
       automatic logic [SELECT_COUNTER_WIDTH-1:0] sel_cnt_en;
@@ -2792,6 +3000,7 @@ CVA6Cfg.NrCommitPorts
       // Privilege Check
       // -----------------
       privilege_violation = 1'b0;
+      virtual_privilege_violation = 1'b0;
       // if we are reading or writing, check for the correct privilege level this has
       // precedence over interrupts
       if (csr_op_i inside {CSR_WRITE, CSR_SET, CSR_CLEAR, CSR_READ}) begin
@@ -2830,6 +3039,18 @@ CVA6Cfg.NrCommitPorts
             end
           end
         end
+        if (CVA6Cfg.SstcEn) begin
+          if (csr_addr_i == riscv::CSR_STIMECMP ||
+             (CVA6Cfg.IS_XLEN32 && csr_addr_i == riscv::CSR_STIMECMPH)) begin
+            if (priv_lvl_o == riscv::PRIV_LVL_U && CVA6Cfg.RVU) begin
+              privilege_violation = 1'b1;
+            end else if (priv_lvl_o == riscv::PRIV_LVL_S) begin
+              privilege_violation = ~menvcfg_stce_q || ~mcounteren_q[1];
+            end else if (priv_lvl_o == riscv::PRIV_LVL_M) begin
+              privilege_violation = 1'b0;
+            end
+          end
+        end
       end
     end
   end
@@ -2840,6 +3061,15 @@ CVA6Cfg.NrCommitPorts
     csr_exception_o = {
       {CVA6Cfg.XLEN{1'b0}}, {CVA6Cfg.XLEN{1'b0}}, {CVA6Cfg.GPLEN{1'b0}}, {32{1'b0}}, 1'b0, 1'b0
     };
+
+    // an access that is illegal in HS-mode (e.g. a write to a read-only CSR) stays illegal when V=1
+    if (CVA6Cfg.RVH) begin
+      if (virtual_update_access_exception || virtual_read_access_exception || virtual_privilege_violation) begin
+        csr_exception_o.cause = riscv::VIRTUAL_INSTRUCTION;
+        csr_exception_o.valid = 1'b1;
+      end
+    end
+
     // ----------------------------------
     // Illegal Access (decode exception)
     // ----------------------------------
@@ -2856,15 +3086,6 @@ CVA6Cfg.NrCommitPorts
       csr_exception_o.cause = riscv::ILLEGAL_INSTR;
       csr_exception_o.valid = 1'b1;
     end
-
-    // an access that is illegal in HS-mode (e.g. a write to a read-only CSR) stays illegal when V=1
-    if (CVA6Cfg.RVH) begin
-      if ((virtual_update_access_exception || virtual_read_access_exception || virtual_privilege_violation) &&
-          !(update_access_exception || read_access_exception)) begin
-        csr_exception_o.cause = riscv::VIRTUAL_INSTRUCTION;
-        csr_exception_o.valid = 1'b1;
-      end
-    end
   end
 
   // -------------------
@@ -2875,7 +3096,7 @@ CVA6Cfg.NrCommitPorts
     wfi_d = wfi_q;
     // if there is any (enabled) interrupt pending un-stall the core
     // also un-stall if we want to enter debug mode
-    if (|(mip_q & mie_q) || (CVA6Cfg.DebugEn && debug_req_i) || irq_i[1]) begin
+    if (|(mip_pending & mie_q) || (CVA6Cfg.DebugEn && debug_req_i) || irq_i[1]) begin
       wfi_d = 1'b0;
       // or alternatively if there is no exception pending and we are not in debug mode wait here
       // for the interrupt
@@ -3120,6 +3341,7 @@ CVA6Cfg.NrCommitPorts
         hgeie_q                  <= {CVA6Cfg.XLEN{1'b0}};
         hgatp_q                  <= {CVA6Cfg.XLEN{1'b0}};
         hcounteren_q             <= {CVA6Cfg.XLEN{1'b0}};
+        htimedelta_q             <= '0;
         htval_q                  <= {CVA6Cfg.XLEN{1'b0}};
         htinst_q                 <= {CVA6Cfg.XLEN{1'b0}};
         // virtual supervisor mode registers
@@ -3219,6 +3441,7 @@ CVA6Cfg.NrCommitPorts
         hgeie_q                  <= hgeie_d;
         hgatp_q                  <= hgatp_d;
         hcounteren_q             <= hcounteren_d;
+        htimedelta_q             <= htimedelta_d;
         htval_q                  <= htval_d;
         htinst_q                 <= htinst_d;
         // virtual supervisor mode registers
@@ -3391,7 +3614,7 @@ CVA6Cfg.NrCommitPorts
   assign rvfi_csr_o.dscratch0_q = CVA6Cfg.DebugEn ? dscratch0_q : '0;
   assign rvfi_csr_o.dscratch1_q = CVA6Cfg.DebugEn ? dscratch1_q : '0;
   assign rvfi_csr_o.mie_q = mie_q;
-  assign rvfi_csr_o.mip_q = mip_q;
+  assign rvfi_csr_o.mip_q = mip_pending;
   assign rvfi_csr_o.stvec_q = CVA6Cfg.RVS ? stvec_q : '0;
   assign rvfi_csr_o.scounteren_q = CVA6Cfg.RVS ? scounteren_q : '0;
   assign rvfi_csr_o.sscratch_q = CVA6Cfg.RVS ? sscratch_q : '0;
