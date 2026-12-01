@@ -64,3 +64,8 @@ testlist:
     iterations: 1
     <<: *common_test_config
     asm_tests: <path_var>/custom/zcmt/cm_jalt_target_lsb.S
+
+  - test: jvt_switch_no_fence
+    iterations: 1
+    <<: *common_test_config
+    asm_tests: <path_var>/custom/zcmt/jvt_switch_no_fence.S
