@@ -1318,6 +1318,7 @@ CVA6Cfg.NrCommitPorts
           if (CVA6Cfg.RVZCMT) begin
             jvt_d.base = csr_wdata[CVA6Cfg.XLEN-1:6];
             jvt_d.mode = 6'b000000;
+            flush_o = 1'b1;
           end else begin
             update_access_exception = 1'b1;
           end
