@@ -540,7 +540,8 @@ module cva6_hpdcache_wrapper
 
       .cfg_enable_i                       (dcache_enable_i),
       .cfg_wbuf_threshold_i               (3'd2),
-      .cfg_wbuf_reset_timecnt_on_write_i  (1'b1),
+      // Let the write-buffer timeout expire even during continuous stores.
+      .cfg_wbuf_reset_timecnt_on_write_i  (1'b0),
       .cfg_wbuf_sequential_waw_i          (1'b0),
       .cfg_wbuf_inhibit_write_coalescing_i(1'b0),
       .cfg_prefetch_updt_plru_i           (1'b1),
