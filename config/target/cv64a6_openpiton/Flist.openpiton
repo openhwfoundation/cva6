@@ -120,6 +120,10 @@ ${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/rr_arb_tree.sv
 ${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/shift_reg.sv
 ${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/popcount.sv
 ${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/exp_backoff.sv
+${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/cdc_2phase_clearable.sv
+${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/cdc_4phase.sv
+${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/cdc_reset_ctrlr_pkg.sv
+${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/cdc_reset_ctrlr.sv
 ${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/counter.sv
 ${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/delta_counter.sv
 ${CVA6_ROOT}/vendor/pulp-platform/obi/src/obi_atop_resolver.sv
