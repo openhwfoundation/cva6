@@ -82,6 +82,30 @@
                           text-transform: uppercase; padding-top: .2em; }
     .cfg-block .cfg-tags { display: flex; }
 
+    /* Categories of targets: a separator row in the matrix, a section
+       header above the target cards. One accent colour per category. */
+    .cat-row td {
+      text-align: left; background: #f1f3f5; border-left: 4px solid var(--cat-color);
+      padding: .35rem .6rem;
+    }
+    .cat-title { font-weight: 700; font-size: .95em; }
+    .cat-text { color: #5c636a; font-size: .85em; }
+    .cat-section { border-left: 4px solid var(--cat-color); padding-left: .6rem;
+                   margin: 1.25rem 0 .5rem; }
+    .cat-section h5 { margin-bottom: .1rem; }
+    .cat-official { --cat-color: #0d6efd; }
+    .cat-fpga     { --cat-color: #6f42c1; }
+    .cat-profile  { --cat-color: #198754; }
+    .cat-cross    { --cat-color: #fd7e14; }
+    .cat-other    { --cat-color: #adb5bd; }
+    .cell-target .prof-pill { margin-left: 0; font-size: .67em; line-height: 1.6; padding: 0 .55em; }
+    .prof-pill { font-size: .7em; font-weight: 600; padding: 0 .5em; border-radius: 999px;
+                 border: 1px solid transparent; white-space: nowrap; margin-left: .3em; }
+    .prof-ok   { background: #d7f2e3; color: #0f6b43; border-color: #aee3c8; }
+    .prof-part { background: #fff3cd; color: #7a5a00; border-color: #f5dc8f; }
+    .prof-miss { background: #f8d7da; color: #842029; border-color: #f1aeb5; }
+    .target-role-detail { color: #495057; font-size: .9em; margin-bottom: .6rem; }
+
     /* Specifications of a target, at the top of its detail. Cards, so the
        link has room for the title and the description of the manual. */
     .doc-links-title {
@@ -280,8 +304,13 @@ function jobClass(j) {
   if (/-testharness-comp$/.test(r)) return "th_elab";
   if (/-testharness-run$/.test(r)) return "th_run";
   if (r === "sw-compile-testlist") return "testlist_comp";
+  /* The riscv-dv generator: its elaboration is not one of the RTL (listed
+   * in the detail only), its testlist run generates the tests a testlist
+   * compiles and runs next (a step of that testlist). */
+  if (r === "vcs-generator-comp") return "dv_elab";
+  if (r === "vcs-generator-run-testlist") return "testlist_gen";
   if (/run-testlist$/.test(r)) return "testlist_run";
-  if (/-(uvm|generator)-comp$/.test(r)) return gate ? "postsim_elab" : "rtl_elab";
+  if (/-uvm-comp$/.test(r)) return gate ? "postsim_elab" : "rtl_elab";
   if (/-(uvm|generator)-run$/.test(r) || r === "spike-run") {
     if (gate) return "postsim_run";
     if (test.includes("coremark")) return "coremark_run";
@@ -344,6 +373,71 @@ if (TARGETS.includes(CROSS_TARGET)) {  /* cross-target jobs shown first */
  * its rtl_cfg_pkg.sv by merge-reports. Absent for the cross-target group. */
 const TARGET_CONFIG = PIPELINE.target_config || {};
 
+/* Categories of the targets, read from their doc.yml by merge-reports. The
+ * order of CATEGORIES is the order of the sections; the cross-target jobs
+ * (lint, setup) come first, apart from any category. */
+const TARGET_CATEGORY = PIPELINE.target_categories || {};
+const CATEGORIES = [
+  { key: "official", title: "Official configurations",
+    text: "Maintained by an organisation: the configurations its products are built from." },
+  { key: "fpga", title: "FPGA platforms",
+    text: "Configurations that boot Linux on a board. Their parameters follow the platform, not the other targets." },
+  { key: "profile", title: "Profiles and presets",
+    text: "Ready-made configurations: the RISC-V profiles the core comes closest to, and credible reference points." },
+  { key: "cross", title: "Option crosses",
+    text: "Configurations that cross the options of the core, to check that each one keeps working whatever the others: the options must vary independently." },
+];
+function categoryOf(t) {
+  if (t === CROSS_TARGET) return null;
+  const c = (TARGET_CATEGORY[t] || {}).category;
+  return CATEGORIES.some((x) => x.key === c) ? c : "official";
+}
+function roleOf(t) { return (TARGET_CATEGORY[t] || {}).role || ""; }
+/* RISC-V profile of a target, from the `profile:` key of its doc.yml:
+ * name, version, and the extensions the core lacks or only partly
+ * implements for it. */
+function profileOf(t) { return (TARGET_CATEGORY[t] || {}).profile || null; }
+/* One pill in the matrix: the profile name, green when the core implements
+ * it entirely, red with the count of missing extensions otherwise. */
+function profilePill(t) {
+  const p = profileOf(t);
+  if (!p) return "";
+  const miss = p.missing.length, part = p.partial.length;
+  const tip = miss ? `Missing: ${p.missing.join(", ")}` + (part ? `; partial: ${p.partial.join(", ")}` : "")
+                   : (part ? `Partial: ${p.partial.join(", ")}` : "Fully implemented");
+  const cls = miss ? "prof-miss" : (part ? "prof-part" : "prof-ok");
+  const txt = miss ? `${p.name} −${miss}` : (part ? `${p.name} ~${part}` : `${p.name} ✓`);
+  return `<span class="prof-pill ${cls}" title="${esc(tip)}">${esc(txt)}</span>`;
+}
+/* Block of the target detail: the extensions the core lacks or only partly
+ * implements for its profile. */
+function profileBlock(t) {
+  const p = profileOf(t);
+  if (!p) return "";
+  const line = (list, cls, label) => list.length
+    ? `<tr><td><span class="prof-pill ${cls}">${esc(label)}</span></td>
+       <td class="mono">${list.map(esc).join(", ")}</td></tr>` : "";
+  const body = line(p.missing, "prof-miss", "missing") + line(p.partial, "prof-part", "partial");
+  const head = `<div class="doc-links-title">RISC-V profile ${esc(p.name)}
+    ${p.version ? `<span class="text-muted fw-normal">(${esc(p.version)})</span>` : ""}
+    ${profilePill(t)}</div>`;
+  const note = p.note ? `<div class="small text-muted mb-1">${esc(p.note)}</div>` : "";
+  if (!body) return `<div class="mb-2">${head}${note}
+    <div class="small">Every extension the profile requires is implemented.</div></div>`;
+  return `<div class="mb-2">${head}${note}
+    <table class="table table-sm small w-auto mb-0"><tbody>${body}</tbody></table></div>`;
+}
+/* [category or null, targets] in display order, empty groups dropped */
+function targetGroups() {
+  const groups = [];
+  if (TARGETS.includes(CROSS_TARGET)) groups.push([null, [CROSS_TARGET]]);
+  for (const c of CATEGORIES) {
+    const ts = TARGETS.filter((t) => categoryOf(t) === c.key);
+    if (ts.length) groups.push([c, ts]);
+  }
+  return groups;
+}
+
 /* Specifications of a target, published next to this page by
  * merge-reports under docs/<target>/<document>. A target no docs-build job
  * ran on gets nothing. */
@@ -393,10 +487,12 @@ function coreShort(t) {
 }
 function matrixSignature(t) {
   if (!TARGET_CONFIG[t]) return "";
-  const pills = [[isaShort(t), "xlen"], [memShort(t), "bus"], [coreShort(t), "hw"]]
-    .filter(([x]) => x);
+  /* A RISC-V profile target shows its profile in place of its ISA: the
+   * profile names the ISA, and the pill tells what the core lacks for it. */
+  const pills = [[profileOf(t) ? "" : isaShort(t), "xlen"], [memShort(t), "bus"],
+                 [coreShort(t), "hw"]].filter(([x]) => x);
   const all = (TARGET_CONFIG[t] || []).map((x) => x.text).join(" ");
-  return `<span class="cfg-sig" title="${esc(all)}">` + pills.map(([x, g]) =>
+  return `<span class="cfg-sig" title="${esc(all)}">` + profilePill(t) + pills.map(([x, g]) =>
     `<span class="cfg-tag cfg-${g}">${esc(x)}</span>`).join("") + `</span>`;
 }
 /* Detail header: ISA, Memory and Core on three labelled lines */
@@ -486,7 +582,7 @@ const MATRIX_MODEL = [
                   ["Sim VCS UVM", { classes: ["hello_run"] }],
                   ["Sim VCS TH", { classes: ["th_vcs_run"] }],
                   ["Sim Verilator TH", { classes: ["th_run"] }]]],
-  ["Testlist",   [["", { classes: ["testlist_comp", "testlist_run"],
+  ["Testlist",   [["", { classes: ["testlist_gen", "testlist_comp", "testlist_run"],
                          testlists: true }]]],
   /* Bench cells show the score KPI; when the benchmark jobs ran but
    * produced no score (compile/run failure), they fall back to the
@@ -665,7 +761,14 @@ function matrixKpiCell(t, name, jobs) {  const found = targetKpis(t).find(([n]) 
     }
   }
   let html = `<thead><tr>${top}</tr>${hasSubRow ? `<tr>${sub}</tr>` : ""}</thead><tbody>`;
-  for (const t of TARGETS) {
+  const nCols = 1 + MATRIX_GROUPS.reduce((n, g) => n + g.cols.length, 0);
+  for (const [cat, group] of targetGroups()) {
+  if (cat) {
+    html += `<tr class="cat-row cat-${cat.key}"><td colspan="${nCols}">
+      <span class="cat-title">${esc(cat.title)}</span>
+      <div class="cat-text">${esc(cat.text)}</div></td></tr>`;
+  }
+  for (const t of group) {
     const jobs = TARGET_JOBS.get(t);
     let cells = "";
     let populated = false;
@@ -691,6 +794,7 @@ function matrixKpiCell(t, name, jobs) {  const found = targetKpis(t).find(([n]) 
       <td class="text-start cell-target"><span class="target-name" title="${esc(t)}">${esc(t)}</span>
       ${matrixSignature(t)}</td>
       ${cells}</tr>`;
+  }
   }
   document.getElementById("matrix").innerHTML = html + "</tbody>";
 
@@ -1073,10 +1177,25 @@ function entryStatus(e) {  /* per-test comp/run entry: doc wins over row */
     return "pass-tandem";
   return (e.doc && e.doc.status) || e.status;
 }
-function testlistTests(jobs) {  /* test name -> {comp: {status, doc}, run: ...} */
+function testlistTests(jobs) {  /* test name -> {gen, comp, run: {status, doc}} */
   const tests = new Map();
+  const gens = [];  /* [test, entry] of the generation, bound once all keys exist */
   for (const j of jobs) {
     const kind = j._class === "testlist_comp" ? "comp" : "run";
+    if (j._class === "testlist_gen") {
+      for (const m of j.metrics || []) {
+        if (m.kind !== "rows") continue;
+        for (const r of m.data || []) {
+          if (!r.test) continue;
+          const key = childKeyFor(j, r.report);
+          gens.push([String(r.test), {
+            status: String(r.status || "").toLowerCase(),
+            doc: key ? j.children[key] : null,
+          }]);
+        }
+      }
+      continue;
+    }
     for (const m of j.metrics || []) {
       if (m.kind !== "rows") continue;
       for (const r of m.data || []) {
@@ -1090,10 +1209,24 @@ function testlistTests(jobs) {  /* test name -> {comp: {status, doc}, run: ...} 
       }
     }
   }
+  /* The generator records one row per test, <test>, for all its
+   * iterations; they are compiled and run as <test>_<i>. The generation
+   * is the first step of each of them, or a test of its own when none
+   * was compiled. */
+  for (const [test, entry] of gens) {
+    const keys = [...tests.keys()].filter((k) =>
+      k.startsWith(`${test}_`) && /^\d+$/.test(k.slice(test.length + 1)));
+    if (!keys.length) keys.push(test);
+    for (const k of keys) {
+      if (!tests.has(k)) tests.set(k, {});
+      tests.get(k).gen = entry;
+    }
+  }
   return tests;
 }
 function testlistCards(jobs) {
-  const tlJobs = jobs.filter((j) => ["testlist_comp", "testlist_run"].includes(j._class));
+  const tlJobs = jobs.filter((j) =>
+    ["testlist_gen", "testlist_comp", "testlist_run"].includes(j._class));
   if (!tlJobs.length) return plainCard(sectionHead(null, "Testlists"));
   const groups = new Map();  /* testlist name -> jobs[] */
   for (const j of tlJobs) {
@@ -1107,6 +1240,7 @@ function testlistCards(jobs) {
     let body = "";
     for (const [test, e] of tests) {
       const parts = [];
+      if (e.gen) parts.push(["Generation", e.gen]);
       if (e.comp) parts.push(["Compilation", e.comp]);
       if (e.run) parts.push(["Run simulation", e.run]);
       const worst = worstOf(parts.map(([, x]) => entryStatus(x)));
@@ -1137,7 +1271,15 @@ function targetSections(jobs) {
   html += groupCard("Lint", [
     ["Spyglass", by("spyglass")],
     ["slang + Verilator", by("rtl_lint")]]);
-  html += jobsCard("RTL elaboration", by("rtl_elab"));
+  /* The riscv-dv generator elaboration only where it ran, so the targets
+   * without generated tests keep a single-job card. */
+  if (by("dv_elab").length) {
+    html += groupCard("RTL elaboration", [
+      ["VCS UVM", by("rtl_elab")],
+      ["riscv-dv generator", by("dv_elab")]]);
+  } else {
+    html += jobsCard("RTL elaboration", by("rtl_elab"));
+  }
   html += groupCard("Helloworld", [
     ["Compilation", by("hello_comp")],
     ["Run simulation", by("hello_run")],
@@ -1169,7 +1311,7 @@ function targetSections(jobs) {
   if (post.some(([, js]) => js.length)) html += groupCard("Post simulation", post);
   const placedCls = ["spyglass", "rtl_lint", "rtl_elab", "hello_comp", "spike", "hello_run",
     "hello_run_stall", "th_vcs_elab", "th_vcs_run", "th_elab", "th_run",
-    "testlist_comp", "testlist_run", "coremark_comp", "coremark_run",
+    "dv_elab", "testlist_gen", "testlist_comp", "testlist_run", "coremark_comp", "coremark_run",
     "dhrystone_comp", "dhrystone_run", "synthesis", "synthesis_yosys", "docs",
     "fpga_bootrom_comp", "fpga_bootrom", "fpga_build", "fpga_program", "fpga_boot",
     "postsim_elab", "postsim_run"];
@@ -1182,7 +1324,13 @@ function targetSections(jobs) {
 }
 (function renderDetails() {
   let html = "";
-  for (const t of TARGETS) {
+  for (const [cat, group] of targetGroups()) {
+  if (cat) {
+    html += `<div class="cat-section cat-${cat.key}">
+      <h5>${esc(cat.title)}</h5>
+      <div class="cat-text">${esc(cat.text)}</div></div>`;
+  }
+  for (const t of group) {
     const jobs = TARGET_JOBS.get(t);
     const cid = `card-${t}`.replace(/[^\w-]/g, "_");
     const nPass = jobs.filter((j) => j.status === "pass").length;
@@ -1192,13 +1340,15 @@ function targetSections(jobs) {
       <div class="card-header clickable d-flex flex-wrap align-items-center gap-2"
            data-bs-toggle="collapse" data-bs-target="#${cid}">
         ${badge(worstStatus(jobs))}
-        <span class="fw-bold mono" style="word-break: break-all">${esc(t)}</span>
+        <span class="fw-bold mono" style="word-break: break-all">${esc(t)}</span>${profilePill(t)}
         <span class="text-muted small ms-auto">${nPass}/${jobs.length} jobs</span>
         ${configBlock(t)}
       </div>
       <div class="collapse" id="${cid}" data-target-name="${esc(t)}">
         <div class="card-body">
+          ${roleOf(t) ? `<p class="target-role-detail">${esc(roleOf(t))}</p>` : ""}
           ${targetIssues(t)}
+          ${profileBlock(t)}
           ${docLinks(t)}
           <div class="d-flex flex-wrap gap-4 align-items-start mb-2">
             <div>${kpiBlock(t)}</div>
@@ -1212,6 +1362,7 @@ function targetSections(jobs) {
         </div>
       </div>
     </div>`;
+  }
   }
   document.getElementById("target-details").innerHTML = html;
 })();

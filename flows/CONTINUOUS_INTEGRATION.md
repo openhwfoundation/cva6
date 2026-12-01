@@ -158,22 +158,42 @@ The TestHarness is AXI only, and AXI gets no stalling run: the AXI agent
 of the UVM testbench is held in zero delay mode whatever the run, so it
 would repeat the first one. The bus is the `hier` of `testbench_cfg.yml`.
 
+A target with `TESTLISTS` compiles and runs them, without Spike in
+tandem: their tests check their own result. A target that ships a
+riscv-dv testlist, `config/target/<target>/verif/generated_test.yaml`
+(cv32a60x today), also runs its random tests as one more testlist:
+
+| Job | Recipe | Needs |
+| --- | --- | --- |
+| `dv-elab:<target>` | `vcs-generator-comp` | `git-dependencies` |
+| `testlist-generate:<target>` | `vcs-generator-run-testlist` (seed drawn and recorded by the recipe) | `dv-elab` |
+| `generated-compile:<target>` | `sw-compile-testlist` of the generated testlist | `testlist-generate` |
+| `generated-run:<target>` | `uvm-run-testlist`, with Spike in tandem | `elab`, `generated-compile` |
+
+The generated tests do not check their own result, hence the tandem; the
+jobs are apart from those of `TESTLISTS`, so the generation never delays
+them. The dashboard shows the generated testlist with the others, with a
+Generation step before the Compilation of each test, and the generator
+elaboration in the RTL elaboration of the target.
+
 The targets of `PK_TARGETS` also run Hello world under the RISC-V proxy
 kernel on the TestHarness: `pk-build` then `pk-hello-world`, and the run
-on one simulator, cv32a6_imac_sv32 on Verilator and
-cv64a6_imafdc_sv39_hpdcache_pmp_mmu_axi on VCS. pk needs U-mode and the
+on one simulator, fpga_linux_cv32a6 on Verilator and
+fpga_linux_cv64a6 on VCS. pk needs U-mode and the
 debug module, through which it talks to HTIF.
 
 The targets of `ZEPHYR_TARGETS` run the Hello world of the Zephyr RTOS on
 the TestHarness: `zephyr-hello-world`, built with the `zephyr-sdk`
-toolchain, then the run on cv32a6_imac_sv32 on Verilator and on
-cv64a6_imafdc_sv39_hpdcache_pmp_mmu_axi on VCS.
+toolchain, then the run on fpga_linux_cv32a6 on Verilator and on
+fpga_linux_cv64a6 on VCS.
 
-The FPGA images of `FPGA_TARGETS` are built once the RTL of their target
+The bitstreams of the `FPGA_TARGETS` configurations, `fpga_linux_cv32a6`
+and `fpga_linux_cv64a6` on the Genesys 2, are built once the RTL of their target
 elaborates: a design that does not elaborate in simulation would spend
-hours of Vivado to fail in synthesis. The bootloader of the board comes
-first, then the bitstream, then one job that programs the board and boots
-Linux on it, holding the board for both. `--no-fpga` leaves them out, on a
+hours of Vivado to fail in synthesis. The bootloader of the board and the
+width comes first, then the bitstream, then one job that programs the board
+and boots Linux on it, holding the board for both: the two images of the
+board boot one after the other. `--no-fpga` leaves them out, on a
 machine without Vivado or without the board. The Intel/Altera images of
 `ALTERA_TARGETS` are run only with `--altera`, no runner carrying their
 board yet.
@@ -195,8 +215,8 @@ slang plugin of Yosys, the hierarchy is kept for the cells of each block,
 and the job fails on any latch or on cell and register counts away from
 `yosys_cells` and `yosys_registers` of `expected_values.yml`.
 
-The targets of `GTECH_TARGETS` (cv32a60x, cv32a65x_noPMP_axi and
-cv64a6_imafdc_sv39_hpdcache_pmp_mmu_axi) are synthesised on the GTECH cells
+The targets of `GTECH_TARGETS` (cv32a60x and cv32a65x) are synthesised
+on the GTECH cells
 of dc_shell (`dc-shell-synth --gtech`), which needs no PDK, once their RTL
 elaborates. The job checks their cell and register counts, and fails on
 any latch. The synthesis on a real techno, and the gate-level simulation
@@ -212,6 +232,41 @@ synthesis. They select within the targets of the run: a listed target
 that `--target` leaves out is not run, and a name that is not a target
 fails the macro.
 
+### Open-source mode
+
+`--open-source` runs only the jobs of open-source tools, on every target
+of the run. It is the quick check to run before a pull request: no
+licence, no FPGA board.
+
+```bash
+./cook.py full-regression --open-source -j 16
+```
+
+| Job | Targets | Needs |
+| --- | --- | --- |
+| `self-check` (may fail), `git-dependencies` | once | |
+| `verible-rtl-formating`, `black-python-formating`, `pylint-run` | once | |
+| `rtl-lint:<target>` | every target | |
+| `yosys-synth:<target>` | every target but the FPGA ones | |
+| `sw-compile:<target>` (hello-world) | AXI targets | |
+| `verilator-testharness-comp:<target>` | AXI targets | `git-dependencies` |
+| `verilator-testharness-run:<target>` (hello-world) | AXI targets | comp, `sw-compile` |
+| `docs:<target>` | `--docs-targets` (default `DOCS_TARGETS`) | |
+
+The jobs are the ones of the full mode, declared once: the open-source
+mode only leaves the others out. In the full mode `yosys-synth` waits for
+the VCS elaboration of its target; in open-source mode it waits for
+nothing, as it reads the core RTL only, which `git-dependencies` does not
+patch.
+
+The stages of commercial tools are dropped whatever the other options
+say: `--techno`, `--fpga`, `--altera`, `--spyglass-targets`,
+`--gtech-targets` and `--synth-targets` are ignored, with a warning, so
+adding `--open-source` to any command line is enough. `-t`, `-j`,
+`--docs-targets`, `--dry-run` and `-q` still apply. The report records
+`open_source: true` in its context, and the dashboard is built as in the
+full mode: a column without a job shows `-`.
+
 ### Scheduling and licences
 
 Jobs form a dependency graph (like `needs:` in GitLab CI) executed by
@@ -224,7 +279,7 @@ threads, with two independent limits:
 
 | Pool | Recipes | Default limit |
 | --- | --- | --- |
-| `vcs` | `vcs-uvm-comp`, `vcs-uvm-run`, `uvm-run-testlist` | 10 |
+| `vcs` | `vcs-uvm-comp`, `vcs-uvm-run`, `uvm-run-testlist`, `vcs-generator-comp`, `vcs-generator-run-testlist` | 10 |
 | `spyglass` | `spyglass-design-read`, `spyglass-run` | 1 |
 | `synth` | `dc-shell-synth` | 1 |
 | `vivado` | `vivado-fpga-build` | 1 |
@@ -264,6 +319,7 @@ are described in the [Reports](README.md#reports) section of the README.
 - `--altera / --no-altera` - The same for the Intel/Altera images (default: off)
 - `--vivado-licenses INTEGER` - Concurrent Vivado builds (default: 1)
 - `--quartus-licenses INTEGER` - Concurrent Quartus builds (default: 1)
+- `--open-source / --no-open-source` - Only the jobs of open-source tools, see [Open-source mode](#open-source-mode) (default: off)
 - `--techno [...]` - Enable the synthesis and gate-level stages with this techno (disabled by default, like in the CI)
 - `--period TEXT` - Synthesis target period (default: 15)
 - `--docs-targets TEXT` - Targets the documentation is built for: list, `all` or `none` (default: `DOCS_TARGETS`)
@@ -289,6 +345,9 @@ Details of its own report. Use `--jobs 1` to get the verbose output back.
 # Single target, including synthesis and gate-level simulation
 ./cook.py full-regression -t cv32a65x --techno my_techno --period 10
 
+# Open-source checks of every target, before a pull request
+./cook.py full-regression --open-source -j 16
+
 # GTECH synthesis of every target, no Spyglass
 ./cook.py full-regression --gtech-targets all --spyglass-targets none
 ```
@@ -298,7 +357,8 @@ Details of its own report. Use `--jobs 1` to get the verbose output back.
 In `flows/macros/full_regression.py`:
 
 - `TARGETS` lists the targets.
-- `TESTLISTS` maps a target to its testlists.
+- `TESTLISTS` maps a target to its testlists. The generated testlist of
+  a target is not listed there: its `verif/generated_test.yaml` is enough.
 - `DOCS_TARGETS`, `SPYGLASS_TARGETS` and `GTECH_TARGETS` are the default
   targets of the documentation, the Spyglass lint and the GTECH synthesis.
 - `FPGA_TARGETS` and `ALTERA_TARGETS` pair a target with the board its
@@ -375,8 +435,8 @@ the build tree `merge-reports` reads; `pages` copies the result into
 | `CONFIG_DIR` | Directory holding `setenv.sh`, `compiler.yml` and `techno.yml`; to be set in the CI project variables |
 | `MY_JOBS` | `--jobs` of the macro |
 | `MY_VCS_LICENSES`, `MY_SPYGLASS_LICENSES`, `MY_SYNTH_LICENSES`, `MY_VIVADO_LICENSES` | Licence pools of the macro |
-| `MY_DOCS_TARGETS`, `MY_SPYGLASS_TARGETS`, `MY_GTECH_TARGETS`, `MY_SYNTH_TARGETS` | `--docs-targets`, `--spyglass-targets`, `--gtech-targets`, `--synth-targets` of the macro: empty for the default of the macro, set per pipeline kind by `workflow:rules`: development branches and merge requests take the lists of the macro (anchor `.targets_dev`, to be kept in sync with `DOCS_TARGETS`, `SPYGLASS_TARGETS` and `GTECH_TARGETS`), the default branch, master_candidate, takes the same lists but runs the GTECH synthesis on every target. Empty for a web or a scheduled pipeline unless set by hand |
-| `XILINX_VIVADO_BASHRC`, `HW_SERVER_URL`, `UART_SERIAL`, `VIVADO_CMD` | Vivado and the board, for the FPGA jobs of the macro |
+| `MY_DOCS_TARGETS`, `MY_SPYGLASS_TARGETS`, `MY_GTECH_TARGETS`, `MY_SYNTH_TARGETS` | `--docs-targets`, `--spyglass-targets`, `--gtech-targets`, `--synth-targets` of the macro: empty for the default of the macro, set per pipeline kind by `workflow:rules`: development branches and merge requests take the lists of the macro (anchor `.targets_dev`, to be kept in sync with `DOCS_TARGETS`, `SPYGLASS_TARGETS` and `GTECH_TARGETS`), and so does the default branch, master_candidate. Empty for a web or a scheduled pipeline unless set by hand |
+| `XILINX_VIVADO_BASHRC`, `HW_SERVER_URL`, `UART_SERIAL` | Vivado and the board, for the FPGA jobs of the macro: the board is programmed with the first of `vivado_lab`, `vivado` found in `PATH` |
 | `VERILATOR_INSTALL_DIR` | Verilator of the TestHarness jobs of the macro: `setenv.sh` puts its `bin/` in `PATH`, where the recipes look for it |
 | `PAGES_PREFIX`, `PAGES_EXPIRE` | Deployment of the dashboard, set by `workflow:rules` |
 
@@ -384,7 +444,7 @@ the build tree `merge-reports` reads; `pages` copies the result into
 
 `.github/workflows/cook-testharness-smoke.yml` runs on the pull requests
 to `master_candidate`. With Verilator, no commercial tool is involved, so
-it runs on a hosted runner. It builds the TestHarness of `cv32a65x_axi`,
+it runs on a hosted runner. It builds the TestHarness of `profile_perf32_axi`,
 runs two Hello tests one at a time, then again as the testlist
 `verif/tests/testlist_verilator_testharness_smoke.yaml`, and checks every
 result.
@@ -407,7 +467,7 @@ result.
   `context` matches, and that the `Test results` table has one passing row
   per test, pointing at the run directory.
 
-It refuses a checkout that already holds `build/cv32a65x_axi`, so that
+It refuses a checkout that already holds `build/profile_perf32_axi`, so that
 earlier build products can never pass for the current ones.
 
 Everything lands in `ci-results/`, uploaded as an artifact:
