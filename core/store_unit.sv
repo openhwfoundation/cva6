@@ -188,12 +188,12 @@ module store_unit
   // a page table walk error with one.
   assign stall_translation = translation_req_o && !translation_valid_i;
 
-  // With an MMU the store writes its buffer in s1, after the PMP check, and
+  // With TwoPhaseReq the store writes its buffer in s1, after the PMP check, and
   // arsp_i is the response of the previous cycle: a store that got a valid
   // response with an exception but could not be accepted then, and stalls now,
   // retires that exception here.
-  assign ex_s0 = CVA6Cfg.MmuPresent && stall_translation && arsp_i.exception.valid;
-  assign ex_s1 = CVA6Cfg.MmuPresent ? (store_buffer_valid_q || (CVA6Cfg.RVA && amo_buffer_valid_q)) && arsp_i.exception.valid : valid_i && arsp_i.exception.valid;
+  assign ex_s0 = CVA6Cfg.TwoPhaseReq && stall_translation && arsp_i.exception.valid;
+  assign ex_s1 = CVA6Cfg.TwoPhaseReq ? (store_buffer_valid_q || (CVA6Cfg.RVA && amo_buffer_valid_q)) && arsp_i.exception.valid : valid_i && arsp_i.exception.valid;
 
   always_comb begin : store_control
     // default assignment
@@ -220,14 +220,14 @@ module store_unit
       translation_req_o = 1'b1;
       if (!stall_translation) begin
         if (CVA6Cfg.RVA && instr_is_amo) begin
-          // With an MMU the AMO enters the 1-deep AMO buffer one cycle after
+          // With TwoPhaseReq, the AMO enters the 1-deep AMO buffer one cycle after
           // it is accepted (amo_buffer_valid_q): the buffer still reads empty
           // in that cycle, so a second AMO must wait for the push.
-          if (amo_buffer_ready && !(CVA6Cfg.MmuPresent && amo_buffer_valid_q)) begin
+          if (amo_buffer_ready && !(CVA6Cfg.TwoPhaseReq && amo_buffer_valid_q)) begin
             pop_st_o = 1'b1;
             amo_buffer_valid_d = !flush_i;
-            // RETIRE STORE NO MMU
-            if (!CVA6Cfg.MmuPresent) begin
+            // RETIRE STORE IN S0 (no TwoPhaseReq)
+            if (!CVA6Cfg.TwoPhaseReq) begin
               trans_id_o = lsu_ctrl_i.trans_id;
               valid_o    = 1'b1;
               ex_o.valid = ex_s1;
@@ -238,8 +238,8 @@ module store_unit
             pop_st_o = 1'b1;
             store_buffer_valid_d = !flush_i;
             store_buffer_valid_no_flush_d = 1'b1;
-            // RETIRE STORE NO MMU
-            if (!CVA6Cfg.MmuPresent) begin
+            // RETIRE STORE IN S0 (no TwoPhaseReq)
+            if (!CVA6Cfg.TwoPhaseReq) begin
               trans_id_o = lsu_ctrl_i.trans_id;
               valid_o    = 1'b1;
               ex_o.valid = ex_s1;
@@ -248,8 +248,8 @@ module store_unit
         end
       end
     end
-    // RETIRE STORE WITH MMU
-    if (CVA6Cfg.MmuPresent) begin
+    // RETIRE STORE IN S1 (TwoPhaseReq)
+    if (CVA6Cfg.TwoPhaseReq) begin
       if (store_buffer_valid_q || (CVA6Cfg.RVA && amo_buffer_valid_q)) begin
         trans_id_o = trans_id_q;
         valid_o    = 1'b1;
@@ -305,14 +305,14 @@ module store_unit
     end
   end
 
-  assign st_be = CVA6Cfg.MmuPresent ? st_be_q : st_be_n;
-  assign st_data = CVA6Cfg.MmuPresent ? st_data_q : st_data_n;
-  assign st_data_size = CVA6Cfg.MmuPresent ? st_data_size_q : st_data_size_n;
-  assign amo_op = CVA6Cfg.MmuPresent ? amo_op_q : amo_op_d;
-  assign cbo_op = CVA6Cfg.MmuPresent ? cbo_op_q : cbo_op_d;
-  assign store_buffer_valid = CVA6Cfg.MmuPresent ? store_buffer_valid_q && !ex_s1 : store_buffer_valid_d;
-  assign store_buffer_valid_no_flush = CVA6Cfg.MmuPresent ? store_buffer_valid_no_flush_q && !ex_s1 : store_buffer_valid_no_flush_d;
-  assign amo_buffer_valid = CVA6Cfg.MmuPresent ? amo_buffer_valid_q && !ex_s1 : amo_buffer_valid_d;
+  assign st_be = CVA6Cfg.TwoPhaseReq ? st_be_q : st_be_n;
+  assign st_data = CVA6Cfg.TwoPhaseReq ? st_data_q : st_data_n;
+  assign st_data_size = CVA6Cfg.TwoPhaseReq ? st_data_size_q : st_data_size_n;
+  assign amo_op = CVA6Cfg.TwoPhaseReq ? amo_op_q : amo_op_d;
+  assign cbo_op = CVA6Cfg.TwoPhaseReq ? cbo_op_q : cbo_op_d;
+  assign store_buffer_valid = CVA6Cfg.TwoPhaseReq ? store_buffer_valid_q && !ex_s1 : store_buffer_valid_d;
+  assign store_buffer_valid_no_flush = CVA6Cfg.TwoPhaseReq ? store_buffer_valid_no_flush_q && !ex_s1 : store_buffer_valid_no_flush_d;
+  assign amo_buffer_valid = CVA6Cfg.TwoPhaseReq ? amo_buffer_valid_q && !ex_s1 : amo_buffer_valid_d;
 
   // ---------------
   // Store Queue

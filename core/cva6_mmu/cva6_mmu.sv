@@ -595,8 +595,8 @@ module cva6_mmu
               !(en_ld_st_translation_i &&
                 (!dtlb_content.w || daccess_err || canonical_addr_check || !dtlb_content.d)) &&
               (!dtlb_g_content.w || d_g_st_access_err || !dtlb_g_content.d)) begin
-            lsu_exception_o.cause = riscv::STORE_GUEST_PAGE_FAULT;
-            lsu_exception_o.valid = 1'b1;
+            lsu_arsp_o.exception.cause = riscv::STORE_GUEST_PAGE_FAULT;
+            lsu_arsp_o.exception.valid = 1'b1;
             if (CVA6Cfg.TvalEn)
               lsu_arsp_o.exception.tval = {
                 {CVA6Cfg.XLEN - CVA6Cfg.VLEN{lsu_areq_i.vaddr[CVA6Cfg.VLEN-1]}}, lsu_areq_i.vaddr
@@ -622,8 +622,8 @@ module cva6_mmu
           // this is a load
         end else begin
           if (CVA6Cfg.RVH && !(daccess_err || canonical_addr_check) && d_g_st_access_err) begin
-            lsu_exception_o.cause = riscv::LOAD_GUEST_PAGE_FAULT;
-            lsu_exception_o.valid = 1'b1;
+            lsu_arsp_o.exception.cause = riscv::LOAD_GUEST_PAGE_FAULT;
+            lsu_arsp_o.exception.valid = 1'b1;
             if (CVA6Cfg.TvalEn)
               lsu_arsp_o.exception.tval = {
                 {CVA6Cfg.XLEN - CVA6Cfg.VLEN{lsu_areq_i.vaddr[CVA6Cfg.VLEN-1]}}, lsu_areq_i.vaddr
@@ -718,16 +718,16 @@ module cva6_mmu
           // an error makes the translation valid
           lsu_arsp_o.valid = 1'b1;
           // Any fault of the page table walk should be based of the original access type
-          lsu_exception_o.cause = lsu_is_store_i ? riscv::ST_ACCESS_FAULT : riscv::LD_ACCESS_FAULT;
-          lsu_exception_o.valid = 1'b1;
+          lsu_arsp_o.exception.cause = lsu_is_store_i ? riscv::ST_ACCESS_FAULT : riscv::LD_ACCESS_FAULT;
+          lsu_arsp_o.exception.valid = 1'b1;
           if (CVA6Cfg.TvalEn)
-            lsu_exception_o.tval = {
+            lsu_arsp_o.exception.tval = {
               {CVA6Cfg.XLEN - CVA6Cfg.VLEN{lsu_areq_i.vaddr[CVA6Cfg.VLEN-1]}}, update_vaddr
             };
           if (CVA6Cfg.RVH) begin
-            lsu_exception_o.tval2 = '0;
-            lsu_exception_o.tinst = lsu_tinst_i;
-            lsu_exception_o.gva   = ld_st_v_i;
+            lsu_arsp_o.exception.tval2 = '0;
+            lsu_arsp_o.exception.tinst = lsu_tinst_i;
+            lsu_arsp_o.exception.gva   = ld_st_v_i;
           end
         end
       end

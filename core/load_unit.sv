@@ -244,7 +244,7 @@ module load_unit
   //  but only on a response that retires its load (data_rvalid): the response
   //  of a flushed load is dropped, and its error must not change the cause of
   //  an exception retired in the same cycle.
-  assign ex_s1_src = ex_s1_held_q ? ex_s1_held_ex_q : ex_i;
+  assign ex_s1_src = ex_s1_held_q ? ex_s1_held_ex_q : arsp_i.exception;
   assign ex_o.cause = (data_rvalid && ypb_load_rsp_i.err) ? riscv::HARDWARE_ERROR :
                       (sdtrig_load_action_i != '0)        ? sdtrig_load_action_i  :
                                                             ex_s1_src.cause;
@@ -338,10 +338,10 @@ module load_unit
   // a page table walk error with one.
   assign stall_translation = translation_req_o && !translation_valid_i;
 
-  // With an MMU arsp_i is the response of the previous cycle: a load that
+  // With TwoPhaseReq arsp_i is the response of the previous cycle: a load that
   // got a valid response with an exception but could not be accepted then, and
   // stalls now, retires that exception here.
-  assign ex_s0 = CVA6Cfg.MmuPresent && stall_translation && arsp_i.exception.valid;
+  assign ex_s0 = CVA6Cfg.TwoPhaseReq && stall_translation && arsp_i.exception.valid;
   assign ex_s1 = ((CVA6Cfg.TwoPhaseReq ? ldbuf_w_q : valid_i) && arsp_i.exception.valid);
   // With TwoPhaseReq a matched load is already accepted in its first phase:
   // its physical phase is killed instead of sent.
@@ -416,7 +416,7 @@ module load_unit
       pop_ld_o = (CVA6Cfg.TwoPhaseReq && !sdtrig_load_cancel_i) ? ldbuf_w && !sdtrig_load_match
                                                                 : !stall_translation;
       // RETIRE EXCEPTION (low priority)
-    end else if (CVA6Cfg.MmuPresent && ex_s0) begin
+    end else if (CVA6Cfg.TwoPhaseReq && ex_s0) begin
       trans_id_o = lsu_ctrl_i.trans_id;
       valid_o    = 1'b1;
       ex_o.valid = 1'b1;

@@ -328,9 +328,12 @@ package build_config_pkg;
 
     cfg.MemSubsystem = CVA6Cfg.MemSubsystem;
     cfg.StoreAckOnGrant = (CVA6Cfg.MemSubsystem == config_pkg::MEM_OBI);
-    // Loads take two phases when the MMU registers their address before the
-    // physical phase.
-    cfg.TwoPhaseReq = CVA6Cfg.MmuPresent;
+    // Loads and stores take two phases when an MMU is present and the data
+    // cache is virtually indexed (not OBI): the MMU translates in s0, the LSU
+    // registers the response, and the PMP check, the physical address (tag) or
+    // the kill follow in s1. On OBI, or without an MMU, the translation, the
+    // PMP check and the request are all in s0.
+    cfg.TwoPhaseReq = CVA6Cfg.MmuPresent && (CVA6Cfg.MemSubsystem != config_pkg::MEM_OBI);
     cfg.NrStoreInFlight = CVA6Cfg.NrStoreInFlight;
 
     cfg.DclsEn = CVA6Cfg.DclsEn;

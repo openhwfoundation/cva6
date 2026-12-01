@@ -477,10 +477,10 @@ module cva6_rvfi
     // access the LSU happens to handle then, which follows the memory latency
     // rather than the instruction.
     //
-    // With an MMU the store buffer accepts the entry one cycle after lsu_ctrl
-    // presents the access (store_unit.sv registers store_buffer_valid), so the
-    // address of the access seen this cycle only reaches mem_paddr on the next
-    // one: use the delayed lsu_ctrl to pair them. Without an MMU both are
+    // With TwoPhaseReq the LSU registers the translated address for the PMP
+    // check in s1 (and the store buffer accepts the entry then), so the address
+    // of the access seen this cycle only reaches mem_paddr on the next one: use
+    // the delayed lsu_ctrl to pair them. Without TwoPhaseReq both are
     // combinational and coincide.
     if (lsu_rmask != 0) begin
       mem_n[lsu_addr_trans_id].lsu_addr  = lsu_addr;
@@ -490,7 +490,7 @@ module cva6_rvfi
       mem_n[lsu_addr_trans_id].lsu_wmask = lsu_wmask;
       mem_n[lsu_addr_trans_id].lsu_wdata = lsu_wdata;
     end
-    if (CVA6Cfg.MmuPresent) begin
+    if (CVA6Cfg.TwoPhaseReq) begin
       if (lsu_wmask_q != 0 || lsu_rmask_q != 0) begin
         mem_n[lsu_addr_trans_id_q].lsu_paddr = mem_paddr;
       end
