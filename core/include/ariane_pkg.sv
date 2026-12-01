@@ -611,6 +611,7 @@ package ariane_pkg;
       FSD, FSW, FSH, FSB,  // stores
       FCVT_F2I,  // conversion to int
       FMV_F2X,  // move as-is to int
+      FCMP,  // comparisons (write output to integer register)
       FCLASS:  // classification (writes output to integer register)
       return 1'b0;  // floating-point registers are only read
       default: return 1'b1;  // other ops - floating-point registers are written as well
