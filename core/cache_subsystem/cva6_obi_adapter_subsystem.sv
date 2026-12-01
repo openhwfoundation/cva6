@@ -8,6 +8,16 @@
 // Authors: Yannick Casamatta
 // Date: June, 2025
 // Description: CVA6 Interface adapter YPB to OBI
+//
+// Converts the YPB ports of the pipeline to OBI 1.6 buses, one OBI request
+// per YPB physical request. The fetch port is in YPB physical mode: the
+// OBI slave answers the fetches in their order, as the frontend expects.
+// The obi_fetch_flush sideband, beside the OBI channels and not part of
+// OBI, carries flush_inflight and flush_presented of the fetch port: a
+// slave may answer the given-up fetches at once without valid data, or
+// ignore it and serve them in order. On every port, cacheable and
+// bufferable give memtype[1] and memtype[0], and the access type gives
+// prot[0].
 
 `include "obi/typedef.svh"
 `include "utils_macros.svh"
@@ -170,6 +180,10 @@ module cva6_obi_adapter_subsystem
   assign noc_req_o.obi_load_req = obi_load_req;
   assign noc_req_o.obi_mmu_ptw_req = obi_mmu_ptw_req;
   assign noc_req_o.obi_zcmt_req = obi_zcmt_req;
+  // Flush of the fetches the frontend gives up, beside the OBI channels:
+  // the slave may answer them at once with no valid data, or serve them
+  assign noc_req_o.obi_fetch_flush.inflight = ypb_fetch_req_i.flush_inflight;
+  assign noc_req_o.obi_fetch_flush.presented = ypb_fetch_req_i.flush_presented;
 
   assign obi_fetch_req.req = ypb_fetch_req_i.preq;
   assign obi_fetch_req.reqpar = !ypb_fetch_req_i.preq;

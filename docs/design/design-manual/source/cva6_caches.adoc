@@ -29,6 +29,10 @@ include::port_cva6_hpdcache_subsystem.adoc[]
 Functionality
 ^^^^^^^^^^^^^
 
+The instruction cache serves the YPB fetch port of the FRONTEND in P2P-VIPT mode, through cva6_hpicache_if_adapter.
+A fetch is virtually indexed: the index is taken when the cache is ready, and the tag and PMA follow in the next cycle, or the FRONTEND aborts the fetch in that cycle.
+An aborted fetch gets no response.
+
 TO BE COMPLETED
 
 [[caches-submodules]]

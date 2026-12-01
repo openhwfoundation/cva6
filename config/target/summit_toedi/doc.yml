@@ -46,4 +46,5 @@ matrix:
   LdBuf: "16+"
   LdPipe: "0"
   StPipe: "2"
+  Long: "64b"
   description: "cv32a6_imac_zcmt_pmp_hpdwtwb_c1_nox_nob_trig_dbg_cnt_ldb16_ldp0"

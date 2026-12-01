@@ -1,0 +1,192 @@
+diff --git a/lib/uvm_agents/uvma_obi_memory/src/comps/uvma_obi_memory_drv.sv b/lib/uvm_agents/uvma_obi_memory/src/comps/uvma_obi_memory_drv.sv
+index dd8a222f..533d4739 100644
+--- a/lib/uvm_agents/uvma_obi_memory/src/comps/uvma_obi_memory_drv.sv
++++ b/lib/uvm_agents/uvma_obi_memory/src/comps/uvma_obi_memory_drv.sv
+@@ -40,6 +40,15 @@ class uvma_obi_memory_drv_c extends uvm_driver#(
+    uvm_analysis_port     #(uvma_obi_memory_slv_seq_item_c )  slv_ap ;
+    uvm_tlm_analysis_fifo #(uvma_obi_memory_mon_trn_c      )  mon_trn_fifo;
+ 
++   // Flush sideband: the master gives up its transactions in flight. The
++   // agent serves a single master, so a flush covers every transaction it
++   // accepted before. The responses come in the order of the transactions:
++   // those accepted before the last flush, up to flush_upto, are answered at
++   // once, with err.
++   longint unsigned  accepted_cnt;
++   longint unsigned  responded_cnt;
++   longint unsigned  flush_upto;
++
+    // Handles to virtual interface modports
+    virtual uvma_obi_memory_if.active_mstr_mp  mstr_mp;
+    virtual uvma_obi_memory_if.active_slv_mp   slv_mp ;
+@@ -176,6 +185,9 @@ task uvma_obi_memory_drv_c::run_phase(uvm_phase phase);
+    super.run_phase(phase);
+ 
+    if (cfg.enabled && cfg.is_active) begin
++      // In slave mode gnt is driven through gnt_drv, see the flush sideband
++      cntxt.vif.slv_mode = (cfg.drv_mode == UVMA_OBI_MEMORY_MODE_SLV);
++      cntxt.vif.flush_ignore = cfg.flush_ignore;
+       fork
+          begin : chan_a
+             forever begin
+@@ -183,6 +195,18 @@ task uvma_obi_memory_drv_c::run_phase(uvm_phase phase);
+             end
+          end
+ 
++         begin : flush_sideband
++            forever begin
++               @(slv_mp.drv_slv_cb);
++               // The transaction accepted in the cycle of the flush is the
++               // new one, unless the master gives it up too
++               if (slv_mp.drv_slv_cb.req === 1'b1 && slv_mp.drv_slv_cb.gnt === 1'b1) accepted_cnt++;
++               if (slv_mp.drv_slv_cb.flush_seen === 1'b1)
++                  flush_upto = (slv_mp.drv_slv_cb.flush_presented === 1'b1) ? accepted_cnt :
++                               accepted_cnt - (slv_mp.drv_slv_cb.req === 1'b1 && slv_mp.drv_slv_cb.gnt === 1'b1);
++            end
++         end
++
+          begin : chan_r
+             forever begin
+                case (cntxt.reset_state)
+@@ -202,7 +226,7 @@ endtask : run_phase
+ 
+ task uvma_obi_memory_drv_c::drv_pre_reset();
+ 
+-   slv_mp.drv_slv_cb.gnt    <= 1'b0;
++   slv_mp.drv_slv_cb.gnt_drv <= 1'b0;
+    slv_mp.drv_slv_cb.rvalid <= 1'b0;
+    if (cfg.is_1p2_or_higher()) begin
+       slv_mp.drv_slv_cb.gntpar    <= 1'b1;
+@@ -304,13 +328,13 @@ task uvma_obi_memory_drv_c::drv_slv_gnt();
+ 
+          // In case 0 latency was selected, we must go ahead and drive gnt (combinatorial path)
+          if (effective_latency == 0) begin
+-            slv_mp.drv_slv_cb.gnt <= 1'b1; 
++            slv_mp.drv_slv_cb.gnt_drv <= 1'b1; 
+             if (cfg.is_1p2_or_higher()) begin
+                slv_mp.drv_slv_cb.gntpar <= 1'b0;
+             end
+          end
+          else begin
+-            slv_mp.drv_slv_cb.gnt <= 1'b0;
++            slv_mp.drv_slv_cb.gnt_drv <= 1'b0;
+             if (cfg.is_1p2_or_higher()) begin
+                slv_mp.drv_slv_cb.gntpar <= 1'b1;
+             end
+@@ -326,7 +350,7 @@ task uvma_obi_memory_drv_c::drv_slv_gnt();
+                effective_latency--;
+ 
+             if (!effective_latency) begin
+-               slv_mp.drv_slv_cb.gnt <= 1'b1;
++               slv_mp.drv_slv_cb.gnt_drv <= 1'b1;
+                if (cfg.is_1p2_or_higher()) begin
+                   slv_mp.drv_slv_cb.gntpar <= 1'b0;
+                end
+@@ -444,16 +468,26 @@ endtask : drv_slv_req
+ 
+ task uvma_obi_memory_drv_c::drv_slv_read_req(ref uvma_obi_memory_slv_seq_item_c req);
+ 
++   // A transaction the master gave up (flush sideband, seen before or
++   // during its latency) is answered at once, with err
++   bit flushed;
++
+    `uvm_info("OBI_MEMORY_DRV", $sformatf("drv_slv_read_req: %8h", req.rdata), UVM_HIGH)
+    `uvm_info("OBI_MEMORY_DRV", $sformatf("drv latency: %0d", req.rvalid_latency), UVM_HIGH)
+-   repeat (req.rvalid_latency) begin
++   flushed = responded_cnt < flush_upto;
++   for (int unsigned lat = 0; lat < req.rvalid_latency && !flushed; lat++) begin
+       @(slv_mp.drv_slv_cb);
++      flushed = responded_cnt < flush_upto;
++   end
++   responded_cnt++;
++   if (flushed) begin
++      `uvm_info("OBI_MEMORY_DRV", $sformatf("drv_slv_read_req flushed: rid %0h", req.rid), UVM_HIGH)
+    end
+    slv_mp.drv_slv_cb.rvalid <= 1'b1;
+    if (cfg.is_1p2_or_higher()) begin
+       slv_mp.drv_slv_cb.rvalidpar <= 1'b0;
+       slv_mp.drv_slv_cb.rid       <= req.rid;
+-      slv_mp.drv_slv_cb.err       <= req.err;
++      slv_mp.drv_slv_cb.err       <= req.err || flushed;
+       slv_mp.drv_slv_cb.exokay    <= req.exokay;
+    end
+    for (int unsigned ii=0; ii<cfg.data_width; ii++) begin
+@@ -473,6 +507,7 @@ task uvma_obi_memory_drv_c::drv_slv_write_req(ref uvma_obi_memory_slv_seq_item_c
+    repeat (req.rvalid_latency) begin
+       @(slv_mp.drv_slv_cb);
+    end
++   responded_cnt++;
+    slv_mp.drv_slv_cb.rvalid <= 1'b1;
+    if (cfg.is_1p2_or_higher()) begin
+       slv_mp.drv_slv_cb.rvalidpar <= 1'b0;
+diff --git a/lib/uvm_agents/uvma_obi_memory/src/obj/uvma_obi_memory_cfg.sv b/lib/uvm_agents/uvma_obi_memory/src/obj/uvma_obi_memory_cfg.sv
+index 3d857d1f..7bc859c8 100644
+--- a/lib/uvm_agents/uvma_obi_memory/src/obj/uvma_obi_memory_cfg.sv
++++ b/lib/uvm_agents/uvma_obi_memory/src/obj/uvma_obi_memory_cfg.sv
+@@ -35,6 +35,8 @@ class uvma_obi_memory_cfg_c extends uvm_object;
+    rand bit                      trn_log_enabled;
+ 
+    bit                           stall_disable;
++   // The slave ignores the flush sideband
++   bit                           flush_ignore;
+    bit                           rvalid_singles_stall;
+ 
+    string                        mon_logger_name = "OBI";
+diff --git a/lib/uvm_agents/uvma_obi_memory/src/uvma_obi_memory_if.sv b/lib/uvm_agents/uvma_obi_memory/src/uvma_obi_memory_if.sv
+index 06014957..d5ef9956 100644
+--- a/lib/uvm_agents/uvma_obi_memory/src/uvma_obi_memory_if.sv
++++ b/lib/uvm_agents/uvma_obi_memory/src/uvma_obi_memory_if.sv
+@@ -56,6 +56,13 @@ interface uvma_obi_memory_if #(
+    wire                         reqpar ; ///< Parity bit for req signal (odd parity).
+    wire                         gntpar ; ///< Parity bit for gnt signal (odd parity).
+    wire [(ACHK_WIDTH-1):0]      achk   ; ///< Checksum for address phase signals (except achk itself).
++   wire                         flush_inflight ; ///< Sideband, not OBI: the master gives up its transactions granted and not answered, the slave may answer them at once with err.
++   wire                         flush_presented; ///< Sideband: with flush_inflight, the request presented in that cycle waits for its grant and is given up too.
++   // In slave mode the driver drives gnt_drv. A master that flushes its
++   // transactions in flight is granted the request of that cycle at once:
++   // the slave releases the bus for it.
++   wire                         gnt_drv  ;
++   bit                          slv_mode;
+    
+    
+    // 'R Channel' signals
+@@ -69,6 +76,10 @@ interface uvma_obi_memory_if #(
+    wire                      rvalidpar; ///< Parity bit for rvalid signal (odd parity).
+    wire                      rreadypar; ///< Parity bit for rready signal (odd parity).
+    wire [(RCHK_WIDTH-1):0]   rchk     ; ///< Checksum for address phase signals (except rchk itself).
++   // The slave ignores the flush sideband, as any OBI slave may
++   bit                          flush_ignore;
++   wire                         flush_seen = !flush_ignore && flush_inflight === 1'b1;
++   assign gnt = slv_mode ? (gnt_drv === 1'b1 || (flush_seen && req === 1'b1)) : 1'bz;
+    
+    /**
+     * Used by DUT in 'mstr' mode.
+@@ -120,7 +131,7 @@ interface uvma_obi_memory_if #(
+               achk     ,
+               rready   ,
+               rreadypar;
+-      output  gnt      ,
++      output  gnt_drv  ,
+               gntpar   ,
+               rvalid   ,
+               rdata    ,
+@@ -167,7 +178,9 @@ interface uvma_obi_memory_if #(
+     * Used by uvma_obi_memory_drv_c.
+     */
+    clocking drv_slv_cb @(posedge clk or reset_n);
+-      input   req      ,
++      input   flush_seen,
++              flush_presented,
++              req      ,
+               addr     ,
+               we       ,
+               be       ,
+@@ -182,7 +195,8 @@ interface uvma_obi_memory_if #(
+               achk     ,
+               rready   ,
+               rreadypar;
+-      inout   gnt      ;
++      input   gnt      ;
++      output  gnt_drv  ;
+       output  gntpar   ,
+               rvalid   ,
+               rdata    ,

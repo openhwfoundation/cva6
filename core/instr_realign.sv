@@ -1,4 +1,5 @@
 // Copyright 2018 - 2019 ETH Zurich and University of Bologna.
+// Copyright 2025 Thales DIS France SAS
 // Copyright and related rights are licensed under the Solderpad Hardware
 // License, Version 0.51 (the "License"); you may not use this file except in
 // compliance with the License.  You may obtain a copy of the License at
@@ -8,16 +9,38 @@
 // CONDITIONS OF ANY KIND, either express or implied. See the License for the
 // specific language governing permissions and limitations under the License.
 //
-// Author: Florian Zaruba <zarubaf@iis.ee.ethz.ch>
-// Description: Instruction Re-aligner
+// Contributors:
+//   Florian Zaruba, ETH Zurich - Original Author
+//   Yannick Casamatta, Thales - Rewrite
 //
-// This module takes cache blocks and extracts the instructions.
-// As we are supporting the compressed instruction set extension, in a 32 bit instruction word
-// are up to 2 compressed instructions.
-// Furthermore those instructions can be arbitrarily interleaved which makes it possible to fetch
-// only the lower part of a 32 bit instruction.
-// Furthermore we need to handle the case if we want to start fetching from an unaligned
-// instruction e.g. a branch.
+// Description: Instruction realigner
+//
+// Splits the fetch blocks returned by the fetch interface into instructions
+// for instr_scan, frontend_predictor and frontend_dispatch.
+//
+// The fetch blocks are written into INSTR_REALIGN_SLOTS block slots, a block
+// into the slot given by its address bits just above the fetch block
+// alignment, as in the row store of frontend_bp_tables: there is no read or
+// write pointer. Each slot holds the block, a valid bit, a fetch fault flag
+// and the size of an instruction starting at each fragment (MIN_INSTR_WIDTH
+// bits), decoded at push so that the extraction chains registered sizes.
+//
+// From the address of the next instruction (head_addr_q), the slots are read
+// as one ring of fragments: up to NrInstrRealignPort instructions are
+// presented per cycle, at any alignment and across block boundaries. An
+// instruction is complete when its fragments lie in valid slots within
+// INSTR_REALIGN_BLOCKS blocks of the head block.
+//
+// Invariant: the valid slots hold consecutive fetch blocks from the head
+// block. A block is accepted only while fewer than INSTR_REALIGN_BLOCKS are
+// held, and every break of sequence empties the realigner. The row store
+// depends on it. Which instructions leave is decided by frontend_dispatch:
+// pop_i frees the blocks the popped ports leave entirely; flush_after_pop_i
+// empties the realigner after a predicted taken instruction, keeping, with
+// prediction_pending_i, the block pushed in the same cycle (the target).
+//
+// A fault flag ends the instruction that reaches it: the fetch stops after a
+// fault, so the instruction is presented, with ex_valid_o, even incomplete.
 
 module instr_realign
   import ariane_pkg::*;
@@ -28,362 +51,276 @@ module instr_realign
     input logic clk_i,
     // Asynchronous reset active low - SUBSYSTEM
     input logic rst_ni,
-    // Fetch flush request - CONTROLLER
+    // Empty the realigner - FRONTEND
     input logic flush_i,
-    // 32-bit block is valid - CACHE
-    input logic valid_i,
-    // Instruction is unaligned - FRONTEND
-    output logic serving_unaligned_o,
-    // 32-bit block address - CACHE
-    input logic [CVA6Cfg.VLEN-1:0] address_i,
-    // 32-bit block - CACHE
-    input logic [CVA6Cfg.FETCH_WIDTH-1:0] data_i,
-    // instruction is valid - FRONTEND
-    output logic [CVA6Cfg.INSTR_PER_FETCH-1:0] valid_o,
-    // Instruction address - FRONTEND
-    output logic [CVA6Cfg.INSTR_PER_FETCH-1:0][CVA6Cfg.VLEN-1:0] addr_o,
-    // Instruction - instr_scan&instr_queue
-    output logic [CVA6Cfg.INSTR_PER_FETCH-1:0][31:0] instr_o
-);
-  // as a maximum we support a fetch width of 64-bit, hence there can be 4 compressed instructions
-  logic [CVA6Cfg.INSTR_PER_FETCH-1:0] instr_is_compressed;
 
-  for (genvar i = 0; i < CVA6Cfg.INSTR_PER_FETCH; i++) begin
-    // LSB != 2'b11
-    assign instr_is_compressed[i] = ~&data_i[i*16+:2];
+    // Push
+    // Fetch block is pushed - FETCH_IF
+    input logic push_i,
+    // Fetch block address - FETCH_IF
+    input logic [CVA6Cfg.VLEN-1:0] push_addr_i,
+    // Fetch block - FETCH_IF
+    input logic [CVA6Cfg.FETCH_WIDTH-1:0] push_data_i,
+    // Fetch block raised an exception - FETCH_IF
+    input logic push_ex_valid_i,
+    // Room for a fetch block once the popped instructions are gone - FRONTEND
+    output logic push_ready_o,
+
+    // Pop
+    // Instructions taken this cycle, a prefix of the ports - DISPATCH
+    input logic [CVA6Cfg.NrInstrRealignPort-1:0] pop_i,
+    // Empty the realigner once the popped instructions are taken - DISPATCH
+    input logic flush_after_pop_i,
+    // With flush_after_pop_i, keep the block pushed this cycle - DISPATCH
+    input logic prediction_pending_i,
+
+    // Realigned instructions
+    // Instruction is complete - DISPATCH, BP
+    output logic [CVA6Cfg.NrInstrRealignPort-1:0] valid_o,
+    // Instruction comes from a block which raised an exception - DISPATCH
+    output logic [CVA6Cfg.NrInstrRealignPort-1:0] ex_valid_o,
+    // Instruction address, entry N is the address following the last one - DISPATCH, BP
+    output logic [CVA6Cfg.NrInstrRealignPort:0][CVA6Cfg.VLEN-1:0] addr_o,
+    // Instruction size, in fragments minus one - INSTR_QUEUE, SCAN
+    output logic [CVA6Cfg.NrInstrRealignPort-1:0][CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] fragsize_m1_o,
+    // Instruction - DISPATCH, BP
+    output logic [CVA6Cfg.NrInstrRealignPort-1:0][CVA6Cfg.MAX_INSTR_WIDTH-1:0] instr_o,
+    // A fetch block flagged with an exception is held - FRONTEND
+    output logic ex_pending_o
+);
+
+  localparam int unsigned FRAGMENT_WIDTH = CVA6Cfg.MIN_INSTR_WIDTH;
+  localparam int unsigned FRAGMENT_OFFSET_BITS = CVA6Cfg.FRAGMENT_OFFSET_BITS;
+  localparam int unsigned MAX_INSTR_FRAGMENTS = CVA6Cfg.MAX_INSTR_FRAGMENTS;
+  // A size in fragments, 1 to MAX_INSTR_FRAGMENTS, takes
+  // MAX_INSTR_FRAGMENTS_LOG2 + 1 bits
+  localparam int unsigned MAX_INSTR_FRAGMENTS_LOG2 = $clog2(MAX_INSTR_FRAGMENTS);
+  localparam int unsigned BLOCK_FRAGMENTS = CVA6Cfg.FETCH_FRAGMENTS;
+  localparam int unsigned BLOCK_FRAGMENT_BITS = CVA6Cfg.FETCH_FRAGMENT_BITS;
+  localparam int unsigned NR_SLOTS = CVA6Cfg.INSTR_REALIGN_SLOTS;
+  localparam int unsigned SLOT_BITS = $clog2(NR_SLOTS);
+  localparam int unsigned MAX_BLOCKS = CVA6Cfg.INSTR_REALIGN_BLOCKS;
+  // The slots seen as fragments, indexed by the fragment address bits
+  localparam int unsigned BUFFER_FRAGMENTS = NR_SLOTS * BLOCK_FRAGMENTS;
+  localparam int unsigned INDEX_BITS = SLOT_BITS + BLOCK_FRAGMENT_BITS;
+  // Fragments of the blocks held, from the first fragment of the head block
+  localparam int unsigned HELD_FRAGMENTS = MAX_BLOCKS * BLOCK_FRAGMENTS;
+  // Offset from the first fragment of the head block: worst case of an
+  // unaligned head and every port holding an instruction of maximum size
+  localparam int unsigned OFFSET_RANGE = MAX_INSTR_FRAGMENTS * CVA6Cfg.NrInstrRealignPort + BLOCK_FRAGMENTS;
+  localparam int unsigned OFFSET_BITS = $clog2(OFFSET_RANGE);
+  // Size of an instruction in bytes
+  localparam int unsigned SIZE_BYTES_BITS = $clog2(CVA6Cfg.MAX_INSTR_WIDTH / 8 + 1);
+  // Width of the consistency check: the block address or distance (32 bits)
+  localparam int unsigned CHECK_ADDR_BITS = (CVA6Cfg.VLEN - CVA6Cfg.FETCH_ALIGN_BITS > 32) ?
+      CVA6Cfg.VLEN - CVA6Cfg.FETCH_ALIGN_BITS : 32;
+
+  // ------------------------------------------------------------
+  // Slots
+  // ------------------------------------------------------------
+  logic [NR_SLOTS-1:0][BLOCK_FRAGMENTS-1:0][FRAGMENT_WIDTH-1:0] slot_data_q;
+  logic [NR_SLOTS-1:0][BLOCK_FRAGMENTS-1:0][CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] slot_fragsize_m1_q;
+  logic [NR_SLOTS-1:0] slot_ex_valid_q, slot_valid_q, slot_valid_d;
+  // Slots freed by the instructions popped this cycle, valid slots left
+  logic [NR_SLOTS-1:0] slot_popped, slot_kept;
+
+  // The same, one entry per fragment of the buffer
+  logic [BUFFER_FRAGMENTS-1:0][FRAGMENT_WIDTH-1:0] buffer_data;
+  logic [BUFFER_FRAGMENTS-1:0][CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] buffer_fragsize_m1;
+  logic [BUFFER_FRAGMENTS-1:0] buffer_ex_valid, buffer_valid;
+  assign buffer_data = slot_data_q;
+  assign buffer_fragsize_m1 = slot_fragsize_m1_q;
+  for (genvar f = 0; f < BUFFER_FRAGMENTS; f++) begin : gen_buffer_fragment
+    assign buffer_ex_valid[f] = slot_ex_valid_q[f/BLOCK_FRAGMENTS];
+    assign buffer_valid[f] = slot_valid_q[f/BLOCK_FRAGMENTS];
   end
 
-  // save the unaligned part of the instruction to this ff
-  logic [15:0] unaligned_instr_d, unaligned_instr_q;
-  // the last instruction was unaligned
-  logic unaligned_d, unaligned_q;
-  // register to save the unaligned address
-  logic [CVA6Cfg.VLEN-1:0] unaligned_address_d, unaligned_address_q;
-  // we have an unaligned instruction
-  assign serving_unaligned_o = unaligned_q;
+  // Size decoded at each fragment of the block pushed, from its low 16
+  // bits: the length encoding lies in the first 16 bits of an instruction
+  logic [BLOCK_FRAGMENTS-1:0][CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] push_fragsize_m1;
+  for (genvar k = 0; k < BLOCK_FRAGMENTS; k++) begin : gen_predecode
+    assign push_fragsize_m1[k] = CVA6Cfg.INSTR_FRAGSIZE_BITS'(ariane_pkg::instr_fragsize_m1(
+        CVA6Cfg, push_data_i[k*FRAGMENT_WIDTH+:16]
+    ));
+  end
 
-  // Instruction re-alignment
-  if (CVA6Cfg.FETCH_WIDTH == 32) begin : realign_bp_32
-    always_comb begin : re_align
-      unaligned_d = unaligned_q;
-      unaligned_address_d = {address_i[CVA6Cfg.VLEN-1:2], 2'b10};
-      unaligned_instr_d = data_i[31:16];
+  logic [SLOT_BITS-1:0] push_slot;
+  logic push_accepted;
+  assign push_slot = push_addr_i[CVA6Cfg.FETCH_ALIGN_BITS+:SLOT_BITS];
+  // A flush drops the block pushed, a flush after the pop too unless it is
+  // the predicted target
+  assign push_accepted = push_i && !flush_i && (!flush_after_pop_i || prediction_pending_i);
 
-      valid_o[0] = valid_i;
-      instr_o[0] = unaligned_q ? {data_i[15:0], unaligned_instr_q} : data_i[31:0];
-      addr_o[0] = unaligned_q ? unaligned_address_q : address_i;
+  // ------------------------------------------------------------
+  // Extraction
+  // ------------------------------------------------------------
+  // Address of the next instruction, its slot and its buffer index
+  logic [CVA6Cfg.VLEN-1:0] head_addr_q, head_addr_d;
+  logic [ SLOT_BITS-1:0] head_slot;
+  logic [INDEX_BITS-1:0] head_block_index;
+  assign head_slot = head_addr_q[CVA6Cfg.FETCH_ALIGN_BITS+:SLOT_BITS];
+  assign head_block_index = INDEX_BITS'(head_slot) << BLOCK_FRAGMENT_BITS;
 
-      if (CVA6Cfg.INSTR_PER_FETCH != 1) begin
-        valid_o[CVA6Cfg.INSTR_PER_FETCH-1] = 1'b0;
-        instr_o[CVA6Cfg.INSTR_PER_FETCH-1] = '0;
-        addr_o[CVA6Cfg.INSTR_PER_FETCH-1]  = {address_i[CVA6Cfg.VLEN-1:2], 2'b10};
-      end
-      // this instruction is compressed or the last instruction was unaligned
-      if (instr_is_compressed[0] || unaligned_q) begin
-        // check if this is instruction is still unaligned e.g.: it is not compressed
-        // if its compressed re-set unaligned flag
-        // for 32 bit we can simply check the next instruction and whether it is compressed or not
-        // if it is compressed the next fetch will contain an aligned instruction
-        // is instruction 1 also compressed
-        // yes? -> no problem, no -> we've got an unaligned instruction
-        if (instr_is_compressed[CVA6Cfg.INSTR_PER_FETCH-1] && CVA6Cfg.RVC) begin
-          unaligned_d = 1'b0;
-          valid_o[CVA6Cfg.INSTR_PER_FETCH-1] = valid_i;
-          instr_o[CVA6Cfg.INSTR_PER_FETCH-1] = {16'b0, data_i[31:16]};
-        end else begin
-          // save the upper bits for next cycle
-          unaligned_d = 1'b1;
-          unaligned_instr_d = data_i[31:16];
-          unaligned_address_d = {address_i[CVA6Cfg.VLEN-1:2], 2'b10};
+  // Size in fragments and in bytes of the instruction on each port, and
+  // offset of its first fragment from the first fragment of the head block;
+  // entry NrInstrRealignPort is the fragment following the last port
+  logic [CVA6Cfg.NrInstrRealignPort-1:0][MAX_INSTR_FRAGMENTS_LOG2:0] instr_fragments;
+  logic [CVA6Cfg.NrInstrRealignPort-1:0][SIZE_BYTES_BITS-1:0] instr_size_bytes;
+  logic [CVA6Cfg.NrInstrRealignPort:0][OFFSET_BITS-1:0] fragment_offset;
+
+  // present: every fragment of the instruction is valid so far; faulted: a
+  // fragment flagged with a fetch exception ends it
+  logic present, faulted;
+  always_comb begin
+    logic [INDEX_BITS-1:0] index;
+    valid_o = '0;
+    instr_o = '0;
+    ex_valid_o = '0;
+    fragsize_m1_o = '0;
+    instr_fragments = '0;
+    instr_size_bytes = '0;
+    addr_o = '0;
+    fragment_offset = '0;
+
+    fragment_offset[0] = OFFSET_BITS'(head_addr_q[CVA6Cfg.FETCH_ALIGN_BITS-1:0] >> FRAGMENT_OFFSET_BITS);
+    addr_o[0] = head_addr_q;
+
+    for (int unsigned i = 0; i < CVA6Cfg.NrInstrRealignPort; i++) begin
+      index = INDEX_BITS'(head_block_index + fragment_offset[i]);
+      fragsize_m1_o[i] = buffer_fragsize_m1[index];
+      instr_fragments[i] = fragsize_m1_o[i] + 1;
+      instr_size_bytes[i] = SIZE_BYTES_BITS'(instr_fragments[i]) << FRAGMENT_OFFSET_BITS;
+      addr_o[i+1] = addr_o[i] + CVA6Cfg.VLEN'(instr_size_bytes[i]);
+      fragment_offset[i+1] = OFFSET_BITS'(instr_fragments[i]) + fragment_offset[i];
+      // The instruction must lie in the blocks held, and all its fragments
+      // be valid. A fragment flagged with a fetch exception ends it early:
+      // the fetch stops after a fault, the fragments after it never come,
+      // and the instruction is presented to raise the exception.
+      present = 1'b1;
+      faulted = 1'b0;
+      if ((32'(instr_fragments[i]) + 32'(fragment_offset[i])) <= HELD_FRAGMENTS) begin
+        for (int unsigned k = 0; k < MAX_INSTR_FRAGMENTS; k++) begin
+          index = INDEX_BITS'(32'(head_block_index) + 32'(fragment_offset[i]) + k);
+          if (k < instr_fragments[i] && !faulted) begin
+            present &= buffer_valid[index];
+            instr_o[i][k*FRAGMENT_WIDTH+:FRAGMENT_WIDTH] = buffer_data[index];
+            if (buffer_valid[index] && buffer_ex_valid[index]) begin
+              ex_valid_o[i] = 1'b1;
+              faulted = present;
+            end
+          end
         end
-      end  // else -> normal fetch
-
-      // we started to fetch on a unaligned boundary with a whole instruction -> wait until we've
-      // received the next instruction
-      if (valid_i && address_i[1]) begin
-        // the instruction is not compressed so we can't do anything in this cycle
-        if (!instr_is_compressed[0]) begin
-          valid_o = '0;
-          unaligned_d = 1'b1;
-          unaligned_address_d = {address_i[CVA6Cfg.VLEN-1:2], 2'b10};
-          unaligned_instr_d = data_i[15:0];
-          // the instruction isn't compressed but only the lower is ready
-        end else begin
-          valid_o = {{CVA6Cfg.INSTR_PER_FETCH - 1{1'b0}}, 1'b1};
-        end
-      end
-    end
-  end else if (CVA6Cfg.FETCH_WIDTH == 64 && !CVA6Cfg.RVC) begin : realign_bp_64_without_c
-    // Without the C extension every instruction is 32 bits wide and 4-byte
-    // aligned: it never straddles the 64-bit fetch block, so nothing is realigned.
-    always_comb begin : re_align
-      unaligned_d         = 1'b0;
-      unaligned_address_d = unaligned_address_q;
-      unaligned_instr_d   = unaligned_instr_q;
-
-      //  the fetch address is 4-byte aligned, so bit 2 selects which of the
-      //  two words of the block holds the first instruction
-      if (address_i[2]) begin
-        //  second half of the block: a single instruction is available
-        valid_o    = {{CVA6Cfg.INSTR_PER_FETCH - 1{1'b0}}, valid_i};
-        instr_o[0] = data_i[63:32];
-        addr_o[0]  = address_i;
-        instr_o[1] = '0;
-        addr_o[1]  = address_i;
-      end else begin
-        //  whole block: both words hold an instruction
-        valid_o    = {CVA6Cfg.INSTR_PER_FETCH{valid_i}};
-        instr_o[0] = data_i[31:0];
-        addr_o[0]  = address_i;
-        instr_o[1] = data_i[63:32];
-        addr_o[1]  = {address_i[CVA6Cfg.VLEN-1:3], 3'b100};
+        valid_o[i] = present || faulted;
       end
     end
-  end else if (CVA6Cfg.FETCH_WIDTH == 64) begin : realign_bp_64
-    always_comb begin : re_align
-      unaligned_d         = 1'b0;
-      unaligned_address_d = unaligned_address_q;
-      unaligned_instr_d   = unaligned_instr_q;
+  end
 
-      valid_o             = '0;
-      instr_o[0]          = '0;
-      addr_o[0]           = '0;
-      instr_o[1]          = '0;
-      addr_o[1]           = '0;
-      instr_o[2]          = '0;
-      addr_o[2]           = '0;
-      instr_o[3]          = {16'b0, data_i[63:48]};
-      addr_o[3]           = {address_i[CVA6Cfg.VLEN-1:3], 3'b110};
-
-      case (address_i[2:1])
-        2'b00: begin
-          valid_o[0]  = valid_i;
-          valid_o[1]  = valid_i;
-
-          unaligned_d = unaligned_q;
-
-          // last instruction was unaligned
-          if (unaligned_q) begin
-            // for 64 bit there exist the following options:
-            //     64  48  32  16  0
-            //     | 3 | 2 | 1 | 0 | <- instruction slot
-            // |   I   |   I   |   U   | -> again unaligned
-            // | * | C |   I   |   U   | -> aligned
-            // | * |   I   | C |   U   | -> aligned
-            // |   I   | C | C |   U   | -> again unaligned
-            // | * | C | C | C |   U   | -> aligned
-            // Legend: C = compressed, I = 32 bit instruction, U = unaligned upper half
-
-            instr_o[0] = {data_i[15:0], unaligned_instr_q};
-            addr_o[0]  = unaligned_address_q;
-
-            instr_o[1] = data_i[47:16];
-            addr_o[1]  = {address_i[CVA6Cfg.VLEN-1:3], 3'b010};
-
-            if (instr_is_compressed[1]) begin
-              instr_o[2] = data_i[63:32];
-              addr_o[2]  = {address_i[CVA6Cfg.VLEN-1:3], 3'b100};
-              valid_o[2] = valid_i;
-
-              if (instr_is_compressed[2]) begin
-                if (instr_is_compressed[3]) begin
-                  unaligned_d = 1'b0;
-                  valid_o[3]  = valid_i;
-                end else begin
-                  unaligned_instr_d   = instr_o[3];
-                  unaligned_address_d = addr_o[3];
-                end
-              end else begin
-                unaligned_d = 1'b0;
-                valid_o[2]  = valid_i;
-              end
-            end else begin
-              instr_o[2] = instr_o[3];
-              addr_o[2]  = addr_o[3];
-              if (instr_is_compressed[3]) begin
-                unaligned_d = 1'b0;
-                valid_o[2]  = valid_i;
-              end else begin
-                unaligned_instr_d   = instr_o[3];
-                unaligned_address_d = addr_o[3];
-              end
-            end
-          end else begin
-            instr_o[0] = data_i[31:0];
-            addr_o[0]  = address_i;
-
-            if (instr_is_compressed[0]) begin
-              instr_o[1] = data_i[47:16];
-              addr_o[1]  = {address_i[CVA6Cfg.VLEN-1:3], 3'b010};
-
-              //     64  48  32  16  0
-              //     | 3 | 2 | 1 | 0 | <- instruction slot
-              // |   I   |   I   | C | -> again unaligned
-              // | * | C |   I   | C | -> aligned
-              // | * |   I   | C | C | -> aligned
-              // |   I   | C | C | C | -> again unaligned
-              // | * | C | C | C | C | -> aligned
-              if (instr_is_compressed[1]) begin
-                instr_o[2] = data_i[63:32];
-                addr_o[2]  = {address_i[CVA6Cfg.VLEN-1:3], 3'b100};
-                valid_o[2] = valid_i;
-
-                if (instr_is_compressed[2]) begin
-                  if (instr_is_compressed[3]) begin
-                    valid_o[3] = valid_i;
-                  end else begin
-                    unaligned_d         = 1'b1;
-                    unaligned_instr_d   = instr_o[3];
-                    unaligned_address_d = addr_o[3];
-                  end
-                end
-              end else begin
-                instr_o[2] = instr_o[3];
-                addr_o[2]  = addr_o[3];
-
-                if (instr_is_compressed[3]) begin
-                  valid_o[2] = valid_i;
-                end else begin
-                  unaligned_d         = 1'b1;
-                  unaligned_instr_d   = instr_o[3];
-                  unaligned_address_d = addr_o[3];
-                end
-              end
-            end else begin
-              //     64     32       0
-              //     | 3 | 2 | 1 | 0 | <- instruction slot
-              // |   I   | C |   I   |
-              // | * | C | C |   I   |
-              // | * |   I   |   I   |
-              instr_o[1] = data_i[63:32];
-              addr_o[1]  = {address_i[CVA6Cfg.VLEN-1:3], 3'b100};
-
-              instr_o[2] = instr_o[3];
-              addr_o[2]  = addr_o[3];
-
-              if (instr_is_compressed[2]) begin
-                if (instr_is_compressed[3]) begin
-                  valid_o[2] = valid_i;
-                end else begin
-                  unaligned_d         = 1'b1;
-                  unaligned_instr_d   = instr_o[3];
-                  unaligned_address_d = addr_o[3];
-                end
-              end
-            end
-          end
-        end
-        // this means the previous instruction was either compressed or unaligned
-        // in any case we don't care
-        2'b01: begin
-          // 64  48  32  16  0
-          // | 3 | 2 | 1 | 0 | <- instruction slot
-          // |   I   |   I   | -> again unaligned
-          // | * | C |   I   | -> aligned
-          // | * |   I   | C | -> aligned
-          // |   I   | C | C | -> again unaligned
-          // | * | C | C | C | -> aligned
-          //   000 110 100 010 <- unaligned address
-
-          instr_o[0] = data_i[31:0];
-          addr_o[0]  = {address_i[CVA6Cfg.VLEN-1:3], 3'b010};
-          valid_o[0] = valid_i;
-
-          instr_o[2] = data_i[63:32];
-          addr_o[2]  = {address_i[CVA6Cfg.VLEN-1:3], 3'b110};
-
-          if (instr_is_compressed[0]) begin
-            instr_o[1] = data_i[47:16];
-            addr_o[1]  = {address_i[CVA6Cfg.VLEN-1:3], 3'b100};
-            valid_o[1] = valid_i;
-
-            if (instr_is_compressed[1]) begin
-              if (instr_is_compressed[2]) begin
-                valid_o[2] = valid_i;
-              end else begin
-                unaligned_d         = 1'b1;
-                unaligned_instr_d   = instr_o[2];
-                unaligned_address_d = addr_o[2];
-              end
-            end
-          end else begin
-            instr_o[1] = instr_o[2];
-            addr_o[1]  = addr_o[2];
-
-            if (instr_is_compressed[2]) begin
-              valid_o[1] = valid_i;
-            end else begin
-              unaligned_d         = 1'b1;
-              unaligned_instr_d   = instr_o[2];
-              unaligned_address_d = addr_o[2];
-            end
-          end
-        end
-        2'b10: begin
-          // 64  48  32  16  0
-          // | 3 | 2 | 1 | 0 | <- instruction slot
-          // | * |   I   | C | <- unaligned
-          // |   *   | C | C | <- aligned
-          // |   *   |   I   | <- aligned
-          //      1000 110 100 <- unaligned address
-
-          instr_o[0] = data_i[31:0];
-          addr_o[0]  = {address_i[CVA6Cfg.VLEN-1:3], 3'b100};
-          valid_o[0] = valid_i;
-
-          instr_o[1] = data_i[47:16];
-          addr_o[1]  = {address_i[CVA6Cfg.VLEN-1:3], 3'b110};
-
-          if (instr_is_compressed[0]) begin
-            if (instr_is_compressed[1]) begin
-              valid_o[1] = valid_i;
-            end else begin
-              unaligned_d         = 1'b1;
-              unaligned_instr_d   = instr_o[1];
-              unaligned_address_d = addr_o[1];
-            end
-          end
-        end
-        // we started to fetch on a unaligned boundary with a whole instruction -> wait until we've
-        // received the next instruction
-        2'b11: begin
-          //     64  48  32  16  0
-          // | 3 | 2 | 1 | 0 | <- instruction slot
-          // |   *   |   I   | <- unaligned
-          // |     *     | C | <- aligned
-          //          1000 110 <- unaligned address
-
-          instr_o[0] = data_i[31:0];
-          addr_o[0]  = {address_i[CVA6Cfg.VLEN-1:3], 3'b110};
-
-          if (instr_is_compressed[0]) begin
-            valid_o[0] = valid_i;
-          end else begin
-            unaligned_d         = 1'b1;
-            unaligned_instr_d   = instr_o[0];
-            unaligned_address_d = addr_o[0];
-          end
-        end
-      endcase
+  // Where the next instruction is, and the slots of the blocks the popped
+  // prefix leaves
+  logic [OFFSET_BITS-1:0] pop_blocks;
+  always_comb begin
+    head_addr_d = head_addr_q;
+    pop_blocks  = '0;
+    for (int i = 0; i < CVA6Cfg.NrInstrRealignPort; i++) begin
+      if (pop_i[i]) begin
+        head_addr_d = addr_o[i+1];
+        pop_blocks  = fragment_offset[i+1] >> BLOCK_FRAGMENT_BITS;
+      end
     end
+    for (int unsigned s = 0; s < NR_SLOTS; s++) begin
+      slot_popped[s] = 32'(SLOT_BITS'(SLOT_BITS'(s) - head_slot)) < 32'(pop_blocks);
+    end
+  end
+
+  assign slot_kept = slot_valid_q & ~slot_popped;
+  // At most MAX_BLOCKS blocks held: the slot of the next block is then free
+  logic [SLOT_BITS:0] block_count;
+  always_comb begin
+    block_count = '0;
+    for (int unsigned s = 0; s < NR_SLOTS; s++) begin
+      block_count += (SLOT_BITS + 1)'(slot_valid_q[s]);
+    end
+  end
+  assign push_ready_o = 32'(block_count) < MAX_BLOCKS || |pop_blocks;
+  // The blocks dropped in this cycle do not count
+  assign ex_pending_o = |(slot_valid_q & slot_ex_valid_q) && !flush_after_pop_i;
+
+  always_comb begin
+    slot_valid_d = (flush_i || flush_after_pop_i) ? '0 : slot_kept;
+    if (push_accepted) slot_valid_d[push_slot] = 1'b1;
   end
 
   always_ff @(posedge clk_i or negedge rst_ni) begin
-    if (~rst_ni) begin
-      unaligned_q         <= 1'b0;
-      unaligned_address_q <= '0;
-      unaligned_instr_q   <= '0;
+    if (!rst_ni) begin
+      head_addr_q <= '0;
+      slot_valid_q <= '0;
+      slot_data_q <= '0;
+      slot_ex_valid_q <= '0;
+      slot_fragsize_m1_q <= '0;
     end else begin
-      if (valid_i) begin
-        unaligned_address_q <= unaligned_address_d;
-        unaligned_instr_q   <= unaligned_instr_d;
+      if (block_count == 0 || (push_i && flush_after_pop_i && prediction_pending_i)) begin
+        head_addr_q <= push_addr_i;
+      end else if (|pop_i) begin
+        head_addr_q <= head_addr_d;
       end
-
-      if (flush_i) begin
-        unaligned_q <= 1'b0;
-      end else if (valid_i) begin
-        unaligned_q <= unaligned_d;
+      slot_valid_q <= slot_valid_d;
+      if (push_accepted) begin
+        slot_data_q[push_slot] <= push_data_i;
+        slot_fragsize_m1_q[push_slot] <= push_fragsize_m1;
+        slot_ex_valid_q[push_slot] <= push_ex_valid_i;
       end
     end
   end
+
+  // pragma translate_off
+  pop_is_prefix :
+  assert property (@(posedge clk_i) disable iff (!rst_ni) ((pop_i + 1) & pop_i) == '0)
+  else $error("[instr_realign] popped ports are not a prefix");
+
+  pop_is_valid :
+  assert property (@(posedge clk_i) disable iff (!rst_ni) (pop_i & ~valid_o) == '0)
+  else $error("[instr_realign] an incomplete instruction is popped");
+
+  push_into_free_slot :
+  assert property (@(posedge clk_i) disable iff (!rst_ni)
+      push_accepted && !flush_after_pop_i |-> !slot_kept[push_slot])
+  else $error("[instr_realign] a block is pushed into a slot in use");
+
+  blocks_held_bounded :
+  assert property (@(posedge clk_i) disable iff (!rst_ni) 32'(block_count) <= MAX_BLOCKS)
+  else $error("[instr_realign] more than INSTR_REALIGN_BLOCKS blocks are held");
+
+  // The valid slots hold consecutive fetch blocks from the head block: every
+  // break of sequence empties the realigner, and a block refused is fetched
+  // again. The row store of frontend_bp_tables finds the row of a block from
+  // its address on this ground. The block address of each slot is kept for
+  // this check only.
+  logic [NR_SLOTS-1:0][CVA6Cfg.VLEN-CVA6Cfg.FETCH_ALIGN_BITS-1:0] check_block_addr_q;
+  logic check_blocks_consecutive;
+
+  always_ff @(posedge clk_i) begin
+    if (push_accepted) begin
+      check_block_addr_q[push_slot] <= push_addr_i[CVA6Cfg.VLEN-1:CVA6Cfg.FETCH_ALIGN_BITS];
+    end
+  end
+
+  always_comb begin
+    int unsigned distance;
+    check_blocks_consecutive = 1'b1;
+    for (int unsigned s = 0; s < NR_SLOTS; s++) begin
+      distance = 32'(SLOT_BITS'(SLOT_BITS'(s) - head_slot));
+      if (slot_valid_q[s]) begin
+        check_blocks_consecutive &= distance < 32'(block_count) &&
+            CHECK_ADDR_BITS'(check_block_addr_q[s]) ==
+            CHECK_ADDR_BITS'(head_addr_q[CVA6Cfg.VLEN-1:CVA6Cfg.FETCH_ALIGN_BITS]) +
+            CHECK_ADDR_BITS'(distance);
+      end
+    end
+  end
+
+  blocks_are_consecutive :
+  assert property (@(posedge clk_i) disable iff (!rst_ni) check_blocks_consecutive)
+  else $error("[instr_realign] the valid slots do not hold consecutive blocks from the head block");
+  // pragma translate_on
+
 endmodule

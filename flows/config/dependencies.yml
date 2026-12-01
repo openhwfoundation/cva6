@@ -45,6 +45,7 @@ submodule_patches:
       - "verif/patches/core-v-verif-obi-assert-aid-queue-depth.patch"
       - "verif/patches/core-v-verif-obi-assert-outstanding-counter.patch"
       - "verif/patches/core-v-verif-tandem-isa-from-config.patch"
+      - "verif/patches/core-v-verif-obi-slave-flush-sideband.patch"
     reason: >
       uvma_axi_amo_synchronizer passes the memory value between the read and the
       write halves of an atomic through a non persistent SystemVerilog event.
@@ -62,6 +63,13 @@ submodule_patches:
       the target by one built from the base extensions of the core: with
       Zcmp, Zcmt and F but no D, Spike decodes cm.* as the c.fsdsp they
       overlap. The patch keeps the ISA string of the configuration file.
+      The OBI slave agent answers a read after its latency whatever the master
+      does. The patch adds the flush sideband of the CVA6 fetch port to its
+      interface: the read transactions granted before a flush are answered at
+      once, with err, and the request presented in the cycle of the flush is
+      granted, as a slave releasing the bus for a master that gives its
+      transactions up would. +obi_fetch_flush_ignore models a slave that
+      ignores it. It is not an OBI signal and has no upstream counterpart.
       All are still present on core-v-verif master: drop each patch once
       fixed upstream.
   core/cache_subsystem/hpdcache:

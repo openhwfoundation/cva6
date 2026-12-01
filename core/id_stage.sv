@@ -122,52 +122,62 @@ module id_stage #(
   issue_struct_t [CVA6Cfg.NrIssuePorts-1:0] issue_n, issue_q;
   // Fetch port 0 was loaded into an issue slot this cycle. The macro decoder
   // (Zcmp, Zcmt) moves to its next micro-op on it.
-  logic                                               port0_taken;
+  logic                                                           port0_taken;
   // stall required for ZCMP ZCMT CVXIF
-  logic              [CVA6Cfg.NrIssuePorts-1:0]       stall_instr_fetch;
+  logic              [CVA6Cfg.NrIssuePorts-1:0]                   stall_instr_fetch;
 
-  logic              [CVA6Cfg.NrIssuePorts-1:0]       is_control_flow_instr;
-  scoreboard_entry_t [CVA6Cfg.NrIssuePorts-1:0]       decoded_instruction;
-  logic              [CVA6Cfg.NrIssuePorts-1:0]       decoded_instruction_valid;
-  logic              [CVA6Cfg.NrIssuePorts-1:0][31:0] orig_instr;
+  logic              [CVA6Cfg.NrIssuePorts-1:0]                   is_control_flow_instr;
+  scoreboard_entry_t [CVA6Cfg.NrIssuePorts-1:0]                   decoded_instruction;
+  scoreboard_entry_t [CVA6Cfg.NrIssuePorts-1:0]                   decoder_instruction;
+  logic              [CVA6Cfg.NrIssuePorts-1:0]                   decoded_instruction_valid;
+  logic              [CVA6Cfg.NrIssuePorts-1:0][            31:0] orig_instr;
 
   // Compressed decoder signals
-  logic              [CVA6Cfg.NrIssuePorts-1:0]       is_illegal_rvc;
-  logic              [CVA6Cfg.NrIssuePorts-1:0][31:0] instruction_rvc;
-  logic              [CVA6Cfg.NrIssuePorts-1:0]       is_compressed_rvc;
-  logic              [CVA6Cfg.NrIssuePorts-1:0]       is_zcmt_instr;
-  logic              [CVA6Cfg.NrIssuePorts-1:0]       is_macro_instr;
+  logic              [CVA6Cfg.NrIssuePorts-1:0]                   is_illegal_rvc;
+  logic              [CVA6Cfg.NrIssuePorts-1:0][            31:0] instruction_rvc;
+  logic              [CVA6Cfg.NrIssuePorts-1:0]                   is_compressed_rvc;
+  logic              [CVA6Cfg.NrIssuePorts-1:0]                   is_zcmt_instr;
+  logic              [CVA6Cfg.NrIssuePorts-1:0]                   is_macro_instr;
 
   // CVXIF compressed interface driver signals
   // Inputs
-  logic                                               is_illegal_cvxif_i;
-  logic              [                    31:0]       instruction_cvxif_i;
-  logic                                               is_compressed_cvxif_i;
-  logic                                               stall_macro_deco;
+  logic                                                           is_illegal_cvxif_i;
+  logic              [                    31:0]                   instruction_cvxif_i;
+  logic                                                           is_compressed_cvxif_i;
+  logic                                                           stall_macro_deco;
   // Outputs
-  logic                                               is_illegal_cvxif_o;
-  logic              [                    31:0]       instruction_cvxif_o;
-  logic                                               is_compressed_cvxif_o;
+  logic                                                           is_illegal_cvxif_o;
+  logic              [                    31:0]                   instruction_cvxif_o;
+  logic                                                           is_compressed_cvxif_o;
 
   // ZCMP decoder signals
-  logic                                               is_illegal_zcmp;
-  logic              [                    31:0]       instruction_zcmp;
-  logic                                               is_compressed_zcmp;
-  logic                                               stall_macro_deco_zcmp;
-  logic                                               is_last_macro_instr;
-  logic                                               is_double_rd_macro_instr;
+  logic                                                           is_illegal_zcmp;
+  logic              [                    31:0]                   instruction_zcmp;
+  logic                                                           is_compressed_zcmp;
+  logic                                                           stall_macro_deco_zcmp;
+  logic                                                           is_last_macro_instr;
+  logic                                                           is_double_rd_macro_instr;
 
   // ZCMT decoder signals
-  logic                                               is_illegal_zcmt;
-  logic              [                    31:0]       instruction_zcmt;
-  logic                                               is_compressed_zcmt;
-  logic                                               stall_macro_deco_zcmt;
-  logic              [        CVA6Cfg.XLEN-1:0]       jump_address;
+  logic                                                           is_illegal_zcmt;
+  logic              [                    31:0]                   instruction_zcmt;
+  logic                                                           is_compressed_zcmt;
+  logic                                                           stall_macro_deco_zcmt;
+  logic              [        CVA6Cfg.XLEN-1:0]                   jump_address;
 
   // Decoder signals
-  logic              [CVA6Cfg.NrIssuePorts-1:0]       is_illegal_deco;
-  logic              [CVA6Cfg.NrIssuePorts-1:0][31:0] instruction_deco;
-  logic              [CVA6Cfg.NrIssuePorts-1:0]       is_compressed_deco;
+  logic              [CVA6Cfg.NrIssuePorts-1:0]                   is_illegal_deco;
+  logic              [CVA6Cfg.NrIssuePorts-1:0][            31:0] instruction_deco;
+  logic              [CVA6Cfg.NrIssuePorts-1:0]                   is_compressed_deco;
+
+  // Custom long instruction decoder signals
+  logic              [CVA6Cfg.NrIssuePorts-1:0]                   is_long;
+  logic              [CVA6Cfg.NrIssuePorts-1:0]                   is_illegal_long;
+  logic              [CVA6Cfg.NrIssuePorts-1:0][            31:0] instruction_long;
+  logic              [CVA6Cfg.NrIssuePorts-1:0][CVA6Cfg.XLEN-1:0] imm_long;
+  // Input of the decoder
+  logic              [CVA6Cfg.NrIssuePorts-1:0]                   is_illegal_dec;
+  logic              [CVA6Cfg.NrIssuePorts-1:0][            31:0] instruction_dec;
 
 
   if (CVA6Cfg.RVC) begin
@@ -178,7 +188,7 @@ module id_stage #(
       compressed_decoder #(
           .CVA6Cfg(CVA6Cfg)
       ) compressed_decoder_i (
-          .instr_i         (fetch_entry_i[i].instruction),
+          .instr_i         (fetch_entry_i[i].instruction[31:0]),
           .instr_o         (instruction_rvc[i]),
           .illegal_instr_o (is_illegal_rvc[i]),
           .is_compressed_o (is_compressed_rvc[i]),
@@ -296,7 +306,7 @@ module id_stage #(
     // every signal the RVC branch drives is tied to its idle value.
     for (genvar i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin
       assign is_illegal_rvc[i] = 1'b0;
-      assign instruction_rvc[i] = fetch_entry_i[i].instruction;
+      assign instruction_rvc[i] = fetch_entry_i[i].instruction[31:0];
       assign is_compressed_rvc[i] = 1'b0;
       assign stall_instr_fetch[i] = 1'b0;
       assign is_macro_instr[i] = 1'b0;
@@ -332,10 +342,10 @@ module id_stage #(
   always_comb begin
     // No CVXIF, No ZCMP, No ZCMT => Connect directly compressed decoder to decoder if C extension enabled, otherwise to fetch entry
     is_illegal_deco    = CVA6Cfg.RVC ? is_illegal_rvc : '0;
-    instruction_deco[0]   = CVA6Cfg.RVC ? instruction_rvc[0] : fetch_entry_i[0].instruction;
+    instruction_deco[0]   = CVA6Cfg.RVC ? instruction_rvc[0] : fetch_entry_i[0].instruction[31:0];
     is_compressed_deco = CVA6Cfg.RVC ? is_compressed_rvc : '0;
     if (CVA6Cfg.SuperscalarEn) begin
-      instruction_deco[CVA6Cfg.NrIssuePorts-1] = CVA6Cfg.RVC ? instruction_rvc[CVA6Cfg.NrIssuePorts-1] : fetch_entry_i[CVA6Cfg.NrIssuePorts-1].instruction;
+      instruction_deco[CVA6Cfg.NrIssuePorts-1] = CVA6Cfg.RVC ? instruction_rvc[CVA6Cfg.NrIssuePorts-1] : fetch_entry_i[CVA6Cfg.NrIssuePorts-1].instruction[31:0];
     end
 
     if (CVA6Cfg.RVC) begin
@@ -352,6 +362,29 @@ module id_stage #(
   end
 
   assign rvfi_is_compressed_o = is_compressed_rvc;
+
+  // A custom instruction longer than 32 bits is none of the compressed,
+  // macro or coprocessor instructions above: it replaces their output.
+  for (genvar i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin : gen_long_decoder
+    if (CVA6Cfg.CustomInstrWidth > 32) begin : gen_long
+      custom_long_decoder #(
+          .CVA6Cfg(CVA6Cfg)
+      ) custom_long_decoder_i (
+          .instr_i  (fetch_entry_i[i].instruction),
+          .valid_o  (is_long[i]),
+          .illegal_o(is_illegal_long[i]),
+          .instr_o  (instruction_long[i]),
+          .imm_o    (imm_long[i])
+      );
+    end else begin : gen_no_long
+      assign is_long[i] = 1'b0;
+      assign is_illegal_long[i] = 1'b0;
+      assign instruction_long[i] = '0;
+      assign imm_long[i] = '0;
+    end
+    assign instruction_dec[i] = is_long[i] ? instruction_long[i] : instruction_deco[i];
+    assign is_illegal_dec[i]  = is_long[i] ? is_illegal_long[i] : is_illegal_deco[i];
+  end
 
   for (genvar i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin
     decoder #(
@@ -371,8 +404,11 @@ module id_stage #(
         .is_last_macro_instr_i     (is_last_macro_instr),
         .is_double_rd_macro_instr_i(is_double_rd_macro_instr),
         .jump_address_i            (jump_address),
-        .is_illegal_i              (is_illegal_deco[i]),
-        .instruction_i             (instruction_deco[i]),
+        .is_illegal_i              (is_illegal_dec[i]),
+        .instruction_i             (instruction_dec[i]),
+        .is_long_i                 (is_long[i]),
+        .long_instr_i              (64'(fetch_entry_i[i].instruction)),
+        .long_imm_i                (imm_long[i]),
         .compressed_instr_i        (fetch_entry_i[i].instruction[15:0]),
         .branch_predict_i          (fetch_entry_i[i].branch_predict),
         .ex_i                      (fetch_entry_i[i].ex),
@@ -394,10 +430,17 @@ module id_stage #(
         .mcbcfe_i,
         .scbcfe_i,
         .hcbcfe_i,
-        .instruction_o             (decoded_instruction[i]),
+        .instruction_o             (decoder_instruction[i]),
         .orig_instr_o              (orig_instr[i]),
         .is_control_flow_instr_o   (is_control_flow_instr[i])
     );
+
+    // The size in memory comes from the frontend: a compressed instruction
+    // the decoders expanded, e.g. through CVXIF, still occupies its fragments
+    always_comb begin
+      decoded_instruction[i] = decoder_instruction[i];
+      decoded_instruction[i].fragsize_m1 = fetch_entry_i[i].fragsize_m1;
+    end
   end
 
   // ------------------

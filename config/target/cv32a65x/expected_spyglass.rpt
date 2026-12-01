@@ -33,13 +33,8 @@ INFO       ElabSummary          1     Generates Elaborated design units
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 Severity   Rule Name            Count Short Help                               
 ===============================================================================
-WARNING    FlopEConst           2     Flip-flop enable pin is permanently 
-                                      disabled or enabled 
-WARNING    STARC05-2.2.3.3      1     Do not assign over the same signal in 
-                                      an always construct for sequential 
-                                      circuits 
-WARNING    W287b                18    Output port of an instance is not 
+WARNING    W287b                3     Output port of an instance is not 
                                       connected 
-WARNING    W415a                5     Signal may be multiply assigned (beside 
+WARNING    W415a                19    Signal may be multiply assigned (beside 
                                       initialization) in the same scope. 
 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++

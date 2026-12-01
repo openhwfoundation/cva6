@@ -196,6 +196,7 @@ sources:
       - core/fpu_wrap.sv # depends on fpnew_pkg, above
       - core/branch_unit.sv
       - core/compressed_decoder.sv
+      - core/custom_long_decoder.sv
       - core/controller.sv
       - core/csr_buffer.sv
       - core/csr_regfile.sv
@@ -229,6 +230,13 @@ sources:
       - core/frontend/ras.sv
       - core/frontend/instr_scan.sv
       - core/frontend/instr_queue.sv
+      - core/frontend/frontend_pcgen.sv
+      - core/frontend/frontend_fetch_phys.sv
+      - core/frontend/frontend_fetch_vipt.sv
+      - core/frontend/frontend_bp_tables.sv
+      - core/frontend/frontend_bp.sv
+      - core/frontend/frontend_predictor.sv
+      - core/frontend/frontend_dispatch.sv
       - core/frontend/frontend.sv
       # Cache subsystem(s)
       - core/cache_subsystem/axi_adapter.sv
@@ -236,6 +244,7 @@ sources:
       # Physical Memory Protection
       - core/pmp/src/pmp.sv
       - core/pmp/src/pmp_entry.sv
+      - core/pmp/src/pmp_fetch_check.sv
 
       - include_dirs:
         - common/local/util

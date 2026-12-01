@@ -128,6 +128,12 @@ module cva6_tb_wrapper import uvmt_cva6_pkg::*; #(
     obi_amo_req_t     obi_amo_req;
     obi_mmu_ptw_req_t obi_mmu_ptw_req;
     obi_zcmt_req_t    obi_zcmt_req;
+    // Flush of the fetches in flight, carried beside the OBI channels:
+    // the slave may answer the fetches given up at once, with no valid data
+    struct packed {
+      logic inflight;   // every fetch granted and not answered is given up
+      logic presented;  // the request presented, waiting for its grant, too
+    } obi_fetch_flush;
   };
   localparam type noc_obi_resp_t = struct packed {
     obi_fetch_rsp_t   obi_fetch_rsp;
@@ -337,6 +343,8 @@ module cva6_tb_wrapper import uvmt_cva6_pkg::*; #(
     assign obi_fetch_slave.achk              = obi_fetch_req.a.a_optional.achk;
     assign obi_fetch_slave.rready            = obi_fetch_req.rready;
     assign obi_fetch_slave.rreadypar         = obi_fetch_req.rreadypar;
+    assign obi_fetch_slave.flush_inflight    = noc_obi_req.obi_fetch_flush.inflight;
+    assign obi_fetch_slave.flush_presented   = noc_obi_req.obi_fetch_flush.presented;
 
     assign obi_fetch_rsp.gnt                 = obi_fetch_slave.gnt;
     assign obi_fetch_rsp.gntpar              = obi_fetch_slave.gntpar;

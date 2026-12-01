@@ -60,8 +60,8 @@ module issue_read_operands
     output logic [CVA6Cfg.VLEN-1:0] pc_o,
     // Is zcmt - EX_STAGE
     output logic is_zcmt_o,
-    // Is compressed instruction - EX_STAGE
-    output logic is_compressed_instr_o,
+    // Size of the instruction in memory, in fragments minus one - EX_STAGE
+    output logic [CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] instr_fragsize_m1_o,
     // Fixed Latency Unit is ready - EX_STAGE
     input logic flu_ready_i,
     // ALU output is valid - EX_STAGE
@@ -157,10 +157,10 @@ module issue_read_operands
   rs3_len_t operand_c_fpr;
   // output flipflop (ID <-> EX)
   fu_data_t [CVA6Cfg.NrIssuePorts-1:0] fu_data_n, fu_data_q;
-  logic               [        CVA6Cfg.VLEN-1:0]                   pc_n;
-  logic                                                            is_compressed_instr_n;
-  branchpredict_sbe_t                                              branch_predict_n;
-  logic               [CVA6Cfg.NrIssuePorts-1:0][CVA6Cfg.XLEN-1:0] imm_forward_rs3;
+  logic               [               CVA6Cfg.VLEN-1:0]                   pc_n;
+  logic               [CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0]                   instr_fragsize_m1_n;
+  branchpredict_sbe_t                                                     branch_predict_n;
+  logic               [       CVA6Cfg.NrIssuePorts-1:0][CVA6Cfg.XLEN-1:0] imm_forward_rs3;
 
   logic [CVA6Cfg.NrIssuePorts-1:0] alu_valid_n, alu_valid_q;
   logic [CVA6Cfg.NrIssuePorts-1:0] aes_valid_n, aes_valid_q;
@@ -1031,19 +1031,19 @@ module issue_read_operands
 
   always_comb begin
     pc_n = '0;
-    is_compressed_instr_n = 1'b0;
-    branch_predict_n = {cf_t'(0), {CVA6Cfg.VLEN{1'b0}}};
+    instr_fragsize_m1_n = '0;
+    branch_predict_n = '0;
     if (CVA6Cfg.SuperscalarEn) begin
       if (issue_instr_i[1].fu == CTRL_FLOW) begin
-        pc_n                  = issue_instr_i[1].pc;
-        is_compressed_instr_n = issue_instr_i[1].is_compressed;
-        branch_predict_n      = issue_instr_i[1].bp;
+        pc_n                = issue_instr_i[1].pc;
+        instr_fragsize_m1_n = issue_instr_i[1].fragsize_m1;
+        branch_predict_n    = issue_instr_i[1].bp;
       end
     end
     if (issue_instr_i[0].fu == CTRL_FLOW) begin
-      pc_n                  = issue_instr_i[0].pc;
-      is_compressed_instr_n = issue_instr_i[0].is_compressed;
-      branch_predict_n      = issue_instr_i[0].bp;
+      pc_n                = issue_instr_i[0].pc;
+      instr_fragsize_m1_n = issue_instr_i[0].fragsize_m1;
+      branch_predict_n    = issue_instr_i[0].bp;
     end
     x_transaction_rejected_n = 1'b0;
     if (issue_instr_i[0].fu == CVXIF) begin
@@ -1062,15 +1062,15 @@ module issue_read_operands
       end
       pc_o                     <= '0;
       is_zcmt_o                <= '0;
-      is_compressed_instr_o    <= 1'b0;
-      branch_predict_o         <= {cf_t'(0), {CVA6Cfg.VLEN{1'b0}}};
+      instr_fragsize_m1_o      <= '0;
+      branch_predict_o         <= '0;
       x_transaction_rejected_o <= 1'b0;
       alu_bypass_q             <= '0;
     end else begin
       fu_data_q <= fu_data_n;
       alu_bypass_q <= alu_bypass_n;
       pc_o <= pc_n;
-      is_compressed_instr_o <= is_compressed_instr_n;
+      instr_fragsize_m1_o <= instr_fragsize_m1_n;
       branch_predict_o <= branch_predict_n;
       if (CVA6Cfg.ZKN) begin
         orig_instr_aes_bits <= {orig_instr_i[0][31:30], orig_instr_i[0][23:20]};

@@ -44,15 +44,42 @@ package build_config_pkg;
     cfg.TechnoCut = CVA6Cfg.TechnoCut;
 
     //  A superscalar core fetches 64 bits, so that a fetch block can hold two
-    //  32-bit instructions, on OBI as on AXI.
+    //  32-bit instructions, in both fetch modes.
     cfg.FETCH_WIDTH = unsigned'(CVA6Cfg.SuperscalarEn ? 64 : 32);
-    cfg.FETCH_BE_WIDTH = cfg.FETCH_WIDTH / 8;
-    cfg.FETCH_ALIGN_BITS = $clog2(cfg.FETCH_BE_WIDTH);
-    cfg.INSTR_PER_FETCH = cfg.FETCH_WIDTH / (CVA6Cfg.RVC ? 16 : 32);
-    cfg.LOG2_INSTR_PER_FETCH = cfg.INSTR_PER_FETCH > 1 ? $clog2(cfg.INSTR_PER_FETCH) : 1;
+    cfg.FETCH_ALIGN_BITS = $clog2(cfg.FETCH_WIDTH / 8);
+    //  The YPB fetch port is in P2P-VIPT mode (index, then tag) unless the
+    //  memory subsystem is OBI, whose fetch port takes physical requests.
+    cfg.FetchVipt = CVA6Cfg.MemSubsystem != config_pkg::MEM_OBI;
+    //  Instruction sizes. An instruction is a whole number of fragments of
+    //  MIN_INSTR_WIDTH bits, 16 with C and 32 without, and may be longer
+    //  than a fetch block: MAX_INSTR_WIDTH sets the blocks the realigner
+    //  holds and the width of an instruction queue entry.
+    cfg.CustomInstrWidth = CVA6Cfg.CustomInstrWidth;
+    cfg.MAX_INSTR_WIDTH = CVA6Cfg.CustomInstrWidth > 32 ? CVA6Cfg.CustomInstrWidth : 32;
+    cfg.MIN_INSTR_WIDTH = CVA6Cfg.RVC ? 16 : 32;
+    cfg.FRAGMENT_OFFSET_BITS = $clog2(cfg.MIN_INSTR_WIDTH / 8);
+    cfg.FETCH_FRAGMENTS = cfg.FETCH_WIDTH / cfg.MIN_INSTR_WIDTH;
+    cfg.FETCH_FRAGMENT_BITS = cfg.FETCH_ALIGN_BITS - cfg.FRAGMENT_OFFSET_BITS;
+    cfg.MAX_INSTR_FRAGMENTS = cfg.MAX_INSTR_WIDTH / cfg.MIN_INSTR_WIDTH;
+    cfg.INSTR_FRAGSIZE_BITS = cfg.MAX_INSTR_FRAGMENTS > 1 ? $clog2(cfg.MAX_INSTR_FRAGMENTS) : 1;
+    //  One port per fragment of a fetch block: a block of instructions of
+    //  minimal size leaves in one cycle.
+    cfg.NrInstrRealignPort = cfg.FETCH_FRAGMENTS;
+    //  Two fetch blocks: enough to fill every realign port with instructions
+    //  of minimal size. An instruction longer than a fetch block starts at any
+    //  fragment of a block: the realigner must also hold every block it spans.
+    cfg.INSTR_REALIGN_BLOCKS =
+        (2 * cfg.FETCH_FRAGMENTS - 2 + cfg.MAX_INSTR_FRAGMENTS) / cfg.FETCH_FRAGMENTS;
+    if (cfg.INSTR_REALIGN_BLOCKS < 2) cfg.INSTR_REALIGN_BLOCKS = 2;
+    //  Slots indexed by the block address: the blocks held have distinct slots
+    cfg.INSTR_REALIGN_SLOTS = 2 ** $clog2(cfg.INSTR_REALIGN_BLOCKS);
+    //  FETCH_FIFO_DEPTH entries per realign port
+    cfg.INSTR_QUEUE_FIFO_DEPTH = ariane_pkg::FETCH_FIFO_DEPTH * cfg.NrInstrRealignPort;
+    cfg.InstrQueueTargetEntries = CVA6Cfg.InstrQueueTargetEntries;
+    cfg.NrInstrQueuePushPort = cfg.NrInstrRealignPort;
 
     //  Dual issue needs the frontend to deliver two instructions per fetch.
-    cfg.SuperscalarEn = CVA6Cfg.SuperscalarEn && (cfg.INSTR_PER_FETCH > 1);
+    cfg.SuperscalarEn = CVA6Cfg.SuperscalarEn && (cfg.NrInstrRealignPort > 1);
     cfg.NrCommitPorts = cfg.SuperscalarEn ? unsigned'(2) : CVA6Cfg.NrCommitPorts;
     cfg.NrIssuePorts = unsigned'(cfg.SuperscalarEn ? 2 : 1);
     cfg.SpeculativeSb = cfg.SuperscalarEn;
@@ -67,7 +94,6 @@ package build_config_pkg;
     cfg.AxiIdWidth = CVA6Cfg.AxiIdWidth;
     cfg.AxiUserWidth = CVA6Cfg.AxiUserWidth;
     cfg.NrLoadBufEntries = CVA6Cfg.NrLoadBufEntries;
-    cfg.NrFetchBufEntries = 1;
     cfg.RVF = CVA6Cfg.RVF;
     cfg.RVD = CVA6Cfg.RVD;
     cfg.XF16 = CVA6Cfg.XF16;
@@ -114,9 +140,14 @@ package build_config_pkg;
     cfg.HaltAddress = CVA6Cfg.HaltAddress;
     cfg.ExceptionAddress = CVA6Cfg.ExceptionAddress;
     cfg.RASDepth = CVA6Cfg.RASDepth;
+    // No checkpoint without a stack
+    cfg.RASCkptEntries = CVA6Cfg.RASDepth != 0 ? CVA6Cfg.RASCkptEntries : 0;
+    cfg.RAS_CKPT_ID_BITS = $clog2(cfg.RASCkptEntries) + 1;
     cfg.BTBEntries = CVA6Cfg.BTBEntries;
+    cfg.BTBElmtPerFetchAddr = cfg.FETCH_FRAGMENTS;
     cfg.BPType = CVA6Cfg.BPType;
     cfg.BHTEntries = CVA6Cfg.BHTEntries;
+    cfg.BHTElmtPerFetchAddr = cfg.FETCH_FRAGMENTS;
     cfg.BHTHist = CVA6Cfg.BHTHist;
     cfg.DmBaseAddress = CVA6Cfg.DmBaseAddress;
     cfg.Sdtrig = CVA6Cfg.Sdtrig;
@@ -336,8 +367,8 @@ package build_config_pkg;
     cfg.DclsEn = CVA6Cfg.DclsEn;
     cfg.DclsDelay = CVA6Cfg.DclsDelay;
     cfg.DclsCommonRegfile = CVA6Cfg.DclsCommonRegfile;
-    cfg.DclsCommonBHT = CVA6Cfg.DclsCommonBHT;
-    cfg.DclsCommonModules = CVA6Cfg.DclsCommonBHT | CVA6Cfg.DclsCommonRegfile;
+    cfg.DclsCommonBP = CVA6Cfg.DclsCommonBP;
+    cfg.DclsCommonModules = CVA6Cfg.DclsCommonBP | CVA6Cfg.DclsCommonRegfile;
 
     return cfg;
   endfunction

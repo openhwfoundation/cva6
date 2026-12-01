@@ -8,178 +8,110 @@
 // CONDITIONS OF ANY KIND, either express or implied. See the License for the
 // specific language governing permissions and limitations under the License.
 //
-// Author: Florian Zaruba, ETH Zurich
-// Date: 08.02.2018
-// Migrated: Luis Vitorio Cargnini, IEEE
-// Date: 09.06.2018
+// Contributors:
+//   Florian Zaruba, ETH Zurich - Original Author
+//   Luis Vitorio Cargnini, IEEE
+//   Sebastien Jacq, Thales
+//   Yannick Casamatta, Thales
 //
-// Additional contributions by:
-//         Sebastien Jacq, Thales - sjthales on github.com
-//         Date: 2022-12-01
+// Description: Branch target buffer
 //
-// Description: This module is an adaptation of the BTB (Branch Target Buffer)
-//              module both FPGA and ASIC targets.
-//              Prediction target address is stored in BRAM on FPGA while for
-//              original module, target address is stored in D flip-flop.
-//              For FPGA flushing is not supported because the frontend module
-//              flushing signal is not connected.
+// Target address of the jalr instructions, NR_ROWS x NR_COLUMNS entries:
+// one row per fetch block, one column per fragment (MIN_INSTR_WIDTH bits)
+// of the block. The column is given by the PC bits just above the fragment
+// alignment, the row by the bits above.
 //
-// branch target buffer
+// Lookup: the row of the fetch block in flight is read, from the registered
+// address of the fetch, and stored by frontend_bp_tables for the block,
+// which gives each instruction the entry of its column.
+//
+// Update: on a mispredicted jalr, except in debug mode. The misprediction
+// flushes the realigner in the same cycle: no row read before the update,
+// nor in its cycle, is used, so the lookup needs no forwarding.
+//
+// Flip-flops on ASIC, distributed RAM on FPGA (flush_bp_i is not supported
+// on FPGA).
+
 module btb #(
     parameter config_pkg::cva6_cfg_t CVA6Cfg = config_pkg::cva6_cfg_empty,
     parameter type btb_update_t = logic,
-    parameter type btb_prediction_t = logic,
-    parameter int NR_ENTRIES = 8
+    parameter type btb_prediction_t = logic
 ) (
     // Subsystem Clock - SUBSYSTEM
     input logic clk_i,
     // Asynchronous reset active low - SUBSYSTEM
     input logic rst_ni,
-    // Branch prediction flush request - zero
+    // Invalidate every entry - CONTROLLER
     input logic flush_bp_i,
     // Debug mode state - CSR
     input logic debug_mode_i,
-    // Virtual PC - CACHE
-    input logic [CVA6Cfg.VLEN-1:0] vpc_i,
-    // Update BTB with resolved address - EXECUTE
-    input btb_update_t btb_update_i,
-    // BTB Prediction - FRONTEND
-    output btb_prediction_t [CVA6Cfg.INSTR_PER_FETCH-1:0] btb_prediction_o
+    // Address of the fetch block whose row is read - FETCH_IF
+    input logic [CVA6Cfg.VLEN-1:0] lookup_addr_i,
+    // Target of a mispredicted jalr, to update its entry - EXECUTE
+    input btb_update_t update_i,
+    // Row of the fetch block, one entry per column - BP_TABLES
+    output btb_prediction_t [CVA6Cfg.BTBElmtPerFetchAddr-1:0] lookup_o
 );
-  // the last bit is always zero, we don't need it for indexing
-  localparam OFFSET = CVA6Cfg.RVC == 1'b1 ? 1 : 2;
-  // re-shape the branch history table
-  localparam NR_ROWS = NR_ENTRIES / CVA6Cfg.INSTR_PER_FETCH;
-  // number of bits needed to index the row
-  localparam ROW_ADDR_BITS = $clog2(CVA6Cfg.INSTR_PER_FETCH);
-  localparam ROW_INDEX_BITS = CVA6Cfg.RVC == 1'b1 ? $clog2(CVA6Cfg.INSTR_PER_FETCH) : 1;
-  // number of bits we should use for prediction
-  localparam PREDICTION_BITS = $clog2(NR_ROWS) + OFFSET + ROW_ADDR_BITS;
-  // prevent aliasing to degrade performance
-  localparam ANTIALIAS_BITS = 8;
-  // number of bits par word in the bram
-  localparam BRAM_WORD_BITS = $bits(btb_prediction_t);
+  // The PC bits below the fragment alignment are always zero
+  localparam int unsigned INSTR_ALIGN_BITS = CVA6Cfg.FRAGMENT_OFFSET_BITS;
+  localparam int unsigned NR_COLUMNS = CVA6Cfg.BTBElmtPerFetchAddr;
+  localparam int unsigned NR_ROWS = CVA6Cfg.BTBEntries / NR_COLUMNS;
+  localparam int unsigned COLUMN_BITS = CVA6Cfg.FETCH_FRAGMENT_BITS;
+  localparam int unsigned ROW_BITS = $clog2(NR_ROWS);
+  localparam int unsigned COLUMN_INDEX_WIDTH = COLUMN_BITS > 0 ? COLUMN_BITS : 1;
+  localparam int unsigned ROW_INDEX_WIDTH = ROW_BITS > 0 ? ROW_BITS : 1;
 
-  logic [$clog2(NR_ROWS)-1:0] index, update_pc;
-  logic [ROW_INDEX_BITS-1:0] update_row_index;
+  logic [ROW_INDEX_WIDTH-1:0] lookup_row_index;
+  logic [ROW_INDEX_WIDTH-1:0] update_row_index;
+  logic [COLUMN_INDEX_WIDTH-1:0] update_column_index;
 
-  assign index     = vpc_i[PREDICTION_BITS-1:ROW_ADDR_BITS+OFFSET];
-  assign update_pc = btb_update_i.pc[PREDICTION_BITS-1:ROW_ADDR_BITS+OFFSET];
-  if (CVA6Cfg.RVC) begin : gen_update_row_index
-    assign update_row_index = btb_update_i.pc[ROW_ADDR_BITS+OFFSET-1:OFFSET];
-  end else begin
-    // Without C, bit 2 of the pc selects the slot of a 4-byte instruction when
-    // a fetch holds two of them.
-    assign update_row_index = (CVA6Cfg.INSTR_PER_FETCH > 1) ? btb_update_i.pc[2] : '0;
+  if (ROW_BITS > 0) begin : gen_row
+    assign lookup_row_index = lookup_addr_i[INSTR_ALIGN_BITS+COLUMN_BITS+:ROW_INDEX_WIDTH];
+    assign update_row_index = update_i.pc[INSTR_ALIGN_BITS+COLUMN_BITS+:ROW_INDEX_WIDTH];
+  end else begin : gen_no_row
+    assign lookup_row_index = '0;
+    assign update_row_index = '0;
+  end
+  if (COLUMN_BITS > 0) begin : gen_update_column
+    assign update_column_index = update_i.pc[INSTR_ALIGN_BITS+:COLUMN_INDEX_WIDTH];
+  end else begin : gen_no_update_column
+    assign update_column_index = '0;
   end
 
-  if (CVA6Cfg.FpgaEn) begin : gen_fpga_btb  //FPGA TARGETS
-    logic [                CVA6Cfg.INSTR_PER_FETCH-1:0] btb_ram_csel_prediction;
-    logic [                CVA6Cfg.INSTR_PER_FETCH-1:0] btb_ram_we_prediction;
-    logic [CVA6Cfg.INSTR_PER_FETCH*$clog2(NR_ROWS)-1:0] btb_ram_addr_prediction;
-    logic [ CVA6Cfg.INSTR_PER_FETCH*BRAM_WORD_BITS-1:0] btb_ram_wdata_prediction;
-    logic [ CVA6Cfg.INSTR_PER_FETCH*BRAM_WORD_BITS-1:0] btb_ram_rdata_prediction;
+  logic update_en;
+  assign update_en = update_i.valid && (!CVA6Cfg.DebugEn || !debug_mode_i);
 
-    logic [                CVA6Cfg.INSTR_PER_FETCH-1:0] btb_ram_csel_update;
-    logic [                CVA6Cfg.INSTR_PER_FETCH-1:0] btb_ram_we_update;
-    logic [CVA6Cfg.INSTR_PER_FETCH*$clog2(NR_ROWS)-1:0] btb_ram_addr_update;
-    logic [ CVA6Cfg.INSTR_PER_FETCH*BRAM_WORD_BITS-1:0] btb_ram_wdata_update;
+  btb_prediction_t update_write_data;
+  assign update_write_data.valid = 1'b1;
+  assign update_write_data.target_address = update_i.target_address;
 
-    // output matching prediction
-    for (genvar i = 0; i < CVA6Cfg.INSTR_PER_FETCH; i++) begin : gen_btb_output
-      assign btb_ram_csel_prediction[i] = 1'b1;
-      assign btb_ram_we_prediction[i] = 1'b0;
-      assign btb_ram_wdata_prediction[i*BRAM_WORD_BITS+:BRAM_WORD_BITS] = '0;
-      assign btb_ram_addr_prediction[i*$clog2(NR_ROWS)+:$clog2(NR_ROWS)] = index;
-      assign btb_prediction_o[i] = btb_ram_rdata_prediction[i*BRAM_WORD_BITS+:BRAM_WORD_BITS];
+  if (!CVA6Cfg.FpgaEn) begin : gen_asic_btb  // ASIC TARGET
+
+    btb_prediction_t btb_d[NR_ROWS-1:0][NR_COLUMNS-1:0], btb_q[NR_ROWS-1:0][NR_COLUMNS-1:0];
+
+    for (genvar column = 0; column < NR_COLUMNS; column++) begin : gen_read_column
+      assign lookup_o[column] = btb_q[lookup_row_index][column];
     end
 
-    // -------------------------
-    // Update Branch Prediction
-    // -------------------------
-    // update on a mis-predict
-    always_comb begin : update_branch_predict
-      btb_ram_csel_update = '0;
-      btb_ram_we_update = '0;
-      btb_ram_addr_update = '0;
-      btb_ram_wdata_update = '0;
-
-      if (btb_update_i.valid && !debug_mode_i) begin
-        for (int i = 0; i < CVA6Cfg.INSTR_PER_FETCH; i++) begin
-          if (32'(update_row_index) == i) begin
-            btb_ram_csel_update[i] = 1'b1;
-            btb_ram_we_update[i] = 1'b1;
-            btb_ram_addr_update[i*$clog2(NR_ROWS)+:$clog2(NR_ROWS)] = update_pc;
-            btb_ram_wdata_update[i*BRAM_WORD_BITS+:BRAM_WORD_BITS] = {
-              1'b1, btb_update_i.target_address
-            };
-          end
-        end
-      end
-    end
-
-    for (genvar i = 0; i < CVA6Cfg.INSTR_PER_FETCH; i++) begin : gen_btb_ram
-      SyncDpRam #(
-          .ADDR_WIDTH($clog2(NR_ROWS)),
-          .DATA_DEPTH(NR_ROWS),
-          .DATA_WIDTH(BRAM_WORD_BITS),
-          .OUT_REGS  (0),
-          .SIM_INIT  (1)
-      ) i_btb_ram (
-          .Clk_CI    (clk_i),
-          .Rst_RBI   (rst_ni),
-          //----------------------------
-          .CSelA_SI  (btb_ram_csel_update[i]),
-          .WrEnA_SI  (btb_ram_we_update[i]),
-          .AddrA_DI  (btb_ram_addr_update[i*$clog2(NR_ROWS)+:$clog2(NR_ROWS)]),
-          .WrDataA_DI(btb_ram_wdata_update[i*BRAM_WORD_BITS+:BRAM_WORD_BITS]),
-          .RdDataA_DO(),
-          //-----------------------------
-          .CSelB_SI  (btb_ram_csel_prediction[i]),
-          .WrEnB_SI  (btb_ram_we_prediction[i]),
-          .AddrB_DI  (btb_ram_addr_prediction[i*$clog2(NR_ROWS)+:$clog2(NR_ROWS)]),
-          .WrDataB_DI(btb_ram_wdata_prediction[i*BRAM_WORD_BITS+:BRAM_WORD_BITS]),
-          .RdDataB_DO(btb_ram_rdata_prediction[i*BRAM_WORD_BITS+:BRAM_WORD_BITS])
-      );
-    end
-
-  end else begin : gen_asic_btb  // ASIC TARGET
-
-    // typedef for all branch target entries
-    // we may want to try to put a tag field that fills the rest of the PC in-order to mitigate aliasing effects
-    btb_prediction_t
-        btb_d[NR_ROWS-1:0][CVA6Cfg.INSTR_PER_FETCH-1:0],
-        btb_q[NR_ROWS-1:0][CVA6Cfg.INSTR_PER_FETCH-1:0];
-
-    // output matching prediction
-    for (genvar i = 0; i < CVA6Cfg.INSTR_PER_FETCH; i++) begin : gen_btb_output
-      assign btb_prediction_o[i] = btb_q[index][i];  // workaround
-    end
-
-    // -------------------------
-    // Update Branch Prediction
-    // -------------------------
-    // update on a mis-predict
-    always_comb begin : update_branch_predict
+    always_comb begin : update_btb
       btb_d = btb_q;
-
-      if (btb_update_i.valid && !debug_mode_i) begin
-        btb_d[update_pc][update_row_index].valid = 1'b1;
-        // the target address is simply updated
-        btb_d[update_pc][update_row_index].target_address = btb_update_i.target_address;
+      if (update_en) begin
+        btb_d[update_row_index][update_column_index] = update_write_data;
       end
     end
 
-    // sequential process
     always_ff @(posedge clk_i or negedge rst_ni) begin
       if (!rst_ni) begin
-        // Bias the branches to be taken upon first arrival
-        for (int i = 0; i < NR_ROWS; i++) btb_q[i] <= '{default: 0};
+        for (int unsigned i = 0; i < NR_ROWS; i++) begin
+          for (int unsigned j = 0; j < NR_COLUMNS; j++) begin
+            btb_q[i][j] <= '0;
+          end
+        end
       end else begin
-        // evict all entries
+        // Invalidate every entry
         if (flush_bp_i) begin
-          for (int i = 0; i < NR_ROWS; i++) begin
-            for (int j = 0; j < CVA6Cfg.INSTR_PER_FETCH; j++) begin
+          for (int unsigned i = 0; i < NR_ROWS; i++) begin
+            for (int unsigned j = 0; j < NR_COLUMNS; j++) begin
               btb_q[i][j].valid <= 1'b0;
             end
           end
@@ -188,5 +120,28 @@ module btb #(
         end
       end
     end
+
+  end else begin : gen_fpga_btb  // FPGA TARGETS
+
+    // Read asynchronously, from the registered address of the fetch. One
+    // distributed RAM per column, indexed by row, so an update writes a
+    // single entry.
+    localparam int unsigned RAM_WORD_BITS = $bits(btb_prediction_t);
+
+    for (genvar column = 0; column < NR_COLUMNS; column++) begin : gen_btb_ram
+      AsyncDpRam #(
+          .ADDR_WIDTH(ROW_INDEX_WIDTH),
+          .DATA_DEPTH(NR_ROWS),
+          .DATA_WIDTH(RAM_WORD_BITS)
+      ) i_btb_ram (
+          .Clk_CI   (clk_i),
+          .WrEn_SI  (update_en && update_column_index == COLUMN_INDEX_WIDTH'(column)),
+          .WrAddr_DI(update_row_index),
+          .WrData_DI(update_write_data),
+          .RdAddr_DI(lookup_row_index),
+          .RdData_DO(lookup_o[column])
+      );
+    end
   end
+
 endmodule

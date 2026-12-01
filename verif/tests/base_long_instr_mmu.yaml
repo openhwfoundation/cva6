@@ -1,0 +1,31 @@
+# Custom instructions longer than 32 bits with Sv32: instruction page fault
+# of a long instruction crossing into an unmapped page. vm_long_instr_page_fault
+# needs CustomInstrWidth = 48 or 64, vm_long_instr_page_fault_64
+# CustomInstrWidth = 64. The tests check their own results and run without
+# tandem: the reference model does not know these instructions.
+#
+# Copyright 2026 Thales DIS France SAS
+#
+# Licensed under the Solderpad Hardware Licence, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# SPDX-License-Identifier: Apache-2.0 WITH SHL-2.0
+# You may obtain a copy of the License at https://solderpad.org/licenses/
+
+vm_long_instr_test_config: &vm_long_instr_test_config
+  path_var: TESTS_PATH
+  gcc_opts: "-DXLEN=32 -DTEST_CASE_1=True -static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -I<path_var>/riscv-arch-test/riscv-test-suite/env/ -I<path_var>/riscv-arch-test/riscv-target/spike/ -I<path_var>/custom/sv32 -I<path_var>/custom/long_instr -DLONG_INSTR_WIDTH=48 -Drvtest_mtrap_routine=True -Drvtest_strap_routine=True"
+
+vm_long_instr_64_test_config: &vm_long_instr_64_test_config
+  path_var: TESTS_PATH
+  gcc_opts: "-DXLEN=32 -DTEST_CASE_1=True -static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -I<path_var>/riscv-arch-test/riscv-test-suite/env/ -I<path_var>/riscv-arch-test/riscv-target/spike/ -I<path_var>/custom/sv32 -I<path_var>/custom/long_instr -DLONG_INSTR_WIDTH=64 -Drvtest_mtrap_routine=True -Drvtest_strap_routine=True"
+
+testlist:
+  - test: vm_long_instr_page_fault
+    iterations: 1
+    <<: *vm_long_instr_test_config
+    asm_tests: <path_var>/custom/long_instr/vm_long_instr_page_fault.S
+
+  - test: vm_long_instr_page_fault_64
+    iterations: 1
+    <<: *vm_long_instr_64_test_config
+    asm_tests: <path_var>/custom/long_instr/vm_long_instr_page_fault.S

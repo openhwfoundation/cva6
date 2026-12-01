@@ -55,6 +55,7 @@ package cva6_config_pkg;
       RVZifencei: bit'(1),
       RVZihpm: bit'(1),
       BigEndianEn: bit'(0),
+      CustomInstrWidth: unsigned'(64),
       NrScoreboardEntries: unsigned'(4),
       PerfCounterEn: bit'(0),
       MmuPresent: bit'(0),
@@ -63,7 +64,9 @@ package cva6_config_pkg;
       SoftwareInterruptEn: bit'(0),
       HaltAddress: 64'h800,
       ExceptionAddress: 64'h808,
-      RASDepth: unsigned'(2),
+      RASDepth: unsigned'(1),
+      InstrQueueTargetEntries: unsigned'(4),
+      RASCkptEntries: unsigned'(2),
       BTBEntries: unsigned'(0),
       BPType: config_pkg::PH_BHT,
       BHTEntries: unsigned'(32),
@@ -135,7 +138,7 @@ package cva6_config_pkg;
       DclsEn: bit'(0),
       DclsDelay : unsigned'(1),
       DclsCommonRegfile: bit'(0),
-      DclsCommonBHT: bit'(0)
+      DclsCommonBP: bit'(0)
   };
 
 endpackage

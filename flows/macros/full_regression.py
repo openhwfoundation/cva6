@@ -149,6 +149,9 @@ TARGETS = [
     "summit_toedi",
     "summit_galenstock",
     "summit_dammastock",
+    # Custom instructions of 48 and 64 bits with Sv32: a page fault inside
+    # an instruction, two long instructions in one issue cycle
+    "summit_wildstrubel",
     "summit_oldenhorn",
     "summit_dom",
     "summit_weisshorn",
@@ -202,6 +205,10 @@ TARGETS = [
 #                  RVZiCbom
 #   testlist_sdtrig  Sdtrig
 #   testlist_sdtrig_h  Sdtrig and RVH
+#   base_long_instr  CustomInstrWidth (48-bit custom instructions) and RVC
+#   base_long_instr_64  CustomInstrWidth = 64 (with RVC, the tests also run
+#                  the 48-bit format and compressed instructions)
+#   base_long_instr_mmu  CustomInstrWidth with Sv32
 TESTLISTS = {
     "cv32a60x": ["base_rv32_p", "base_csr", "base_le", "base_obi"],
     "cv32a65x": [
@@ -405,6 +412,7 @@ TESTLISTS = {
         "base_rv32_ma_fetch",
         "base_csr",
         "base_le",
+        "base_long_instr_64",
     ],
     "summit_pizpalue": [
         "base_rv32_p",
@@ -426,6 +434,8 @@ TESTLISTS = {
         "base_zcmt",
         "base_le",
         "testlist_sdtrig",
+        "base_long_instr",
+        "base_long_instr_64",
     ],
     "summit_galenstock": [
         "base_rv32_p",
@@ -436,6 +446,21 @@ TESTLISTS = {
         "base_le",
         "dcache_ecc",
         "testlist_sdtrig",
+        "base_long_instr",
+    ],
+    "summit_wildstrubel": [
+        "base_rv32_p",
+        "base_rv32_ma_fetch",
+        "base_rv32_fp_p",
+        "base_rv32_v",
+        "base_rv32_mmu",
+        "base_pmp",
+        "base_csr",
+        "base_le",
+        "base_obi",
+        "base_long_instr",
+        "base_long_instr_64",
+        "base_long_instr_mmu",
     ],
     "summit_dammastock": [
         "base_rv32_p",
@@ -455,6 +480,7 @@ TESTLISTS = {
         "base_be",
         "base_obi",
         "testlist_sdtrig",
+        "base_long_instr",
     ],
     "summit_dom": [
         "base_rv64_p",
@@ -492,6 +518,8 @@ TESTLISTS = {
         "base_zicbom_h",
         "dcache_wt",
         "testlist_sdtrig_h",
+        "base_long_instr",
+        "base_long_instr_64",
     ],
     "summit_matterhorn": [
         "base_rv64_p",
@@ -608,6 +636,8 @@ TESTLISTS = {
         "base_le",
         "base_obi",
         "testlist_sdtrig_h",
+        "base_long_instr",
+        "base_long_instr_64",
     ],
     "summit_grandparadis": [
         "base_rv64_p",
@@ -697,6 +727,12 @@ SIM_CYCLE_TIMEOUT = 200000
 # their environment builds the page tables and walks every page before the
 # test, through the MMU and the memory stalls. Twice the longest that passes.
 SIM_CYCLE_TIMEOUT_V = 600000
+
+# Cycle budget of the riscv-dv generated tests: their length depends on the
+# generator seed, drawn at random in each run. A sub-program test can call
+# its sub-programs hundreds of times and run about 200 000 cycles under the
+# memory stalls of the OBI agent.
+SIM_CYCLE_TIMEOUT_GEN = 300000
 
 # Benchmarks are long: they keep the default recipe timeout
 BENCHMARK_SIM_TIMEOUT = 3000
@@ -1266,12 +1302,13 @@ def _job_testlist_compile(target, testlists, quiet):
         raise JobFailure(f"failed testlist(s): {', '.join(failed)}")
 
 
-def _job_testlist_run(target, testlists, tandem, quiet):
+def _job_testlist_run(target, testlists, tandem, quiet, cycle_timeout=None):
     """
     Run the given testlists of the target, one testlist after the other.
 
     `tandem` compares every test with Spike: needed by the tests that do
-    not check their own result (the generated ones).
+    not check their own result (the generated ones). `cycle_timeout`
+    overrides the cycle budget of every testlist.
     """
     failed = []
     for testlist in testlists:
@@ -1294,9 +1331,8 @@ def _job_testlist_run(target, testlists, tandem, quiet):
                 run_opts=[],
                 uvm_seed=str(random.getrandbits(31)),
                 sim_timeout=SIM_TIMEOUT,
-                cycle_timeout=(
-                    SIM_CYCLE_TIMEOUT_V if name.endswith("_v") else SIM_CYCLE_TIMEOUT
-                ),
+                cycle_timeout=cycle_timeout
+                or (SIM_CYCLE_TIMEOUT_V if name.endswith("_v") else SIM_CYCLE_TIMEOUT),
                 quiet=quiet,
             )
         except JobFailure:
@@ -1534,6 +1570,7 @@ def _add_uvm_regression(scheduler, target, elab_job, deps_job, fpga, altera, qui
                 testlists=[generated],
                 tandem=True,
                 quiet=quiet,
+                cycle_timeout=SIM_CYCLE_TIMEOUT_GEN,
             ),
             target_dir / "simulation" / "sim_rtl" / Path(generated).stem,
             deps=[elab_job, gen_compile],

@@ -162,7 +162,6 @@ package ariane_pkg;
 
   // leave as is (fails with >8 entries and wider fetch width)
   localparam int unsigned FETCH_FIFO_DEPTH = 4;
-  localparam int unsigned FETCH_ADDR_FIFO_DEPTH = 2;
 
   typedef enum logic [2:0] {
     NoCF,    // No control flow prediction
@@ -887,6 +886,35 @@ package ariane_pkg;
     end
     return gppn;
   endfunction : make_gppn
+
+  // ----------------------
+  // Instruction size
+  // ----------------------
+  // Size of the instruction whose first 16 bits are first_bits, as its number
+  // of MIN_INSTR_WIDTH fragments minus one. The frontend and the PC arithmetic
+  // of the backend both use it, so they agree on where an instruction ends.
+  // The 16-bit (with C), 32-bit and, up to CustomInstrWidth, the 48-bit and
+  // 64-bit length encodings are implemented. Any other length is sized as 32
+  // bits: the decoder finds its opcode illegal and raises the illegal
+  // instruction exception. A custom length encoding is added here: the
+  // realigner sizes every instruction with this function only.
+  function automatic int unsigned instr_fragsize_m1(config_pkg::cva6_cfg_t Cfg,
+                                                    logic [15:0] first_bits);
+    int unsigned bits;
+    if (first_bits[1:0] != 2'b11) bits = 16;
+    else if (first_bits[4:2] != 3'b111) bits = 32;
+    else if (first_bits[5] == 1'b0) bits = 48;
+    else if (first_bits[6] == 1'b0) bits = 64;
+    else bits = 32;
+    if (bits == 16 && !Cfg.RVC) bits = 32;
+    if (bits > Cfg.CustomInstrWidth && bits > 32) bits = 32;
+    return bits / Cfg.MIN_INSTR_WIDTH - 1;
+  endfunction
+
+  // Size in bytes of an instruction of fragsize_m1 + 1 fragments
+  function automatic int unsigned instr_bytes(config_pkg::cva6_cfg_t Cfg, int unsigned fragsize_m1);
+    return (fragsize_m1 + 1) * (Cfg.MIN_INSTR_WIDTH / 8);
+  endfunction
 
   // ----------------------
   // Helper functions

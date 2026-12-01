@@ -84,6 +84,10 @@
      - ``bit``
      - Big endian data accesses: mstatus.MBE, SBE and UBE are writable
 
+   * - ``CustomInstrWidth``
+     - ``int unsigned``
+     - Length in bits of the longest custom instruction supported, in the standard 48-bit or 64-bit length encoding: 0 (none), 48 (needs RVC) or 64. Instructions longer than it are illegal.
+
    * - ``RVF``
      - ``bit``
      - Floating Point
@@ -174,7 +178,7 @@
 
    * - ``NrNonIdempotentRules``
      - ``int unsigned``
-     - PMA non idempotent rules number
+     - Number of PMA non-idempotent regions. A load from one waits to be non-speculative. The fetch is speculative: no execute region may overlap a non-idempotent one.
 
    * - ``NonIdempotentAddrBase``
      - ``logic [NrMaxRules-1:0][63:0]``
@@ -354,7 +358,14 @@
 
    * - ``RASDepth``
      - ``int unsigned``
-     - Return address stack depth
+     - Return address stack entries, at least 1. Calls nested deeper than RASDepth overwrite the oldest return addresses.
+
+   * - ``InstrQueueTargetEntries``
+     - ``int unsigned``
+     - Predicted taken instructions the instruction queue holds at once, one target address each: from 1 to the depth of the queue. While all are used, the next predicted taken instruction waits.
+   * - ``RASCkptEntries``
+     - ``int unsigned``
+     - Return address stack checkpoints: 0 or a power of 2 from 2. Each call or return not yet resolved holds one, used to restore the stack if it is mispredicted; while none is free, the next call or return waits. With 0, the stack is not restored after a misprediction.
 
    * - ``BTBEntries``
      - ``int unsigned``
@@ -404,6 +415,6 @@
      - ``bit``
      - TO_BE_COMPLETED
 
-   * - ``DclsCommonBHT``
+   * - ``DclsCommonBP``
      - ``bit``
-     - TO_BE_COMPLETED
+     - With DclsEn, one branch predictor of the frontend (BHT, BTB, RAS) is shared by the two cores: the main core drives it, the shadow core receives its outputs DclsDelay cycles later.

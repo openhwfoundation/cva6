@@ -76,27 +76,28 @@ module zcmt_decoder #(
   assign ypb_zcmt_req_o.access_type = 1'b1;  //1 = data
 
   always_comb begin
-    state_d                 = state_q;
-    illegal_instr_o         = 1'b0;
-    instr_o                 = instr_i;
-    is_compressed_o         = is_zcmt_instr_i || is_compressed_i;
-    fetch_stall_o           = '0;
-    jump_address_o          = '0;  // cache request port
-    req_addr_d              = req_addr_q;
-    drop_d                  = drop_q;
-    ypb_zcmt_req_o.paddr    = CVA6Cfg.PLEN'(req_addr_q);
-    ypb_zcmt_req_o.preq     = 1'b0;
-    ypb_zcmt_req_o.we       = 1'b0;
+    state_d                        = state_q;
+    illegal_instr_o                = 1'b0;
+    instr_o                        = instr_i;
+    is_compressed_o                = is_zcmt_instr_i || is_compressed_i;
+    fetch_stall_o                  = '0;
+    jump_address_o                 = '0;  // cache request port
+    req_addr_d                     = req_addr_q;
+    drop_d                         = drop_q;
+    ypb_zcmt_req_o.paddr           = CVA6Cfg.PLEN'(req_addr_q);
+    ypb_zcmt_req_o.preq            = 1'b0;
+    ypb_zcmt_req_o.we              = 1'b0;
     // One XLEN-bit table entry
-    ypb_zcmt_req_o.be       = '1;
-    ypb_zcmt_req_o.size     = CVA6Cfg.IS_XLEN64 ? 2'b11 : 2'b10;
-    ypb_zcmt_req_o.wdata    = '0;
-    ypb_zcmt_req_o.rready   = '1;
-    ypb_zcmt_req_o.aid      = 1'b0;
-    ypb_zcmt_req_o.kill_req = 1'b0;
-    ypb_zcmt_req_o.vreq     = 1'b0;
-    ypb_zcmt_req_o.atop     = ariane_pkg::AMO_NONE;
-    ypb_zcmt_req_o.cbo_op   = ariane_pkg::CBO_NONE;
+    ypb_zcmt_req_o.be              = '1;
+    ypb_zcmt_req_o.size            = CVA6Cfg.IS_XLEN64 ? 2'b11 : 2'b10;
+    ypb_zcmt_req_o.wdata           = '0;
+    ypb_zcmt_req_o.rready          = '1;
+    ypb_zcmt_req_o.aid             = 1'b0;
+    ypb_zcmt_req_o.flush_inflight  = 1'b0;
+    ypb_zcmt_req_o.flush_presented = 1'b0;
+    ypb_zcmt_req_o.vreq            = 1'b0;
+    ypb_zcmt_req_o.atop            = ariane_pkg::AMO_NONE;
+    ypb_zcmt_req_o.cbo_op          = ariane_pkg::CBO_NONE;
     unique case (state_q)
       IDLE: begin
         fetch_stall_o = 1'b0;
