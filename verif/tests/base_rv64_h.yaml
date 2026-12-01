@@ -20,6 +20,8 @@
 #     - mprv-mpv-mpp-m: with MPRV=1 and MPP=M, a load or store is not
 #       translated, also when MPV=1.
 #     - mprv-mpv-all-cases: each row of the MPRV table, with SUM and MXR.
+#     - stvec-vectored-entry: in Vectored mode, an interrupt enters at the
+#       BASE read back from stvec or vstvec, plus 4 times the cause.
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -90,3 +92,7 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/mprv-mpv-all-cases-rv64.S
+  - test: stvec-vectored-entry
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/stvec-vectored-entry-rv64.S
