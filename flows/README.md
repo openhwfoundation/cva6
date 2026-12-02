@@ -400,8 +400,9 @@ recipes that need it fail, not the others.
 ./cook.py self-check
 ```
 
-It reports which tools are in `PATH`, the Spike install, the submodules, the
-external test suites and the configuration files, and fails only when none of
+It reports which tools are in `PATH`, the Spike install, the submodules and
+whether their patches are applied, the external test suites and the
+configuration files, and fails only when none of
 `vcs`, `xrun`, `vsim` or `verilator` is found: the flows offer four simulators
 and several optional steps, so a missing one is not an error by itself.
 
@@ -2270,16 +2271,36 @@ Two things:
   upstream yet lives here as a patch rather than as a commit in the
   submodule, and its pointer keeps tracking upstream.
 
-Applying a patch is idempotent, so the recipe can be run repeatedly: a
-patch already in place is skipped. A submodule that is not initialised is
-an environment error telling you to run `git submodule update --init
---recursive`.
+The patches of a submodule are a series, applied in their declared order:
+each one applies on top of the previous ones, so two patches may touch the
+same lines and each upstream pull request can keep its own patch. The series
+applied is recorded at the end of the `.gitignore` of the submodule, a
+tracked file: a checkout that drops the patches drops the record too.
 
-Every other `cook.py` command first checks, with `git apply --reverse
---check`, that these patches are in place, and stops with the list of the
-missing ones otherwise: a pull that brings a new patch is never used
-unpatched. `self-check` and `full-regression`, which runs this recipe first,
-skip the check.
+The series is only applied on the commit of the submodule recorded by CVA6,
+with no change in its tracked files, so the result is always known. A
+recorded series is skipped, so the recipe can be run repeatedly. In any
+other state (a pull that bumped the submodule or changed the patches, or
+changes in the submodule), the recipe changes nothing and prints the
+commands that reset the submodule, which drop its changes:
+
+```bash
+git -C verif/core-v-verif checkout -- .
+git submodule update -- verif/core-v-verif
+./cook.py git-dependencies
+```
+
+Once the series is recorded, changes and commits of your own on top of it
+are left alone. A submodule that is not initialised is an
+environment error telling you to run `git submodule update --init
+--recursive`. Every situation after a clone, a pull or a change in a
+submodule, and what to type: [tutorials/developer/submodule_patches.md](../tutorials/developer/submodule_patches.md).
+
+`git-dependencies` is a prerequisite of every other `cook.py` command,
+which first checks this record and otherwise stops with `Run first:
+./cook.py git-dependencies`: a clone or a pull is never used unpatched.
+`self-check` and `full-regression`, which runs this recipe first, skip the
+check.
 
 **Optional:**
 - `-r, --repo TEXT` - Install only this dependency, repeatable (default: all)
@@ -2304,7 +2325,8 @@ skip the check.
 
 To declare a patch on a submodule, add it to `flows/repo_config/dependencies.yml` with the
 reason it exists and what to watch for upstream, so it can be dropped once
-the fix lands there:
+the fix lands there. Keep one patch per upstream pull request, generated on
+top of the patches listed before it:
 
 ```yaml
 submodule_patches:
@@ -2315,6 +2337,26 @@ submodule_patches:
     reason: >
       Why the patch is needed, and what to watch for upstream.
 ```
+
+To generate a new patch on top of the series, commit the patched state in a
+scratch branch of the submodule, make the change and take its diff:
+
+```bash
+cd verif/core-v-verif                 # patched by git-dependencies
+pinned=$(git rev-parse HEAD)
+git switch -c scratch && git commit -qam "patch series"
+# ... make the change ...
+git diff > ../patches/core-v-verif-new-fix.patch
+# back to the submodule commit, keeping the patched files
+git checkout --detach && git reset $pinned && git branch -D scratch
+```
+
+A patch must not touch `.gitignore`, which holds the record.
+
+When the submodule is bumped, drop the patches merged upstream from the
+list in the same commit, and regenerate the remaining ones on the new
+submodule commit if they no longer apply. Then reset the submodule and run
+`git-dependencies` again, with the commands above.
 
 ---
 
