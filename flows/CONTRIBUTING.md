@@ -81,9 +81,12 @@ CVA6_ROOT_DIR/
 │   │   ├── rtl_config.py        # rtl_cfg_pkg.sv parser
 │   │   ├── target_config.py     # config/target/<target>/ accessors
 │   │   └── uart_boot.py         # Serial console boot watch
-│   └── config/                  # Configuration (customize for your env)
-│       ├── compiler.yml         # Toolchain configuration
-│       └── techno.yml           # Technology configuration
+│   ├── config/                  # Site configuration, $CONFIG_DIR (customize for your env)
+│   │   ├── setenv.sh            # Tools in PATH
+│   │   ├── compiler.yml         # Toolchain configuration
+│   │   └── techno.yml           # Technology configuration
+│   └── repo_config/             # Repository configuration
+│       └── dependencies.yml     # External repositories and submodule patches
 └── build/                       # Build directory (generated)
 ```
 

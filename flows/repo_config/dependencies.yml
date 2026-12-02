@@ -35,8 +35,7 @@
 #         dropped once the fix lands there.
 #
 # This keeps a fix that is not merged upstream yet out of the submodule history,
-# so its pointer keeps tracking upstream. The submodule_patches section is
-# always read from this file of the repository, never from $CONFIG_DIR.
+# so its pointer keeps tracking upstream.
 
 submodule_patches:
   verif/core-v-verif:
@@ -125,5 +124,5 @@ riscv-arch-test:
   post_install:
     # Copy Spike arch_test_target definitions to riscv-target subdirectory
     # Uses: $SPIKE_PATH/riscv-isa-sim/arch_test_target
-    # SPIKE_PATH is defined in flows/config/setenv.sh
+    # SPIKE_PATH is defined in $CONFIG_DIR/setenv.sh
     copy_spike_target: true

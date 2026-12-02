@@ -1,5 +1,5 @@
 #Cook
-export CONFIG_DIR=/config_cook_path/cook #shared config directory (techno.yml compile.yml setenv.sh)
+export CONFIG_DIR=/config_cook_path/cook #shared config directory (techno.yml compiler.yml setenv.sh)
 #Spike
 export SPIKE_PATH=/spike_path/spike #shared root directory of spike installation
 export NUM_JOBS=24

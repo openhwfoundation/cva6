@@ -341,15 +341,18 @@ is reported by the recipe needing it, when it needs it.
 
 ### Configuration Files
 
-Four files, all read from `$CONFIG_DIR` (default: `flows/config/`):
+The configuration is split in two directories:
 
-- **`setenv.sh`** - where the tools are (required, see below)
-- **`compiler.yml`** - toolchain configurations (required)
-- **`techno.yml`** - technology libraries for synthesis
-- **`dependencies.yml`** - external git repositories (the submodule patches
-  are always read from `flows/config/dependencies.yml` of the repository)
+- **`$CONFIG_DIR`** (default: `flows/config/`) - the site configuration,
+  shared by every checkout of the repository:
+  - **`setenv.sh`** - where the tools are (required, see below)
+  - **`compiler.yml`** - toolchain configurations (required)
+  - **`techno.yml`** - technology libraries for synthesis
+- **`flows/repo_config/`** - the configuration of the repository:
+  - **`dependencies.yml`** - external git repositories and the patches
+    applied on them and on the submodules
 
-The three `.yml` are read by the recipes themselves; `setenv.sh` is a shell
+The `.yml` files are read by the recipes themselves; `setenv.sh` is a shell
 script **you** source before calling `cook.py`.
 
 The versions shipped in `flows/config/` are templates with placeholder paths.
@@ -372,7 +375,7 @@ missing. `setenv.sh` is what puts them there, by sourcing the bashrc of each
 tool:
 
 ```sh
-export CONFIG_DIR=/path/to/config          # where the four files live
+export CONFIG_DIR=/path/to/config          # where the site files live
 export SPIKE_PATH=/path/to/spike           # shared Spike install root
 export NUM_JOBS=24                         # parallelism of the tool builds
 export SYN_VCS_BASHRC=/path/to/vcs/setup/bashrc
@@ -2257,13 +2260,12 @@ Install the external test repositories and patch the Git submodules.
 
 Two things:
 
-- **clone** the external test repositories of `$CONFIG_DIR/dependencies.yml`
+- **clone** the external test repositories of `flows/repo_config/dependencies.yml`
   (riscv-tests, riscv-compliance, riscv-arch-test, riscv-pk, zephyr) at the pinned commit and apply their patches. These are
   *not* submodules: an existing destination is left untouched unless
   `--force` is passed;
-- **patch the Git submodules** listed under `submodule_patches` of
-  `flows/config/dependencies.yml` in the repository, whatever `$CONFIG_DIR`
-  holds: the patches come with the code they fix. They are
+- **patch the Git submodules** listed under `submodule_patches` of the same
+  file: the patches come with the code they fix. They are
   checked out by `git submodule update`, so a fix that is not merged
   upstream yet lives here as a patch rather than as a commit in the
   submodule, and its pointer keeps tracking upstream.
@@ -2300,7 +2302,7 @@ skip the check.
 ./cook.py git-dependencies --repo riscv-tests --force
 ```
 
-To declare a patch on a submodule, add it to `flows/config/dependencies.yml` with the
+To declare a patch on a submodule, add it to `flows/repo_config/dependencies.yml` with the
 reason it exists and what to watch for upstream, so it can be dropped once
 the fix lands there:
 

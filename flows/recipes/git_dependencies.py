@@ -79,11 +79,10 @@ def submodule_patches(repo_dir):
     """
     Patches of the Git submodules, `(submodule, patch file, directory)`.
 
-    Read from flows/config/dependencies.yml of the repository, never from
-    $CONFIG_DIR: the patches come with the code they fix, so a site copy of
-    the file would miss the ones added since it was made.
+    Read from flows/repo_config/dependencies.yml of the repository: the
+    patches come with the code they fix.
     """
-    config_file = repo_dir / "flows" / "config" / "dependencies.yml"
+    config_file = repo_dir / "flows" / "repo_config" / "dependencies.yml"
     with config_file.open("r") as f:
         declared = (yaml.safe_load(f) or {}).get("submodule_patches") or {}
     patches = []
@@ -173,10 +172,10 @@ def git_dependencies(
     Install external Git dependencies for CVA6 verification.
 
     This recipe clones external test repositories (riscv-tests, riscv-compliance, riscv-arch-test)
-    as defined in flows/config/dependencies.yml. These are NOT Git submodules.
+    as defined in flows/repo_config/dependencies.yml. These are NOT Git submodules.
 
     It also applies the patches declared under submodule_patches of the
-    repository flows/config/dependencies.yml on the Git submodules, which are
+    same file on the Git submodules, which are
     checked out by `git submodule update`. Those patches
     carry fixes that are not merged upstream yet, so the submodule pointer keeps
     tracking upstream. Applying them is idempotent: a patch already in place is
@@ -210,8 +209,7 @@ def git_dependencies(
     report.step("Loading dependencies configuration")
 
     repo_dir = Path.cwd()
-    config_dir = Path(os.getenv("CONFIG_DIR", repo_dir / "flows" / "config"))
-    config_file = config_dir / "dependencies.yml"
+    config_file = repo_dir / "flows" / "repo_config" / "dependencies.yml"
     if not config_file.exists():
         report.error_exit(f"Configuration file not found: {config_file}", env=True)
 
@@ -224,8 +222,8 @@ def git_dependencies(
     if not dependencies:
         report.error_exit("No dependencies found in configuration file", env=True)
 
-    # submodule_patches is not a repository to clone: it is read from the
-    # repository at the end of the recipe, whatever $CONFIG_DIR holds
+    # submodule_patches is not a repository to clone: it is applied at the
+    # end of the recipe
     clonable = {k: v for k, v in dependencies.items() if k != "submodule_patches"}
 
     report.success(f"Loaded {len(clonable)} dependency definitions")

@@ -100,7 +100,7 @@ git submodule update --init --recursive
 
 # Patch the submodules and clone the external test suites (riscv-tests, ...).
 # Required: cook.py stops while a submodule patch of
-# flows/config/dependencies.yml is not applied. Run it again after a pull.
+# flows/repo_config/dependencies.yml is not applied. Run it again after a pull.
 ./cook.py git-dependencies
 
 # Install Spike ISA simulator (requires: gcc, g++, device-tree-compiler, libboost-dev)
