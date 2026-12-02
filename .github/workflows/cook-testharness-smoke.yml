@@ -5,9 +5,9 @@ on:
   # Manual runs require this workflow to exist on the repository's default branch.
   workflow_dispatch: {}
   push:
-    branches: [master_candidate]
+    branches: [main]
   pull_request:
-    branches: [master_candidate]
+    branches: [main]
 permissions:
   contents: read
 concurrency:
