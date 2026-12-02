@@ -24,6 +24,8 @@
 #       BASE read back from stvec or vstvec, plus 4 times the cause.
 #     - lr-guest-page-fault: LR raises a load guest page fault on an invalid
 #       guest physical address (the targets with RVH have RVA).
+#     - hfence-rd-non-zero: in VS-mode an HFENCE with rd != 0 is an illegal
+#       instruction, a well-formed one a virtual instruction.
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -104,3 +106,8 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/amo/lr_guest_page_fault_rv64.S
+
+  - test: hfence-rd-non-zero
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/hfence-rd-non-zero-rv64.S
