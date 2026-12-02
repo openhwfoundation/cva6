@@ -118,4 +118,12 @@ module amo_buffer #(
       .pop_i     (ypb_amo_rsp_i.rvalid && ypb_amo_req_o.rready)
   );
 
+  //pragma translate_off
+  // An AMO in flight is the instruction at commit, which waits for its response:
+  // rready stays high and the AMO is not flushed until the response comes.
+  amo_sent_implies_commit_assert :
+  assert property (@(posedge clk_i) disable iff (!rst_ni) amo_sent_q |-> amo_valid_commit_i)
+  else $error("[amo_buffer] AMO in flight while the commit stage no longer waits for it");
+  //pragma translate_on
+
 endmodule
