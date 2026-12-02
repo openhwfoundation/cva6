@@ -11,6 +11,8 @@
 #   Zkn tests, for the cv64 targets with ZKN.
 #     - aes64ks1i-slot1: aes64ks1i takes its round number from its own
 #       encoding in either issue slot.
+#     - aes64ks1i-rnum: a reserved round number of aes64ks1i is an illegal
+#       instruction.
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -24,3 +26,8 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/aes64ks1i-slot1-rv64.S
+
+  - test: aes64ks1i-rnum
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/aes64ks1i-rnum-rv64.S
