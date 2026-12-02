@@ -45,6 +45,7 @@ submodule_patches:
       - "verif/patches/core-v-verif-axi-amo-synchronizer.patch"
       - "verif/patches/core-v-verif-obi-assert-aid-queue-depth.patch"
       - "verif/patches/core-v-verif-obi-assert-outstanding-counter.patch"
+      - "verif/patches/core-v-verif-obi-slave-rvalid-until-rready.patch"
       - "verif/patches/core-v-verif-tandem-isa-from-config.patch"
       - "verif/patches/core-v-verif-axi5-atomic-read-data.patch"
       - "verif/patches/core-v-verif-axi5-exclusive-monitor.patch"
@@ -62,6 +63,9 @@ submodule_patches:
       outstanding address phase (R-5) with a 4-bit counter, which wraps to 0
       at 16 outstanding transactions and then reports a valid response as an
       error; the store port reaches that. The patch makes the counter an int.
+      The OBI slave driver drops rvalid after one cycle whatever rready, which
+      breaks R-4.1.2 from OBI 1.2 on; the patch holds the response phase until
+      rready.
       The Spike tandem replaces the ISA string of the configuration file of
       the target by one built from the base extensions of the core: with
       Zcmp, Zcmt and F but no D, Spike decodes cm.* as the c.fsdsp they
