@@ -26,7 +26,7 @@ The core does not depend on `corev_apu/`. See the
 
 Some fixes are not merged upstream yet. They are kept as patches in
 `verif/patches/` and listed under `submodule_patches` in
-[flows/config/dependencies.yml](../../flows/config/dependencies.yml). One of
+[flows/repo_config/dependencies.yml](../../flows/repo_config/dependencies.yml). One of
 them patches the HPDcache (`core/cache_subsystem/hpdcache`).
 
 If you take the RTL from this repository, run:

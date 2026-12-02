@@ -44,7 +44,7 @@ This step is **mandatory**, after the clone and after every `git pull`.
 It does two things:
 
 - it applies the patches of the submodules listed under `submodule_patches`
-  in [flows/config/dependencies.yml](../flows/config/dependencies.yml).
+  in [flows/repo_config/dependencies.yml](../flows/repo_config/dependencies.yml).
   The patch files are in `verif/patches/`; today they patch
   `verif/core-v-verif` and the HPDcache (`core/cache_subsystem/hpdcache`);
 - it clones the external test suites (riscv-tests, riscv-arch-test,
