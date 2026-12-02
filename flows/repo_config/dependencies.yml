@@ -46,11 +46,14 @@ submodule_patches:
       - "verif/patches/core-v-verif-obi-assert-aid-queue-depth.patch"
       - "verif/patches/core-v-verif-obi-assert-outstanding-counter.patch"
       - "verif/patches/core-v-verif-tandem-isa-from-config.patch"
+      - "verif/patches/core-v-verif-axi5-atomic-read-data.patch"
+      - "verif/patches/core-v-verif-axi5-exclusive-monitor.patch"
     reason: >
       uvma_axi_amo_synchronizer passes the memory value between the read and the
       write halves of an atomic through a non persistent SystemVerilog event.
       When the read half runs first the notification is lost, the write half
-      blocks and the AXI slave never sends the B response, which hangs the core.
+      blocks and the AXI slave never sends the B response, which hangs the core
+      (openhwfoundation/core-v-verif#2760).
       The OBI assertion module checks that rid mirrors aid (R-9) with a 4-entry
       aid queue indexed by 5-bit pointers: from the fifth transaction on, writes
       land out of range and reads return 0, so a nonzero rid is reported as an
@@ -63,6 +66,14 @@ submodule_patches:
       the target by one built from the base extensions of the core: with
       Zcmp, Zcmt and F but no D, Spike decodes cm.* as the c.fsdsp they
       overlap. The patch keeps the ISA string of the configuration file.
+      The read data of an atomic transaction, which has no AR, is counted as a
+      read by the AXI agent, which drives its per-ID counters negative and
+      stops the simulation (openhwfoundation/core-v-verif#2764).
+      The exclusive monitor of the AXI agent breaks a reservation on every
+      write, the exclusive write itself included, so a valid LR/SC pair
+      fails; the patch keeps it for the exclusive write only, which then
+      releases it (AXI A7.2.3) (openhwfoundation/core-v-verif#2765).
+      Generated on top of #2760, which touches the neighbouring lines.
       All are still present on core-v-verif master: drop each patch once
       fixed upstream.
   core/cache_subsystem/hpdcache:
