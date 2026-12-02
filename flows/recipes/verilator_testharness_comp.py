@@ -223,7 +223,12 @@ def verilator_testharness_comp(
     if trace_mode == TraceMode.fast:
         verilator_cmd += ["--trace", "--trace-structs", "+define+VM_TRACE"]
     elif trace_mode == TraceMode.compact:
-        verilator_cmd += ["--trace-fst", "--trace-structs", "+define+VM_TRACE", "+define+VM_TRACE_FST"]
+        verilator_cmd += [
+            "--trace-fst",
+            "--trace-structs",
+            "+define+VM_TRACE",
+            "+define+VM_TRACE_FST",
+        ]
     verilator_cmd += [
         "--top-module",
         "ariane_testharness",
