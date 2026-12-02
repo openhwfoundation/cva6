@@ -445,11 +445,11 @@ module ex_stage
       .rst_ni,
       // Mispredicted branches cancel the slot-1 instruction issued with them. Abort it in mult too.
       .flush_i        (flush_i | (CVA6Cfg.SpeculativeSb && resolved_branch_o.valid && resolved_branch_o.is_mispredict && mult_valid_i[CVA6Cfg.NrIssuePorts-1])),
-      .mult_valid_i   (|mult_valid_i),
-      .fu_data_i      (mult_data),
-      .result_o       (mult_result),
-      .mult_valid_o   (mult_valid),
-      .mult_ready_o   (mult_ready),
+      .mult_valid_i(|mult_valid_i),
+      .fu_data_i(mult_data),
+      .result_o(mult_result),
+      .mult_valid_o(mult_valid),
+      .mult_ready_o(mult_ready),
       .mult_trans_id_o(mult_trans_id)
   );
 

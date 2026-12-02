@@ -170,7 +170,8 @@ module fpu_wrap
         2'b01:   fpu_dstfmt_d = fpu_vec_op_d ? fpnew_pkg::FP16ALT : fpnew_pkg::FP64;
         // FP16 or FP16ALT (scalar)
         2'b10: begin
-          if (CVA6Cfg.XF16ALT && !fpu_vec_op_d && fpu_rm_i == 3'b101) fpu_dstfmt_d = fpnew_pkg::FP16ALT;
+          if (CVA6Cfg.XF16ALT && !fpu_vec_op_d && fpu_rm_i == 3'b101)
+            fpu_dstfmt_d = fpnew_pkg::FP16ALT;
           else fpu_dstfmt_d = fpnew_pkg::FP16;
         end
         // FP8
