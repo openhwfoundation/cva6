@@ -213,7 +213,10 @@ module store_unit
       translation_req_o = 1'b1;
       if (!CVA6Cfg.MmuPresent || !stall_translation) begin
         if (CVA6Cfg.RVA && instr_is_amo) begin
-          if (amo_buffer_ready) begin
+          // With an MMU the AMO enters the 1-deep AMO buffer one cycle after
+          // it is accepted (amo_buffer_valid_q): the buffer still reads empty
+          // in that cycle, so a second AMO must wait for the push.
+          if (amo_buffer_ready && !(CVA6Cfg.MmuPresent && amo_buffer_valid_q)) begin
             pop_st_o = 1'b1;
             amo_buffer_valid_d = !flush_i;
             // RETIRE STORE NO MMU
