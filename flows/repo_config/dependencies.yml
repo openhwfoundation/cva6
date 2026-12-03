@@ -35,7 +35,9 @@
 #         dropped once the fix lands there.
 #
 # This keeps a fix that is not merged upstream yet out of the submodule history,
-# so its pointer keeps tracking upstream.
+# so its pointer keeps tracking upstream. The patches of a submodule are applied
+# in their order, each one on top of the previous ones: keep one patch per
+# upstream pull request, generated on top of the patches listed before it.
 
 submodule_patches:
   verif/core-v-verif:
