@@ -126,8 +126,8 @@ testlist:
       -fvisibility=hidden
       -nostdlib
       -nostartfiles
-      ../tests/custom/common/crt.S
-      -I../tests/custom/env
-      -I../tests/custom/common
-      -T ../../config/gen_from_riscv_config/linker/link.ld
+      <path_var>/custom/common/crt.S
+      -I<path_var>/custom/env
+      -I<path_var>/custom/common
+      -Tconfig/gen_from_riscv_config/linker/link.ld
       -lgcc
