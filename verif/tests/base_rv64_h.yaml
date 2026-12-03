@@ -22,6 +22,8 @@
 #     - mprv-mpv-all-cases: each row of the MPRV table, with SUM and MXR.
 #     - stvec-vectored-entry: in Vectored mode, an interrupt enters at the
 #       BASE read back from stvec or vstvec, plus 4 times the cause.
+#     - lr-guest-page-fault: LR raises a load guest page fault on an invalid
+#       guest physical address (the targets with RVH have RVA).
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -92,7 +94,13 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/mprv-mpv-all-cases-rv64.S
+
   - test: stvec-vectored-entry
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/stvec-vectored-entry-rv64.S
+
+  - test: lr-guest-page-fault
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/amo/lr_guest_page_fault_rv64.S
