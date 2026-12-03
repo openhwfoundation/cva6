@@ -23,6 +23,7 @@ import shutil
 import stat
 
 import typer
+import yaml
 
 from flows.utils.autocompletion import (
     CompMode,
@@ -313,10 +314,21 @@ def verilator_testharness_run(
 
     if tandem_enabled:
         try:
+            with tandem_report.open(encoding="utf-8") as stream:
+                native = yaml.safe_load(stream)
+            if not isinstance(native, dict):
+                raise ValueError("expected a YAML mapping")
+
+            count = native.get("instr_count")
+            if isinstance(count, str) and re.fullmatch(r"0[xX] *[0-9a-fA-F]+", count):
+                count = int(count.replace(" ", ""), 16)
+            if type(count) is not int or count <= 0:
+                raise ValueError("live tandem requires a positive instr_count")
+
             if analyze_tandem_report(tandem_report, report, blocking=True):
                 passed = False
-        except OSError as error:
-            report.error(f"Cannot read tandem report: {error}")
+        except (OSError, ValueError, yaml.YAMLError) as error:
+            report.error(f"Cannot verify live tandem report: {error}")
             passed = False
 
     # ==========================================================
