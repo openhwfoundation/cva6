@@ -1,6 +1,7 @@
 # Contributing
 
 New motivated Contributors are always welcome.
+If you are new to open-source projects, please have a look at the Eclipse Foundation's [How To Contribute](https://www.eclipse.org/contribute/) page.
 
 Note that Contributors are required to be covered by an [Eclipse Contributor Agreement](https://www.eclipse.org/legal/ECA.php).
 If a pull request has been open with no ECA for more than 24 hours, we consider it as either an automated pull request, which is not allowed, or an unmotivated pull request, which is rejected.
@@ -20,7 +21,7 @@ At the same time, we'd like to continue integrating some new contributions to ke
 This comes with constraints to ensure that new contributions do not put the industrial project at risk.
 
 Past experience indicates that a workplan shared early with the CVA6 project team and regular synchronization improves the project's ability to integrate major contributions.
-Early discussions with the CVA6 team will help us to develop a strategy to integrate your contribution onto a specific development branch, with the goal of upstreaming to the master branch.
+Early discussions with the CVA6 team will help us to develop a strategy to integrate your contribution onto a specific development branch, with the goal of upstreaming to the `main` branch.
 Here are some guidelines to help the CVA6 team accept new contributions of major features:
 
 - Get in touch early with the CVA6 team, present your initiative, get feedback, synchronize with the team...
@@ -55,6 +56,12 @@ Here are some guidelines to help the CVA6 team accept new contributions of major
         - When the contribution is disabled: the line and condition code coverage shall not be impacted.
         - When the contribution is enabled: in relevant cases.
         - You can issue a "do not merge" pull request to test your contribution.
+        - Before you open the pull request, run at least the open-source regression, on every target. It needs no licence and no FPGA board:
+          ```
+          ./cook.py full-regression --open-source -j 16
+          ```
+          It checks the formatting (Verible, Black, Pylint), the lint (slang and Verilator) and the Yosys synthesis of every target, runs hello-world on the Verilator TestHarness, and builds the documentation. The result is in `artifacts/reports/pipeline_report.html`.
+        - If you have the commercial tools (VCS, Spyglass, Design Compiler, Vivado), run the full regression instead: `./cook.py full-regression -j 16`. See [tutorials/developer/ci_checks.md](tutorials/developer/ci_checks.md).
         - RTL code located in `core` directory is formatted with `verible-verilog-format`. See [Verible command to be executed](#verible).
     * Your contribution shall come with its own regression test to integrate in the CI flow.
         - So that we can detect quickly if future updates break your contribution.
@@ -70,13 +77,13 @@ If you encounter difficulties with these guidelines, get in touch with the team!
 
 ### Copyright and license headers
 
-Although the repository includes a [LICENSE](https://github.com/openhwfoundation/cva6/blob/master/LICENSE) file,
+Although the repository includes a [LICENSE](https://github.com/openhwfoundation/cva6/blob/main/LICENSE) file,
 it is essential to include appropriate copyright and license headers in individual files, as they can be copied and used outside of the repository context.
 
 When contributing, please adhere to these rules:
 - **Add headers**: Include a copyright and license header in all new files, as well as in updated files that currently lack one.
 - **Do not alter licenses**: Never change an existing license (for instance, changing Solderpad 0.51 to another license).
-- **Preserve copyright history**: Do not remove or replace existing copyright owners. 
+- **Preserve copyright history**: Do not remove or replace existing copyright owners.
 - You may add additional copyright owners (typically your company or university) when you contribute significant changes, such as a major feature or a substantial performance increase.
 - In the copyright line, specify the year when the copyright was added with the `20xx` format. Do not update this year for subsequent modifications.
 
@@ -139,7 +146,7 @@ See the [Git Cheats](https://github.com/openhwgroup/core-v-verif/blob/master/Git
 7. From GitHub: submit a pull request. The description must tell the reviewers why these changes are important for the project. More advice is provided in the pull request template.
 
 Please note that we do not accept outdated pull requests.
-This makes sure the CI flow has run in the to-be version of the master.
+This makes sure the CI flow has run in the to-be version of the `main` branch.
 
 To allow us to update the pull request before merging it, please consider checking the "Allow edits from maintainers" checkbox.
 Note that this can only be done with pull requests from your personal repository (it is impossible from organization repositories).
@@ -153,8 +160,8 @@ For RTL coding, the OpenHW Foundation has adopted the [lowRISC Style Guides](htt
 
 ## Git Considerations
 
-- The pull request must be rebased on the master branch to be merged on GitHub. That is why we are requesting permissions on the PR branch to allow the committer to perform the rebasing.
-- Do not push to master, if you want to add a feature do it in your branch.
+- The pull request must be rebased on the `main` branch in order to be merged on GitHub. That is why we are requesting permissions on the PR branch to allow the committer to perform the rebasing.
+- Do not push to the `main` branch, if you want to add a feature do it in your branch.
 - Separate subject from body with a blank line.
 - Limit the subject line to 50 characters.
 - Capitalize the subject line.

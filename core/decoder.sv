@@ -280,6 +280,7 @@ module decoder
                       // check privilege level, HFENCE.VVMA can only be executed in M/S mode
                       // otherwise decode an illegal instruction or virtual illegal instruction
                       if (v_i) begin
+                        illegal_instr = (instr.itype.rd == '0) ? illegal_instr : 1'b1;
                         virtual_illegal_instr = 1'b1;
                       end else begin
                         illegal_instr    = ((priv_lvl_i inside {riscv::PRIV_LVL_M, riscv::PRIV_LVL_S}) && instr.itype.rd == '0) ? 1'b0 : 1'b1;
@@ -289,6 +290,7 @@ module decoder
                       // check privilege level, HFENCE.GVMA can only be executed in M/S mode
                       // otherwise decode an illegal instruction or virtual illegal instruction
                       if (v_i) begin
+                        illegal_instr = (instr.itype.rd == '0) ? illegal_instr : 1'b1;
                         virtual_illegal_instr = 1'b1;
                       end else begin
                         illegal_instr    = ((priv_lvl_i inside {riscv::PRIV_LVL_M, riscv::PRIV_LVL_S}) && instr.itype.rd == '0) ? 1'b0 : 1'b1;
@@ -328,38 +330,54 @@ module decoder
                   7'b011_0000: begin
                     if (instr.rtype.rs2 == 5'b0) begin
                       instruction_o.op = ariane_pkg::HLV_B;
-                    end
-                    if (instr.rtype.rs2 == 5'b1) begin
+                    end else if (instr.rtype.rs2 == 5'b1) begin
                       instruction_o.op = ariane_pkg::HLV_BU;
+                    end else begin
+                      illegal_instr = 1'b1;
                     end
                   end
                   7'b011_0010: begin
                     if (instr.rtype.rs2 == 5'b0) begin
                       instruction_o.op = ariane_pkg::HLV_H;
-                    end
-                    if (instr.rtype.rs2 == 5'b1) begin
+                    end else if (instr.rtype.rs2 == 5'b1) begin
                       instruction_o.op = ariane_pkg::HLV_HU;
-                    end
-                    if (instr.rtype.rs2 == 5'b11) begin
+                    end else if (instr.rtype.rs2 == 5'b11) begin
                       instruction_o.op = ariane_pkg::HLVX_HU;
+                    end else begin
+                      illegal_instr = 1'b1;
                     end
                   end
                   7'b011_0100: begin
                     if (instr.rtype.rs2 == 5'b0) begin
                       instruction_o.op = ariane_pkg::HLV_W;
-                    end
-                    if (instr.rtype.rs2 == 5'b1) begin
+                    end else if (instr.rtype.rs2 == 5'b1) begin
                       instruction_o.op = ariane_pkg::HLV_WU;
-                    end
-                    if (instr.rtype.rs2 == 5'b11) begin
+                    end else if (instr.rtype.rs2 == 5'b11) begin
                       instruction_o.op = ariane_pkg::HLVX_WU;
+                    end else begin
+                      illegal_instr = 1'b1;
                     end
                   end
-                  7'b011_0001: instruction_o.op = ariane_pkg::HSV_B;
-                  7'b011_0011: instruction_o.op = ariane_pkg::HSV_H;
-                  7'b011_0101: instruction_o.op = ariane_pkg::HSV_W;
-                  7'b011_0110: instruction_o.op = ariane_pkg::HLV_D;
-                  7'b011_0111: instruction_o.op = ariane_pkg::HSV_D;
+                  7'b011_0001: begin
+                    if (instr.rtype.rd != 5'b0) illegal_instr = 1'b1;
+                    instruction_o.op = ariane_pkg::HSV_B;
+                  end
+                  7'b011_0011: begin
+                    if (instr.rtype.rd != 5'b0) illegal_instr = 1'b1;
+                    instruction_o.op = ariane_pkg::HSV_H;
+                  end
+                  7'b011_0101: begin
+                    if (instr.rtype.rd != 5'b0) illegal_instr = 1'b1;
+                    instruction_o.op = ariane_pkg::HSV_W;
+                  end
+                  7'b011_0110: begin
+                    if (instr.rtype.rs2 != 5'b0) illegal_instr = 1'b1;
+                    instruction_o.op = ariane_pkg::HLV_D;
+                  end
+                  7'b011_0111: begin
+                    if (instr.rtype.rd != 5'b0) illegal_instr = 1'b1;
+                    instruction_o.op = ariane_pkg::HSV_D;
+                  end
                   default: illegal_instr = 1'b1;
 
                 endcase
@@ -445,6 +463,8 @@ module decoder
                 instruction_o.rs1[4:0] = instr.itype.rs1;
                 // not used - zero
                 instruction_o.rs2[4:0] = '0;
+                // CBO instructions do not have a destination register
+                if (instr.itype.rd != 5'b0) illegal_instr = 1'b1;
                 unique case (instr.itype.imm)
                   // CBO.INVAL
                   12'b000000000000: instruction_o.op = ariane_pkg::CBO_INVAL;
@@ -875,7 +895,7 @@ module decoder
                 {
                   7'b001_1001, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64) begin
                     instruction_o.op = ariane_pkg::AES64ES;  // aes64es
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -883,7 +903,7 @@ module decoder
                 {
                   7'b001_1011, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64) begin
                     instruction_o.op = ariane_pkg::AES64ESM;  // aes64esm
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -891,7 +911,7 @@ module decoder
                 {
                   7'b011_1111, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64) begin
                     instruction_o.op = ariane_pkg::AES64KS2;  // aes64ks2
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -905,7 +925,7 @@ module decoder
                 }, {
                   7'b1110001, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::AES32ESI;  // aes32esi
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -919,7 +939,7 @@ module decoder
                 }, {
                   7'b1110011, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::AES32ESMI;  // aes32esmi
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -933,7 +953,7 @@ module decoder
                 }, {
                   7'b1110101, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::AES32DSI;  // aes32dsi
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -947,7 +967,7 @@ module decoder
                 }, {
                   7'b1110111, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::AES32DSMI;  // aes32dsmi
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -955,7 +975,7 @@ module decoder
                 {
                   7'b001_1101, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64) begin
                     instruction_o.op = ariane_pkg::AES64DS;  // aes64ds
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -963,7 +983,7 @@ module decoder
                 {
                   7'b001_1111, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64) begin
                     instruction_o.op = ariane_pkg::AES64DSM;  // aes64dsm
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -971,7 +991,7 @@ module decoder
                 {
                   7'b010_1110, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::SHA512SIG0H;  // sha512sig0h
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -979,7 +999,7 @@ module decoder
                 {
                   7'b010_1010, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::SHA512SIG0L;  // sha512sig0l
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -987,7 +1007,7 @@ module decoder
                 {
                   7'b010_1111, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::SHA512SIG1H;  // sha512sig1h
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -995,7 +1015,7 @@ module decoder
                 {
                   7'b010_1011, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::SHA512SIG1L;  // sha512sig1l
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -1003,7 +1023,7 @@ module decoder
                 {
                   7'b010_1000, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::SHA512SUM0R;  // sha512sum0r
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -1011,7 +1031,7 @@ module decoder
                 {
                   7'b010_1001, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::SHA512SUM1R;  // sha512sum1r
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -1156,10 +1176,10 @@ module decoder
                   instruction_o.op = ariane_pkg::BSETI;
                 else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32 && instr.instr[31:20] == 12'b000010001111)
                   instruction_o.op = ariane_pkg::ZIP;
-                else if (CVA6Cfg.ZKN && instr.instr[31:24] == 8'b00110001) begin
+                else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:24] == 8'b00110001 && instr.instr[23:20] <= 4'b1010) begin
                   instruction_o.op = ariane_pkg::AES64KS1I;
                   instruction_o.fu = AES;
-                end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b001100000000) begin
+                end else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:20] == 12'b001100000000) begin
                   instruction_o.op = ariane_pkg::AES64IM;
                   instruction_o.fu = AES;
                 end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000010) begin
@@ -1174,16 +1194,16 @@ module decoder
                 end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000001) begin
                   instruction_o.op = ariane_pkg::SHA256SUM1;
                   instruction_o.fu = AES;
-                end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000110) begin
+                end else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:20] == 12'b000100000110) begin
                   instruction_o.op = ariane_pkg::SHA512SIG0;
                   instruction_o.fu = AES;
-                end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000111) begin
+                end else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:20] == 12'b000100000111) begin
                   instruction_o.op = ariane_pkg::SHA512SIG1;
                   instruction_o.fu = AES;
-                end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000100) begin
+                end else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:20] == 12'b000100000100) begin
                   instruction_o.op = ariane_pkg::SHA512SUM0;
                   instruction_o.fu = AES;
-                end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000101) begin
+                end else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:20] == 12'b000100000101) begin
                   instruction_o.op = ariane_pkg::SHA512SUM1;
                   instruction_o.fu = AES;
                 end else illegal_instr_bm = 1'b1;
@@ -1192,7 +1212,7 @@ module decoder
                 if (instr.instr[31:20] == 12'b001010000111) instruction_o.op = ariane_pkg::ORCB;
                 else if (CVA6Cfg.IS_XLEN64 && instr.instr[31:20] == 12'b011010111000)
                   instruction_o.op = ariane_pkg::REV8;
-                else if (instr.instr[31:20] == 12'b011010011000)
+                else if (CVA6Cfg.IS_XLEN32 && instr.instr[31:20] == 12'b011010011000)
                   instruction_o.op = ariane_pkg::REV8;
                 else if (CVA6Cfg.IS_XLEN64 && instr.instr[31:26] == 6'b010_010)
                   instruction_o.op = ariane_pkg::BEXTI;
@@ -1588,7 +1608,9 @@ module decoder
         // Atomic Operations
         // ----------------------------------
         riscv::OpcodeAmo: begin
-          // we are going to use the load unit for AMOs
+          // AMOs, LR included, go through the store unit and its AMO buffer:
+          // the cache takes the reservation of an LR on its AMO request. The
+          // LSU gives LR the exception causes of a load.
           instruction_o.fu  = STORE;
           instruction_o.rs1 = instr.atype.rs1;
           instruction_o.rs2 = instr.atype.rs2;
