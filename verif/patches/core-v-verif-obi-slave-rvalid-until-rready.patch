@@ -1,0 +1,53 @@
+diff --git a/lib/uvm_agents/uvma_obi_memory/src/comps/uvma_obi_memory_drv.sv b/lib/uvm_agents/uvma_obi_memory/src/comps/uvma_obi_memory_drv.sv
+--- a/lib/uvm_agents/uvma_obi_memory/src/comps/uvma_obi_memory_drv.sv
++++ b/lib/uvm_agents/uvma_obi_memory/src/comps/uvma_obi_memory_drv.sv
+@@ -111,6 +111,11 @@
+     */
+    extern virtual task drv_slv_write_req(ref uvma_obi_memory_slv_seq_item_c req);
+ 
++   /**
++    * Ends the response phase of a slave response: waits for rready from OBI 1.2.
++    */
++   extern task drv_slv_wait_rready();
++
+    /**
+     * TODO Describe uvma_obi_memory_drv_c::wait_for_rsp()
+     */
+@@ -459,7 +464,7 @@
+    for (int unsigned ii=0; ii<cfg.data_width; ii++) begin
+       slv_mp.drv_slv_cb.rdata[ii] <= req.rdata[ii];
+    end
+-   @(slv_mp.drv_slv_cb);
++   drv_slv_wait_rready();
+    `uvm_info("OBI_MEMORY_DRV", "drv_slv_read_req FIN", UVM_HIGH)
+    drv_slv_idle();
+ 
+@@ -480,13 +485,27 @@
+       slv_mp.drv_slv_cb.err       <= req.err;
+       slv_mp.drv_slv_cb.exokay    <= req.exokay;
+    end
+-   @(slv_mp.drv_slv_cb);
++   drv_slv_wait_rready();
+    `uvm_info("OBI_MEMORY_DRV", "drv_slv_write_req FIN", UVM_HIGH)
+    drv_slv_idle();
+ 
+ endtask : drv_slv_write_req
+ 
+ 
++// Ends the response phase driven by drv_slv_read_req() or drv_slv_write_req().
++// From OBI 1.2 the response phase lasts until rready: "The subordinate shall not
++// de-assert (retract) rvalid until after the last cycle of the response phase"
++// (R-4.1.2), and rdata and the other response signals stay stable meanwhile
++// (R-4.1.1). OBI 1.1 has no rready: the response phase is one cycle.
++task uvma_obi_memory_drv_c::drv_slv_wait_rready();
++
++   do begin
++      @(slv_mp.drv_slv_cb);
++   end while (cfg.is_1p2_or_higher() && (slv_mp.drv_slv_cb.rready !== 1'b1));
++
++endtask : drv_slv_wait_rready
++
++
+ task uvma_obi_memory_drv_c::wait_for_rsp(output uvma_obi_memory_mon_trn_c rsp);
+ 
+    mon_trn_fifo.get(rsp);
