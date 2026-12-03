@@ -247,6 +247,21 @@ def verilator_testharness_run(
     ]
     if tandem_enabled:
         sim_cmd.append(f"+config_file={spike_config}")
+        # Set the soft stack limit in the child that becomes the live harness.
+        live_launcher = """
+stack_kib=${TANDEM_STACK_KIB-262144}
+if ! [[ "$stack_kib" =~ ^[1-9][0-9]*$ ]]; then
+    echo "TANDEM_STACK_KIB must be a positive integer" >&2
+    exit 2
+fi
+if ! ulimit -S -s "$stack_kib" || [[ $(ulimit -S -s) != "$stack_kib" ]]; then
+    echo "Cannot set live tandem soft stack limit to $stack_kib KiB" >&2
+    exit 2
+fi
+echo "Live tandem soft stack limit: $stack_kib KiB"
+exec "$@"
+"""
+        sim_cmd = ["bash", "-c", live_launcher, "live-tandem", *sim_cmd]
 
     # ==========================================================
     # LAUNCH SIMULATION
