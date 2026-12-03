@@ -27,8 +27,8 @@ config/target/<target>/expected_lint.yml: the number of diagnostics per
 the baseline or whose count increases; a count that decreases passes and is
 reported, so the baseline can be lowered with --update-baseline.
 
-slang is the `slang` binary when it is in PATH, the pyslang module of
-flows/requirements.txt otherwise, so a runner needs nothing installed.
+slang is the pyslang module of flows/requirements.txt, never a `slang` binary
+in PATH, so every environment lints with the same version.
 """
 
 from collections import Counter
@@ -52,22 +52,26 @@ app = typer.Typer()
 
 BASELINE_FILE = "expected_lint.yml"
 
-# slang through its Python binding when the binary is not installed: the
-# driver of pyslang takes the very same command line as the binary
+# slang through its Python binding: the driver of pyslang takes the very
+# same command line as the binary
 PYSLANG_DRIVER = """
 import sys
-import pyslang
+from pyslang.driver import CommandLineOptions, Driver
 
-driver = pyslang.Driver()
+driver = Driver()
 driver.addStandardArgs()
 args = " ".join(["slang"] + ['"' + a + '"' for a in sys.argv[1:]])
-if not driver.parseCommandLine(args, pyslang.CommandLineOptions()):
+if not driver.parseCommandLine(args, CommandLineOptions()):
     sys.exit(2)
 if not driver.processOptions():
     sys.exit(2)
 ok = driver.parseAllSources()
 compilation = driver.createCompilation()
-ok = driver.reportCompilation(compilation, False) and ok
+# Elaborate, and queue the diagnostics of the compilation
+# Then, print the queued diagnostics and the "Build succeeded" or
+# "Build failed" line. Only errors (not warnings) are treated as failures.
+driver.reportCompilation(compilation, False)
+ok = driver.reportDiagnostics(False) and ok
 sys.exit(0 if ok else 1)
 """
 
@@ -103,10 +107,7 @@ VERILATOR_DIAG = re.compile(
 
 
 def _slang_cmd():
-    "Command running slang: the binary in PATH, else pyslang"
-    slang = shutil.which("slang")
-    if slang is not None:
-        return [slang], slang
+    "Command running slang, through pyslang"
     try:
         import pyslang  # pylint: disable=import-outside-toplevel
     except ImportError:
@@ -242,8 +243,7 @@ def rtl_lint(
     slang_cmd, slang_version = _slang_cmd()
     if slang_cmd is None:
         report.error_exit(
-            "slang: Not found, neither the binary in PATH nor the pyslang module "
-            "(pip3 install -r flows/requirements.txt)",
+            "pyslang: Not found (pip3 install -r flows/requirements.txt)",
             env=True,
         )
     report.success(f"slang: {slang_version}")
@@ -301,7 +301,7 @@ def rtl_lint(
         highlight_patterns=["Build succeeded|Build failed"],
         log_file=slang_log,
         timeout=1800,
-        check=False,
+        check=True,
         capture_output=False,
     )
 
