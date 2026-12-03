@@ -30,6 +30,7 @@ flowchart TD
     syn --> gl[simulation/gate_level.md]
     goal -- run on a board --> fpga[fpga/README.md]
     goal -- check a change like the CI --> ci[developer/ci_checks.md]
+    goal -- cook.py asks for git-dependencies --> sp[developer/submodule_patches.md]
 ```
 
 ## All tutorials
@@ -61,6 +62,7 @@ flowchart TD
 | Build a bitstream, program a board, boot Linux or Zephyr | [fpga/README.md](fpga/README.md) |
 | **Development** | |
 | Formatting, lint, baselines, full regression, reports | [developer/ci_checks.md](developer/ci_checks.md) |
+| Patches of the submodules: `git-dependencies` after a clone, a pull or a change | [developer/submodule_patches.md](developer/submodule_patches.md) |
 
 ## Other references
 
