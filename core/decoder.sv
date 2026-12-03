@@ -1608,7 +1608,9 @@ module decoder
         // Atomic Operations
         // ----------------------------------
         riscv::OpcodeAmo: begin
-          // we are going to use the load unit for AMOs
+          // AMOs, LR included, go through the store unit and its AMO buffer:
+          // the cache takes the reservation of an LR on its AMO request. The
+          // LSU gives LR the exception causes of a load.
           instruction_o.fu  = STORE;
           instruction_o.rs1 = instr.atype.rs1;
           instruction_o.rs2 = instr.atype.rs2;
@@ -1621,7 +1623,6 @@ module decoder
               5'h1: instruction_o.op = ariane_pkg::AMO_SWAPW;
               5'h2: begin
                 instruction_o.op = ariane_pkg::AMO_LRW;
-                instruction_o.fu = LOAD;
                 if (instr.atype.rs2 != 0) illegal_instr = 1'b1;
               end
               5'h3: instruction_o.op = ariane_pkg::AMO_SCW;
@@ -1641,7 +1642,6 @@ module decoder
               5'h1: instruction_o.op = ariane_pkg::AMO_SWAPD;
               5'h2: begin
                 instruction_o.op = ariane_pkg::AMO_LRD;
-                instruction_o.fu = LOAD;
                 if (instr.atype.rs2 != 0) illegal_instr = 1'b1;
               end
               5'h3: instruction_o.op = ariane_pkg::AMO_SCD;

@@ -38,3 +38,10 @@ testlist:
     iterations: 1
     <<: *common_test_config
     asm_tests: <path_var>/riscv-tests/isa/rv64ua/amomax_d.S
+
+  # LR/SC: reservation, SC without or after a reservation, and back to back
+  # AMOs (an lr.w followed by an independent sc.w).
+  - test: rv64ua-p-lrsc
+    iterations: 1
+    <<: *common_test_config
+    asm_tests: <path_var>/riscv-tests/isa/rv64ua/lrsc.S

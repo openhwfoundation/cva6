@@ -40,6 +40,8 @@ module amo_buffer #(
 );
   logic flush_amo_buffer;
   logic amo_valid;
+  // the AMO at the head of the buffer was granted and waits for its response
+  logic amo_sent_d, amo_sent_q;
 
   typedef struct packed {
     ariane_pkg::amo_t        op;
@@ -55,10 +57,12 @@ module amo_buffer #(
   assign amo_data_in.paddr = paddr_i;
   assign amo_data_in.size = data_size_i;
 
-  // validate this request as soon as all stores have drained and the AMO is in the commit stage
+  // validate this request as soon as all stores have drained and the AMO is in the commit stage.
+  // The AMO stays in the buffer until its response: no younger, speculative AMO is accepted
+  // or sent meanwhile.
   assign ypb_amo_req_o.vreq = '0;
   assign ypb_amo_req_o.vaddr = '0;
-  assign ypb_amo_req_o.preq = no_st_pending_i & amo_valid_commit_i & amo_valid;
+  assign ypb_amo_req_o.preq = no_st_pending_i & amo_valid_commit_i & amo_valid & !amo_sent_q;
   assign ypb_amo_req_o.paddr = amo_data_out.paddr;
   assign ypb_amo_req_o.we = 1'b1;
   assign ypb_amo_req_o.be = CVA6Cfg.IS_XLEN64 ? ariane_pkg::be_gen(
@@ -85,6 +89,17 @@ module amo_buffer #(
   // e.g.: it is not speculative anymore
   assign flush_amo_buffer = flush_i & (!amo_valid_commit_i || ypb_amo_rsp_i.rvalid);
 
+  always_comb begin
+    amo_sent_d = amo_sent_q;
+    if (ypb_amo_req_o.preq && ypb_amo_rsp_i.pgnt) amo_sent_d = 1'b1;
+    if ((ypb_amo_rsp_i.rvalid && ypb_amo_req_o.rready) || flush_amo_buffer) amo_sent_d = 1'b0;
+  end
+
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) amo_sent_q <= 1'b0;
+    else amo_sent_q <= amo_sent_d;
+  end
+
   cva6_fifo_v3 #(
       .DEPTH  (1),
       .dtype  (amo_op_t),
@@ -96,11 +111,19 @@ module amo_buffer #(
       .testmode_i(1'b0),
       .full_o    (amo_valid),
       .empty_o   (ready_o),
-      .usage_o   (),                                         // left open
+      .usage_o   (),                                             // left open
       .data_i    (amo_data_in),
       .push_i    (valid_i),
       .data_o    (amo_data_out),
-      .pop_i     (ypb_amo_req_o.preq && ypb_amo_rsp_i.pgnt)
+      .pop_i     (ypb_amo_rsp_i.rvalid && ypb_amo_req_o.rready)
   );
+
+  //pragma translate_off
+  // An AMO in flight is the instruction at commit, which waits for its response:
+  // rready stays high and the AMO is not flushed until the response comes.
+  amo_sent_implies_commit_assert :
+  assert property (@(posedge clk_i) disable iff (!rst_ni) amo_sent_q |-> amo_valid_commit_i)
+  else $error("[amo_buffer] AMO in flight while the commit stage no longer waits for it");
+  //pragma translate_on
 
 endmodule

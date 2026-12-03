@@ -1,0 +1,34 @@
+diff --git a/lib/uvm_agents/uvma_axi5/src/uvma_axi_amo_assert.sv b/lib/uvm_agents/uvma_axi5/src/uvma_axi_amo_assert.sv
+index 6aa9cac3..e86b3a0a 100644
+--- a/lib/uvm_agents/uvma_axi5/src/uvma_axi_amo_assert.sv
++++ b/lib/uvm_agents/uvma_axi5/src/uvma_axi_amo_assert.sv
+@@ -180,7 +180,10 @@ module  uvma_axi_amo_assert (uvma_axi_intf axi_assert);
+          end
+          ass_r_id = signed'(axi_assert.r_id);
+          if(axi_assert.r_valid && axi_assert.r_ready) begin
+-            axi4_errs_amo_rid : assert(ar_len_tr[ass_r_id][0] >= 1) begin   // Check if slave send a read data that follow the address that it relates to (Section A5.2)
++            //  A read data beat belongs to an outstanding read of its ID (A5.2), otherwise to
++            //  an outstanding atomic transaction of that ID (E1.1.4), otherwise it is an error.
++            if(ass_r_id < ar_len_tr.size() && ar_len_tr[ass_r_id].size() > 0 &&
++               ar_len_tr[ass_r_id][0] >= 1) begin
+                ar_len_tr[ass_r_id][0] = ar_len_tr[ass_r_id][0] - 1;
+                cov_errs_rid_property++;
+             end else begin
+diff --git a/lib/uvm_agents/uvma_axi5/src/uvma_axi_assert.sv b/lib/uvm_agents/uvma_axi5/src/uvma_axi_assert.sv
+index 05a176b5..098c4791 100644
+--- a/lib/uvm_agents/uvma_axi5/src/uvma_axi_assert.sv
++++ b/lib/uvm_agents/uvma_axi5/src/uvma_axi_assert.sv
+@@ -246,7 +246,12 @@ module  uvma_axi_assert (uvma_axi_intf axi_assert);
+             end
+          end
+          ass_r_id = signed'(axi_assert.psv_axi_cb.r_id);
+-         if(axi_assert.psv_axi_cb.r_valid) begin
++         //  An atomic transaction with read data has no AR: its read data comes back on R
++         //  with an ID that no outstanding read uses (AXI E1.1.4). These beats are checked
++         //  by uvma_axi_amo_assert and are not read data here.
++         if(axi_assert.psv_axi_cb.r_valid &&
++            !(axi_assert.axi_amo_assertion_enabled &&
++              (ar_id_tr.size() <= ass_r_id || ar_id_tr[ass_r_id] <= 0))) begin
+ 
+             if(!axi_assert.axi_amo_assertion_enabled) begin
+                axi4_errs_rid : assert(ar_len_tr[ass_r_id][0] >= 1) begin   // Check if slave send a read data that follow the address that it relates to (Section A5.2)
