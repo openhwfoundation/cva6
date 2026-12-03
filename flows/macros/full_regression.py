@@ -190,6 +190,7 @@ TARGETS = [
 #   base_rv64_h    RVH
 #   base_rv64_h_pmp  RVH and PMP entries
 #   base_rv64_h_hpm  RVH and PerfCounterEn (the test reads the DTLB miss counter)
+#   base_rv32_hpm  RV32 Zihpm and PerfCounterEn (the test reads the user HPM shadows)
 #   base_rv64_h_zicntr  RVH and RVZicntr
 #   base_rv32_mmu  Sv32 with PMP entries (the tests program pmpcfg)
 #   base_be        BigEndianEn (big endian data accesses)
@@ -231,6 +232,7 @@ TESTLISTS = {
     ],
     "fpga_linux_cv32a6": [
         "base_rv32_p",
+        "base_rv32_hpm",
         "base_rv32_ma_fetch",
         "base_rv32_v",
         "base_rv32_mmu",
@@ -268,6 +270,7 @@ TESTLISTS = {
     ],
     "profile_rvm23u32": [
         "base_rv32_p",
+        "base_rv32_hpm",
         "base_rv32_ma_fetch",
         "base_pmp",
         "base_csr",
@@ -278,6 +281,7 @@ TESTLISTS = {
     ],
     "profile_perf32_axi": [
         "base_rv32_p",
+        "base_rv32_hpm",
         "base_rv32_ma_fetch",
         "base_rv32_fp_p",
         "base_pmp",
@@ -287,6 +291,7 @@ TESTLISTS = {
     ],
     "profile_perf32_obi": [
         "base_rv32_p",
+        "base_rv32_hpm",
         "base_rv32_ma_fetch",
         "base_rv32_fp_p",
         "base_pmp",
