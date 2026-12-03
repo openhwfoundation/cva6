@@ -79,11 +79,13 @@ module pmp_data_if
 
     // if it didn't match any execute region throw an `Instruction Access Fault` (PMA)
     // or if PMP reject the access
-    // Per RISCV privilege spec, a page fault has higher priority than access
-    // fault, therefore do not change the exception type in case of double
-    // exception
+    // A translation fault outranks the access fault of the final physical
+    // access, and a failed G-stage walk has no final physical address at all,
+    // so keep INSTR_GUEST_PAGE_FAULT here just like INSTR_PAGE_FAULT. An access
+    // fault raised during the translation itself is unrelated and unaffected.
     if (icache_areq_i.fetch_valid) begin
-      if (icache_areq_o.fetch_exception.cause != riscv::INSTR_PAGE_FAULT) begin
+      if (!(icache_areq_o.fetch_exception.cause inside
+            {riscv::INSTR_PAGE_FAULT, riscv::INSTR_GUEST_PAGE_FAULT})) begin
         if (!match_any_execute_region || !pmp_if_allow) begin
           icache_areq_o.fetch_exception.cause = riscv::INSTR_ACCESS_FAULT;
           icache_areq_o.fetch_exception.valid = 1'b1;
@@ -135,12 +137,9 @@ module pmp_data_if
       pmp_access_type = riscv::ACCESS_READ;
     end
 
-    // If translation is not enabled, check the paddr immediately against PMPs
-    // A misaligned exception has higher priority than an access fault, so don't
-    // overwrite it (RISC-V privilege spec, simultaneous trap cause priority).
-    if (lsu_valid_i && !data_allow_o &&
-        !(lsu_exception_i.valid &&
-          (lsu_exception_i.cause inside {riscv::LD_ADDR_MISALIGNED, riscv::ST_ADDR_MISALIGNED}))) begin
+    // The PMP check of the final physical address applies only when the access has
+    // no exception yet: misaligned and address translation exceptions have a higher priority.
+    if (lsu_valid_i && !data_allow_o && !lsu_exception_i.valid) begin
       lsu_exception_o.valid = 1'b1;
 
       if (CVA6Cfg.TvalEn) begin
