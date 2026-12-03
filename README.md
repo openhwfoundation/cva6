@@ -99,8 +99,9 @@ uv pip install -r flows/requirements.txt
 git submodule update --init --recursive
 
 # Patch the submodules and clone the external test suites (riscv-tests, ...).
-# Required: cook.py stops while a submodule patch of
-# flows/repo_config/dependencies.yml is not applied. Run it again after a pull.
+# Required: cook.py stops while the patches of the submodules are not applied.
+# Run it again after a pull; if it asks to reset a submodule, see
+# tutorials/developer/submodule_patches.md
 ./cook.py git-dependencies
 
 # Install Spike ISA simulator (requires: gcc, g++, device-tree-compiler, libboost-dev)
@@ -157,6 +158,7 @@ Task-oriented guides, sorted by use ([index, with a "which tutorial for me" char
   [Design Compiler](tutorials/synthesis/dc_shell.md)
 * **[FPGA and running an OS](tutorials/fpga/README.md)**
 * **[Checking a change like the CI](tutorials/developer/ci_checks.md)**
+* **[Patches of the submodules (`git-dependencies`)](tutorials/developer/submodule_patches.md)**: what to do after a clone, a pull or a change in a submodule
 * **[Instruction Tracing](corev_apu/instr_tracing/README.md)**
 
 # Directory Structure:
