@@ -111,6 +111,13 @@ testlist:
       -march=rv64gh
       -mabi=lp64d
 
+  - test: fcvt-same-format-rv64
+    description: >
+      Check that reserved same-format scalar FCVT encodings raise
+      illegal-instruction exceptions.
+    iterations: 1
+    path_var: TESTS_PATH
+    asm_tests: <path_var>/custom/issues/fcvt-same-format-rv64.S
   - test: medeleg-s-ecall-rv64
     description: >
       Check that medeleg[9] retains writes and delegates an S-mode
@@ -128,6 +135,8 @@ testlist:
       <path_var>/custom/common/crt.S
       -I<path_var>/custom/env
       -I<path_var>/custom/common
+      -T ../../config/gen_from_riscv_config/linker/link.ld
+      -lgcc
 
   - test: mtvec-warl-rv64
     <<: *common_test_config
@@ -148,4 +157,3 @@ testlist:
       -I<path_var>/custom/env
       -I<path_var>/custom/common
       -Tconfig/gen_from_riscv_config/linker/link.ld
-      -lgcc
