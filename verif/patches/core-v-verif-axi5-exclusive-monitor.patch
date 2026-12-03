@@ -1,0 +1,52 @@
+diff --git a/lib/uvm_agents/uvma_axi5/src/comps/uvma_axi_amo_synchronizer.sv b/lib/uvm_agents/uvma_axi5/src/comps/uvma_axi_amo_synchronizer.sv
+index 45a466b4..a0d24ed1 100644
+--- a/lib/uvm_agents/uvma_axi5/src/comps/uvma_axi_amo_synchronizer.sv
++++ b/lib/uvm_agents/uvma_axi5/src/comps/uvma_axi_amo_synchronizer.sv
+@@ -93,7 +93,12 @@ task uvma_axi_amo_synchronizer_c::write_data();
+       for(int j = 0; j < w_trs_queue[i].size(); j++) begin
+ 
+          if(w_trs_queue[i][j].m_trs_status == ADDR_DATA_COMPLETE) begin
+-            if(exclusive_addr[w_trs_queue[i][j].m_addr] == 1) exclusive_addr[w_trs_queue[i][j].m_addr] = -1;
++            //  Exclusive access monitor (AXI A7.2.3): an exclusive read reserves its address
++            //  (exclusive_addr = 1); any other write to that address, atomic ones included,
++            //  breaks the reservation (-1); an exclusive write succeeds only if the
++            //  reservation is still held, and releases it (0).
++            if(w_trs_queue[i][j].m_lock == 0 &&
++               exclusive_addr[w_trs_queue[i][j].m_addr] == 1) exclusive_addr[w_trs_queue[i][j].m_addr] = -1;
+ 
+             if(w_trs_queue[i][j].m_atop!=0)begin   // Atomic transaction
+                longint init_data;
+@@ -205,6 +210,7 @@ task uvma_axi_amo_synchronizer_c::write_data();
+                end else begin
+                   exclusive_w_access[w_trs_queue[i][j].m_id][exclusive_w_access[w_trs_queue[i][j].m_id].size()-1].m_resp.push_back(0);
+                end
++               exclusive_addr[w_trs_queue[i][j].m_addr] = 0;
+                last_trs = -1;
+             end else begin
+                `uvm_info(get_type_name(), $sformatf("NORMAL ACCESS"), UVM_HIGH)
+diff --git a/lib/uvm_agents/uvma_axi5/src/comps/uvma_axi_synchronizer.sv b/lib/uvm_agents/uvma_axi5/src/comps/uvma_axi_synchronizer.sv
+index 633cc906..a94a8809 100644
+--- a/lib/uvm_agents/uvma_axi5/src/comps/uvma_axi_synchronizer.sv
++++ b/lib/uvm_agents/uvma_axi5/src/comps/uvma_axi_synchronizer.sv
+@@ -350,7 +350,12 @@ task uvma_axi_synchronizer_c::write_data();
+       for(int j = 0; j < w_trs_queue[i].size(); j++) begin
+ 
+          if(w_trs_queue[i][j].m_trs_status == ADDR_DATA_COMPLETE) begin
+-            if(exclusive_addr[w_trs_queue[i][j].m_addr] == 1) exclusive_addr[w_trs_queue[i][j].m_addr] = -1;
++            //  Exclusive access monitor (AXI A7.2.3): an exclusive read reserves its address
++            //  (exclusive_addr = 1); any other write to that address, atomic ones included,
++            //  breaks the reservation (-1); an exclusive write succeeds only if the
++            //  reservation is still held, and releases it (0).
++            if(w_trs_queue[i][j].m_lock == 0 &&
++               exclusive_addr[w_trs_queue[i][j].m_addr] == 1) exclusive_addr[w_trs_queue[i][j].m_addr] = -1;
+             if(w_trs_queue[i][j].m_lock == 1 && cfg.axi_lock_enabled) begin
+ 
+                `uvm_info(get_type_name(), $sformatf("EXCLUSIVE ACCESS"), UVM_HIGH)
+@@ -392,6 +397,7 @@ task uvma_axi_synchronizer_c::write_data();
+                end else begin
+                   exclusive_w_access[w_trs_queue[i][j].m_id][exclusive_w_access[w_trs_queue[i][j].m_id].size()-1].m_resp.push_back(0);
+                end
++               exclusive_addr[w_trs_queue[i][j].m_addr] = 0;
+                last_trs = -1;
+             end else begin
+                `uvm_info(get_type_name(), $sformatf("NORMAL ACCESS"), UVM_HIGH)
