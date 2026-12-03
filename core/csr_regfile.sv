@@ -1822,11 +1822,12 @@ CVA6Cfg.NrCommitPorts
         end
 
         riscv::CSR_MTVEC: begin
-          if (!Vectored) mtvec_d = {csr_wdata[CVA6Cfg.XLEN-1:2], 1'b0, Vectored};
-          // we are in vector mode, this implementation requires the additional
-          // alignment constraint of 64 * 4 bytes
-          else
-            mtvec_d = {csr_wdata[CVA6Cfg.XLEN-1:8], 7'b0, Vectored};
+          // Machine-mode instruction fetches use physical addresses. Legalize
+          // mtvec to the implemented physical address width.
+          // Vectored mode requires 256-byte alignment.
+          mtvec_d = CVA6Cfg.XLEN'(CVA6Cfg.PLEN'(
+              Vectored ? {csr_wdata[CVA6Cfg.XLEN-1:8], 7'b0, Vectored}
+                       : {csr_wdata[CVA6Cfg.XLEN-1:2], 1'b0, Vectored}));
         end
         riscv::CSR_MCOUNTEREN: begin
           if (CVA6Cfg.RVU) mcounteren_d = {{CVA6Cfg.XLEN - 32{1'b0}}, csr_wdata[31:0]};
