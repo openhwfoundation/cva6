@@ -23,3 +23,8 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/xret-mprv-clear-rv64.S
+
+  - test: irq_deleg_priority
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/interrupt/irq_deleg_priority.S
