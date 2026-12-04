@@ -13,7 +13,8 @@
 #   that the MMU response answers, on DTLB-miss and DTLB-hit stores, a page
 #   fault or a misaligned exception is not replaced by a PMP access fault, and
 #   LR raises the exceptions of a load: PMP and MMU permissions, misaligned
-#   and non-canonical addresses (the targets have RVA).
+#   and non-canonical addresses (the targets have RVA). A fetch from an X = 0
+#   page raises an instruction page fault after a load cached its translation.
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -46,3 +47,9 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/amo/lr_exception_cause_rv64.S
+
+  - test: vm_fetch_nx_after_load
+    iterations: 1
+    path_var: TESTS_PATH
+    gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -I<path_var>/custom/env"
+    asm_tests: <path_var>/custom/sv39/vm_fetch_nx_after_load.S

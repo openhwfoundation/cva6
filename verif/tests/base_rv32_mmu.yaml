@@ -426,6 +426,20 @@ testlist:
     mabi: ilp32
     <<: *common_test_config_4
     asm_tests: <path_var>/custom/sv32/vm_pte_pmp_fault_store_level_1.S
+  - test: rv32_vm_fetch_nx_after_load_u
+    iterations: 1
+    march: rv32izicsr
+    mabi: ilp32
+    path_var: TESTS_PATH
+    gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -I<path_var>/custom/env"
+    asm_tests: <path_var>/custom/sv32/vm_fetch_nx_after_load.S
+  - test: rv32_vm_fetch_nx_after_load_s
+    iterations: 1
+    march: rv32izicsr
+    mabi: ilp32
+    path_var: TESTS_PATH
+    gcc_opts: "-static -Dsmode=True -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -I<path_var>/custom/env"
+    asm_tests: <path_var>/custom/sv32/vm_fetch_nx_after_load.S
 
   - test: rv32_vm_bare_mode_level_1_u
     iterations: 1
