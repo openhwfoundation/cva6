@@ -1382,14 +1382,22 @@ CVA6Cfg.NrCommitPorts
             update_access_exception = 1'b1;
           end
         end
-        riscv::CSR_VSIE:
-        if (CVA6Cfg.RVH) mie_d = (mie_q & ~hideleg_q) | ((csr_wdata << 1) & hideleg_q);
-        else update_access_exception = 1'b1;
+        riscv::CSR_VSIE: begin
+          if (CVA6Cfg.RVH) begin
+            mie_d   = (mie_q & ~hideleg_q) | ((csr_wdata << 1) & hideleg_q);
+            // interrupts are attached at decode, re-decode the younger instructions
+            flush_o = 1'b1;
+          end else begin
+            update_access_exception = 1'b1;
+          end
+        end
         riscv::CSR_VSIP: begin
           if (CVA6Cfg.RVH) begin
             // only the virtual supervisor software interrupt is write-able, iff delegated
-            mask  = CVA6Cfg.XLEN'(riscv::MIP_VSSIP) & hideleg_q;
+            mask = CVA6Cfg.XLEN'(riscv::MIP_VSSIP) & hideleg_q;
             mip_d = (mip_q & ~mask) | ((csr_wdata << 1) & mask);
+            // interrupts are attached at decode, re-decode the younger instructions
+            flush_o = 1'b1;
           end else begin
             update_access_exception = 1'b1;
           end
@@ -1468,9 +1476,11 @@ CVA6Cfg.NrCommitPorts
         // if the corresponding bit in mideleg is set
         riscv::CSR_SIE: begin
           if (CVA6Cfg.RVS) begin
-            mask  = (CVA6Cfg.RVH) ? mideleg_q & ~HS_DELEG_INTERRUPTS[CVA6Cfg.XLEN-1:0] : mideleg_q;
+            mask = (CVA6Cfg.RVH) ? mideleg_q & ~HS_DELEG_INTERRUPTS[CVA6Cfg.XLEN-1:0] : mideleg_q;
             // the mideleg makes sure only delegate-able register (and therefore also only implemented registers) are written
             mie_d = (mie_q & ~mask) | (csr_wdata & mask);
+            // interrupts are attached at decode, re-decode the younger instructions
+            flush_o = 1'b1;
           end else begin
             update_access_exception = 1'b1;
           end
@@ -1479,8 +1489,10 @@ CVA6Cfg.NrCommitPorts
         riscv::CSR_SIP: begin
           if (CVA6Cfg.RVS) begin
             // only the supervisor software interrupt is write-able, iff delegated
-            mask  = CVA6Cfg.XLEN'(riscv::MIP_SSIP) & mideleg_q;
+            mask = CVA6Cfg.XLEN'(riscv::MIP_SSIP) & mideleg_q;
             mip_d = (mip_q & ~mask) | (csr_wdata & mask);
+            // interrupts are attached at decode, re-decode the younger instructions
+            flush_o = 1'b1;
           end else begin
             update_access_exception = 1'b1;
           end
@@ -1583,30 +1595,38 @@ CVA6Cfg.NrCommitPorts
         riscv::CSR_HIDELEG: begin
           if (CVA6Cfg.RVH) begin
             hideleg_d = (hideleg_q & ~VS_DELEG_INTERRUPTS[CVA6Cfg.XLEN-1:0]) | (csr_wdata & VS_DELEG_INTERRUPTS[CVA6Cfg.XLEN-1:0]);
+            // interrupts are attached at decode, re-decode the younger instructions
+            flush_o = 1'b1;
           end else begin
             update_access_exception = 1'b1;
           end
         end
         riscv::CSR_HIE: begin
           if (CVA6Cfg.RVH) begin
-            mask  = HS_DELEG_INTERRUPTS[CVA6Cfg.XLEN-1:0];
+            mask = HS_DELEG_INTERRUPTS[CVA6Cfg.XLEN-1:0];
             mie_d = (mie_q & ~mask) | (csr_wdata & mask);
+            // interrupts are attached at decode, re-decode the younger instructions
+            flush_o = 1'b1;
           end else begin
             update_access_exception = 1'b1;
           end
         end
         riscv::CSR_HIP: begin
           if (CVA6Cfg.RVH) begin
-            mask  = CVA6Cfg.XLEN'(riscv::MIP_VSSIP);
+            mask = CVA6Cfg.XLEN'(riscv::MIP_VSSIP);
             mip_d = (mip_q & ~mask) | (csr_wdata & mask);
+            // interrupts are attached at decode, re-decode the younger instructions
+            flush_o = 1'b1;
           end else begin
             update_access_exception = 1'b1;
           end
         end
         riscv::CSR_HVIP: begin
           if (CVA6Cfg.RVH) begin
-            mask  = VS_DELEG_INTERRUPTS[CVA6Cfg.XLEN-1:0];
+            mask = VS_DELEG_INTERRUPTS[CVA6Cfg.XLEN-1:0];
             mip_d = (mip_q & ~mask) | (csr_wdata & mask);
+            // interrupts are attached at decode, re-decode the younger instructions
+            flush_o = 1'b1;
           end else begin
             update_access_exception = 1'b1;
           end
@@ -1785,6 +1805,8 @@ CVA6Cfg.NrCommitPorts
             end else begin
               mideleg_d = (mideleg_q & ~mask) | (csr_wdata & mask);
             end
+            // interrupts are attached at decode, re-decode the younger instructions
+            flush_o = 1'b1;
           end else begin
             update_access_exception = 1'b1;
           end
@@ -1819,6 +1841,8 @@ CVA6Cfg.NrCommitPorts
             end
           end
           mie_d = (mie_q & ~mask) | (csr_wdata & mask); // we only support supervisor and M-mode interrupts
+          // interrupts are attached at decode, re-decode the younger instructions
+          flush_o = 1'b1;
         end
 
         riscv::CSR_MTVEC: begin
@@ -1865,7 +1889,9 @@ CVA6Cfg.NrCommitPorts
           end else begin
             mask = '0;
           end
-          mip_d = (mip_q & ~mask) | (csr_wdata & mask);
+          mip_d   = (mip_q & ~mask) | (csr_wdata & mask);
+          // interrupts are attached at decode, re-decode the younger instructions
+          flush_o = 1'b1;
         end
         riscv::CSR_MENVCFG: begin
           if (CVA6Cfg.RVU) begin
