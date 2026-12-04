@@ -398,13 +398,17 @@ module cva6_mmu
     // 1. HPTW threw an exception -> signal with a page fault exception
     // 2. We got an access error because of insufficient permissions -> throw an access exception
     fetch_arsp_o.fetch_exception = '0;
-    // Check whether we are allowed to access this memory region from a fetch perspective
+    // Check whether we are allowed to access this memory region from a fetch perspective.
+    // The ITLB can be refilled from a shared TLB entry installed by a data access,
+    // so the X bit has to be checked here as well.
     iaccess_err = fetch_areq_i.fetch_req && enable_translation_i &&  //
-    (((priv_lvl_i == riscv::PRIV_LVL_U) && ~itlb_content.u)  //
+    (!itlb_content.x  //
+    || ((priv_lvl_i == riscv::PRIV_LVL_U) && ~itlb_content.u)  //
     || ((priv_lvl_i == riscv::PRIV_LVL_S) && itlb_content.u));
 
     if (CVA6Cfg.RVH)
-      i_g_st_access_err = fetch_areq_i.fetch_req && enable_g_translation_i && !itlb_g_content.u;
+      i_g_st_access_err = fetch_areq_i.fetch_req && enable_g_translation_i &&
+                          (!itlb_g_content.x || !itlb_g_content.u);
     // MMU enabled: address from TLB, request delayed until hit. Error when TLB
     // hit and no access right or TLB hit and translated address not valid (e.g.
     // AXI decode error), or when PTW performs walk due to ITLB miss and raises
