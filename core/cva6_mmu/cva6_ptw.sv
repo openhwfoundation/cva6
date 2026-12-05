@@ -94,6 +94,7 @@ module cva6_ptw
 
   // input registers
   logic data_rvalid_q;
+  logic data_err_q;
   logic [CVA6Cfg.XLEN-1:0] data_rdata_q;
 
   pte_cva6_t pte;
@@ -614,7 +615,8 @@ module cva6_ptw
           end
 
           // Check if this access was actually allowed from a PMP perspective
-          if (!allow_access) begin
+          // and if the PTE read got a bus error
+          if (!allow_access || data_err_q) begin
             shared_tlb_update_o.valid = 1'b0;
             // we have to return the failed address in bad_addr
             ptw_pptr_n = ptw_pptr_q;
@@ -679,6 +681,7 @@ module cva6_ptw
       global_mapping_q  <= 1'b0;
       data_rdata_q      <= '0;
       data_rvalid_q     <= 1'b0;
+      data_err_q        <= 1'b0;
       grant_q           <= 1'b0;
       aborted_q         <= 1'b0;
       if (CVA6Cfg.RVH) begin
@@ -699,6 +702,7 @@ module cva6_ptw
       global_mapping_q  <= global_mapping_n;
       data_rdata_q      <= endian_data;
       data_rvalid_q     <= ypb_mmu_ptw_rsp_i.rvalid;
+      data_err_q        <= ypb_mmu_ptw_rsp_i.err;
       grant_q           <= ypb_mmu_ptw_rsp_i.pgnt;
       aborted_q         <= aborted_req_o;
 
