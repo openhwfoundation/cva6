@@ -462,7 +462,6 @@ framework provides `flows/utils/manifest.py`:
     comp_mode: rtl
     trace_mode: notrace
     tandem_enabled: false
-    stats: false
     sim_profile: false
   ```
 
@@ -520,7 +519,6 @@ the recipe stops before doing any work and names the command to run first.
 | `vcs-uvm-run` / `xcelium-uvm-run` / `questa-uvm-run` | `--trace-mode` (any except notrace) | `--trace-mode` gui/fast/compact |
 | `vcs-uvm-run` | `--interactive-gui` | `--trace-mode gui` |
 | `*-uvm-run` | `--tandem-enabled` | `--tandem-enabled` |
-| `*-uvm-run` | `--stats` | `--stats` |
 | `vcs-uvm-run` | `--sim-profile` | `--sim-profile` |
 | `vcs-uvm-gui` | (always) | simulation run with `--trace-mode` gui/fast |
 | `*-uvm-comp` gate modes | `--comp-mode gate_*` | `dc-shell-synth` outputs present |
