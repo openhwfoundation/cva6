@@ -145,6 +145,16 @@ module cva6_ptw
   // implicit load, so HLVX must not apply here.
   assign hlvx_eff = hlvx_inst_i && !(CVA6Cfg.RVH && ptw_stage_q == G_INTERMED_STAGE);
 
+  // MXR makes execute-only pages readable for explicit loads only. The G-stage check
+  // of a VS-stage page-table read is an implicit load, so MXR does not apply there.
+  logic mxr_eff;
+  always_comb begin
+    mxr_eff = mxr_i;
+    if (CVA6Cfg.RVH) begin
+      if (ptw_stage_q == G_INTERMED_STAGE) mxr_eff = 1'b0;
+    end
+  end
+
   // is this an instruction page table walk?
   logic is_instr_ptw_q, is_instr_ptw_n;
   logic global_mapping_q, global_mapping_n;
@@ -514,7 +524,7 @@ module cva6_ptw
                 // we can directly raise an error. This doesn't put a useless
                 // entry into the TLB.
                 if (
-                  (pte.a && ((pte.r && !hlvx_eff) || (pte.x && (mxr_i || hlvx_eff || (ptw_stage_q == S_STAGE && vmxr_i && ld_st_v_i && CVA6Cfg.RVH)))))
+                  (pte.a && ((pte.r && !hlvx_eff) || (pte.x && (mxr_eff || hlvx_eff || (ptw_stage_q == S_STAGE && vmxr_i && ld_st_v_i && CVA6Cfg.RVH)))))
                     // Request is a store: perform some additional checks
                     // If the request was a store and the page is not write-able, raise an error
                     // the same applies if the dirty flag is not set
