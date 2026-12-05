@@ -987,7 +987,6 @@ def _job_verilator_comp(target, quiet):
         target=target,
         comp_mode=CompMode.rtl,
         trace_mode=TraceMode.notrace,
-        stats=False,
         jobs=VERILATOR_JOBS,
         quiet=quiet,
     )
@@ -1105,7 +1104,6 @@ def _job_vcs_testharness_comp(target, quiet):
         target=target,
         comp_mode=CompMode.rtl,
         trace_mode=TraceMode.notrace,
-        stats=False,
         quiet=quiet,
     )
 
@@ -1187,7 +1185,6 @@ def _job_elab(target, comp_mode, quiet):
         comp_mode=comp_mode,
         trace_mode=TraceMode.notrace,
         tandem_enabled=True,
-        stats=False,
         sim_profile=False,
         quiet=quiet,
     )
@@ -1214,7 +1211,6 @@ def _job_run(
         uvm_verbosity=UvmVerbosity.none,
         tandem_enabled=tandem,
         tb_performance_mode=performance,
-        stats=False,
         sim_profile=False,
         interactive_gui=False,
         run_opts=[],
@@ -1293,7 +1289,6 @@ def _job_testlist_run(target, testlists, tandem, quiet):
                 uvm_verbosity=UvmVerbosity.none,
                 tandem_enabled=tandem,
                 tb_performance_mode=False,
-                stats=False,
                 sim_profile=False,
                 interactive_gui=False,
                 run_opts=[],
