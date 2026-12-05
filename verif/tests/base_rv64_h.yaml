@@ -11,7 +11,7 @@
 #   Hypervisor tests, for the cv64 targets with RVH.
 #     - hlvx_gstage and gstage_store_pt_ro: two-stage walks through VS-stage
 #       page tables mapped read-only or non-executable at the G stage.
-#     - htval-mtval2-warl, hgatp-mode-warl, mret-mpv, i3317-reg-write: CSR
+#     - htval-mtval2-warl, hgatp-mode-warl, envcfg-fiom, mret-mpv, i3317-reg-write: CSR
 #       write rules and trap causes in and around V=1.
 #     - mstatus-wpri-h: reserved mstatus fields read as zero, MPV and GVA
 #       being writable.
@@ -61,6 +61,11 @@ testlist:
     iterations: 1
     <<: *p_test_config
     asm_tests: <path_var>/custom/hgatp_warl/hgatp_mode_warl.S
+
+  - test: rv64h-p-envcfg-fiom
+    iterations: 1
+    <<: *p_test_config
+    asm_tests: <path_var>/custom/envcfg/envcfg_fiom.S
 
   - test: mret-mpv
     iterations: 1
