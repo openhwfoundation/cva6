@@ -29,6 +29,9 @@
 #     - hlv-hsv-reserved: HLV/HLVX/HSV with a reserved rs2 or rd are illegal.
 #     - instr-guest-page-fault-port1: an instruction guest page fault keeps
 #       its cause and mtval2 on the second issue port (SuperscalarEn).
+#     - hgeip-write-cause: a write to the read-only hgeip is illegal
+#       (cause 2) also from VS-mode and VU-mode, a read there is a virtual
+#       instruction (cause 22).
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -132,3 +135,7 @@ testlist:
     iterations: 1
     <<: *p_test_config
     asm_tests: <path_var>/custom/issues/instr-guest-page-fault-port1-rv64.S
+  - test: hgeip-write-cause
+    iterations: 1
+    <<: *p_test_config
+    asm_tests: <path_var>/custom/issues/hgeip-write-cause-rv64.S
