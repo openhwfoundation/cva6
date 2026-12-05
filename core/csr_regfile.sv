@@ -1927,9 +1927,12 @@ CVA6Cfg.NrCommitPorts
         riscv::CSR_MCYCLEH:
         if (CVA6Cfg.IS_XLEN32) cycle_d[63:32] = csr_wdata;
         else update_access_exception = 1'b1;
-        riscv::CSR_MINSTRET: instret_d[CVA6Cfg.XLEN-1:0] = csr_wdata;
+        // the write is done instead of the increment, the other half keeps its value
+        riscv::CSR_MINSTRET:
+        if (CVA6Cfg.IS_XLEN32) instret_d = {instret_q[63:32], csr_wdata[31:0]};
+        else instret_d[CVA6Cfg.XLEN-1:0] = csr_wdata;
         riscv::CSR_MINSTRETH:
-        if (CVA6Cfg.IS_XLEN32) instret_d[63:32] = csr_wdata;
+        if (CVA6Cfg.IS_XLEN32) instret_d = {csr_wdata[31:0], instret_q[31:0]};
         else update_access_exception = 1'b1;
         //Event Selector
         riscv::CSR_MHPM_EVENT_3,

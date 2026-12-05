@@ -87,3 +87,8 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/CSR/mcause_warl.S
+
+  - test: minstret-write
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/CSR/minstret-write-rv32.S
