@@ -10,11 +10,18 @@
 #
 #   The rv32uf tests of riscv-tests, in physical mode, for the RV32 targets
 #   with single-precision floating point.
+#     - fs-dirty-wrong-path: an FPU instruction on the wrong path of a
+#       mispredicted branch does not set mstatus.FS to Dirty.
 # ------------------------------------------------------------------------------
 
 common_test_config: &common_test_config
   path_var: TESTS_PATH
   gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -I<path_var>/riscv-tests/isa/macros/scalar/ -I<path_var>/riscv-tests/env/p/ -I<path_var>/riscv-tests/riscv-target/spike/"
+
+custom_test_config: &custom_test_config
+  path_var: TESTS_PATH
+  gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common -lgcc"
+  llvm_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common"
 
 testlist:
   - test: rv32uf-p-fadd
@@ -71,3 +78,8 @@ testlist:
     iterations: 1
     <<: *common_test_config
     asm_tests: <path_var>/riscv-tests/isa/rv32uf/recoding.S
+
+  - test: fs-dirty-wrong-path
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/fs-dirty-wrong-path.S
