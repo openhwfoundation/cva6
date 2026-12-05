@@ -311,7 +311,10 @@ CVA6Cfg.NrCommitPorts
   logic [CVA6Cfg.XLEN-1:0] mtval_q, mtval_d;
   logic [CVA6Cfg.XLEN-1:0] mtinst_q, mtinst_d;
   logic [CVA6Cfg.XLEN-1:0] mtval2_q, mtval2_d;
+  // FIOM of menvcfg, senvcfg and henvcfg
   logic fiom_d, fiom_q;
+  logic sfiom_d, sfiom_q;
+  logic hfiom_d, hfiom_q;
 
   logic [CVA6Cfg.XLEN-1:0] stvec_q, stvec_d;
   logic [CVA6Cfg.XLEN-1:0] scounteren_q, scounteren_d;
@@ -642,7 +645,7 @@ CVA6Cfg.NrCommitPorts
         end
         riscv::CSR_SENVCFG: begin
           if (CVA6Cfg.RVS) begin
-            csr_rdata = '0 | fiom_q;
+            csr_rdata = '0 | sfiom_q;
             if (CVA6Cfg.RVZiCbom) begin
               csr_rdata[5:4] = scbie_q;
               csr_rdata[6]   = scbcfe_q;
@@ -687,7 +690,7 @@ CVA6Cfg.NrCommitPorts
         else read_access_exception = 1'b1;
         riscv::CSR_HENVCFG: begin
           if (CVA6Cfg.RVH) begin
-            csr_rdata = '0 | {{CVA6Cfg.XLEN - 1{1'b0}}, fiom_q};
+            csr_rdata = '0 | {{CVA6Cfg.XLEN - 1{1'b0}}, hfiom_q};
             if (CVA6Cfg.RVZiCbom) begin
               csr_rdata[5:4] = hcbie_q;
               csr_rdata[6]   = hcbcfe_q;
@@ -1178,6 +1181,8 @@ CVA6Cfg.NrCommitPorts
     end
 
     fiom_d   = fiom_q;
+    sfiom_d  = sfiom_q;
+    hfiom_d  = hfiom_q;
     dcache_d = dcache_csr;
     icache_d = icache_q;
 
@@ -1533,7 +1538,7 @@ CVA6Cfg.NrCommitPorts
         end
         riscv::CSR_SENVCFG: begin
           if (CVA6Cfg.RVS) begin
-            fiom_d = csr_wdata[0];
+            sfiom_d = csr_wdata[0];
             if (CVA6Cfg.RVZiCbom) begin
               unique case (csr_wdata[5:4])
                 2'b00:   scbie_d = riscv::CBIE_ILLEGAL;
@@ -1665,7 +1670,7 @@ CVA6Cfg.NrCommitPorts
         end
         riscv::CSR_HENVCFG: begin
           if (CVA6Cfg.RVH) begin
-            fiom_d = csr_wdata[0];
+            hfiom_d = csr_wdata[0];
             if (CVA6Cfg.RVZiCbom) begin
               unique case (csr_wdata[5:4])
                 2'b00:   hcbie_d = riscv::CBIE_ILLEGAL;
@@ -3006,6 +3011,8 @@ CVA6Cfg.NrCommitPorts
       mscratch_q       <= {CVA6Cfg.XLEN{1'b0}};
       if (CVA6Cfg.TvalEn) mtval_q <= {CVA6Cfg.XLEN{1'b0}};
       fiom_q          <= '0;
+      sfiom_q         <= '0;
+      hfiom_q         <= '0;
       dcache_q        <= {{CVA6Cfg.XLEN - 1{1'b0}}, 1'b1};
       icache_q        <= {{CVA6Cfg.XLEN - 1{1'b0}}, 1'b1};
       mcountinhibit_q <= '0;
@@ -3103,6 +3110,8 @@ CVA6Cfg.NrCommitPorts
       mscratch_q       <= mscratch_d;
       if (CVA6Cfg.TvalEn) mtval_q <= mtval_d;
       fiom_q          <= fiom_d;
+      sfiom_q         <= sfiom_d;
+      hfiom_q         <= hfiom_d;
       dcache_q        <= dcache_d;
       icache_q        <= icache_d;
       mcountinhibit_q <= mcountinhibit_d;
