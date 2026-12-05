@@ -24,6 +24,8 @@
 #       BASE read back from stvec or vstvec, plus 4 times the cause.
 #     - lr-guest-page-fault: LR raises a load guest page fault on an invalid
 #       guest physical address (the targets with RVH have RVA).
+#     - instr-guest-page-fault-port1: an instruction guest page fault keeps
+#       its cause and mtval2 on the second issue port (SuperscalarEn).
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -104,3 +106,8 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/amo/lr_guest_page_fault_rv64.S
+
+  - test: instr-guest-page-fault-port1
+    iterations: 1
+    <<: *p_test_config
+    asm_tests: <path_var>/custom/issues/instr-guest-page-fault-port1-rv64.S
