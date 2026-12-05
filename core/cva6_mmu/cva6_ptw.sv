@@ -429,11 +429,17 @@ module cva6_ptw
       end
 
       WAIT_GRANT: begin
-        // send a request out
-        ypb_mmu_ptw_req_o.vreq = 1'b1;
-        // wait for the WAIT_GRANT
-        if (ypb_mmu_ptw_rsp_i.pgnt) begin
-          state_d = PTE_LOOKUP;
+        // A PTE address that PMP denies is not requested. A request already
+        // presented is held until granted.
+        if (!allow_access && !tag_valid_q) begin
+          state_d = PROPAGATE_ACCESS_ERROR;
+        end else begin
+          // send a request out
+          ypb_mmu_ptw_req_o.vreq = 1'b1;
+          // wait for the WAIT_GRANT
+          if (ypb_mmu_ptw_rsp_i.pgnt) begin
+            state_d = PTE_LOOKUP;
+          end
         end
       end
 
@@ -680,7 +686,7 @@ module cva6_ptw
       // 2. waiting for a grant, if so: wait for it
       // if not, go back to idle
       aborted_req_o = 1'b1;
-      if (((state_q inside {PTE_LOOKUP, WAIT_RVALID}) && !data_rvalid_q) || ((state_q == WAIT_GRANT)))
+      if (((state_q inside {PTE_LOOKUP, WAIT_RVALID}) && !data_rvalid_q) || ((state_q == WAIT_GRANT) && ypb_mmu_ptw_req_o.vreq))
         state_d = WAIT_RVALID;
       else state_d = LATENCY;
     end
