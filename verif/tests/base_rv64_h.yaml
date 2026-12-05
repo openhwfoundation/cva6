@@ -27,6 +27,8 @@
 #     - hfence-rd-non-zero: in VS-mode an HFENCE with rd != 0 is an illegal
 #       instruction, a well-formed one a virtual instruction.
 #     - hlv-hsv-reserved: HLV/HLVX/HSV with a reserved rs2 or rd are illegal.
+#     - instr-guest-page-fault-port1: an instruction guest page fault keeps
+#       its cause and mtval2 on the second issue port (SuperscalarEn).
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -117,3 +119,7 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/hlv-hsv-reserved-rv64.S
+  - test: instr-guest-page-fault-port1
+    iterations: 1
+    <<: *p_test_config
+    asm_tests: <path_var>/custom/issues/instr-guest-page-fault-port1-rv64.S

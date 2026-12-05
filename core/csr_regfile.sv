@@ -1647,6 +1647,8 @@ CVA6Cfg.NrCommitPorts
               hgatp = hgatp_t'(csr_wdata);
               //hardwire PPN[1:0] to zero
               hgatp[1:0] = 2'b0;
+              // bits 59:58 are WARL with 0 as the only legal value
+              hgatp.warl0 = 2'b0;
               // only make VMID_LEN - 1 bit stick, that way software can figure out how many VMID bits are supported
               hgatp.vmid = hgatp.vmid & {{(CVA6Cfg.VMIDW - CVA6Cfg.VMID_WIDTH) {1'b0}}, {CVA6Cfg.VMID_WIDTH{1'b1}}};
               // MODE is WARL: an unsupported value keeps the current mode, while the
@@ -2195,15 +2197,19 @@ CVA6Cfg.NrCommitPorts
     trap_to_priv_lvl = riscv::PRIV_LVL_M;
     trap_to_v = 1'b0;
     ebreak_to_debug = 1'b0;
-    if (CVA6Cfg.DebugEn && ex_i.valid && ex_i.cause == riscv::BREAKPOINT) begin
-      unique case (priv_lvl_o)
-        riscv::PRIV_LVL_M: ebreak_to_debug = dcsr_q.ebreakm;
-        riscv::PRIV_LVL_S:
-        if (CVA6Cfg.RVS) ebreak_to_debug = (CVA6Cfg.RVH && v_q) ? dcsr_q.ebreakvs : dcsr_q.ebreaks;
-        riscv::PRIV_LVL_U:
-        if (CVA6Cfg.RVU) ebreak_to_debug = (CVA6Cfg.RVH && v_q) ? dcsr_q.ebreakvu : dcsr_q.ebreaku;
-        default: ;
-      endcase
+    if (CVA6Cfg.DebugEn) begin
+      if (ex_i.valid && ex_i.cause == riscv::BREAKPOINT) begin
+        unique case (priv_lvl_o)
+          riscv::PRIV_LVL_M: ebreak_to_debug = dcsr_q.ebreakm;
+          riscv::PRIV_LVL_S:
+          if (CVA6Cfg.RVS)
+            ebreak_to_debug = (CVA6Cfg.RVH && v_q) ? dcsr_q.ebreakvs : dcsr_q.ebreaks;
+          riscv::PRIV_LVL_U:
+          if (CVA6Cfg.RVU)
+            ebreak_to_debug = (CVA6Cfg.RVH && v_q) ? dcsr_q.ebreakvu : dcsr_q.ebreaku;
+          default: ;
+        endcase
+      end
     end
     // Exception is taken and we are not in debug mode
     // exceptions in debug mode don't update any fields, and neither does
