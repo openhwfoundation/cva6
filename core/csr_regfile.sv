@@ -1306,8 +1306,10 @@ CVA6Cfg.NrCommitPorts
             update_access_exception = 1'b1;
           end
         end
+        // dpc follows mepc: bit[0] is always zero, bit[1] too without RVC (IALIGN=32)
         riscv::CSR_DPC:
-        if (CVA6Cfg.DebugEn) dpc_d = csr_wdata;
+        if (CVA6Cfg.DebugEn)
+          dpc_d = {csr_wdata[CVA6Cfg.XLEN-1:2], csr_wdata[1] & CVA6Cfg.RVC, 1'b0};
         else update_access_exception = 1'b1;
         riscv::CSR_DSCRATCH0:
         if (CVA6Cfg.DebugEn) dscratch0_d = csr_wdata;
