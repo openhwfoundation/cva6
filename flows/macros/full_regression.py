@@ -184,6 +184,7 @@ TARGETS = [
 #   base_rv32_ma_fetch, base_rv64_ma_fetch  every target built with GCC (the
 #                  test does not build with LLVM)
 #   base_csr       every target without RVH (base_rv64_h holds the RVH variant)
+#   base_rv64_aes_issue  superscalar RV64 with ZKN
 #   base_zicbom    RVZiCbom, RVS and RVU
 #   base_zicbom_h  RVZiCbom and RVH
 #   base_rv64_s    RVS on RV64
@@ -366,6 +367,7 @@ TESTLISTS = {
         "base_rv64_ma_fetch",
         "base_rv64_fp_p",
         "base_rv64_v",
+        "base_rv64_aes_issue",
         "base_pmp",
         "base_rv64_pmp",
         "base_rv64_pmp_tval",
