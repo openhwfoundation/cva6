@@ -1647,6 +1647,8 @@ CVA6Cfg.NrCommitPorts
               hgatp = hgatp_t'(csr_wdata);
               //hardwire PPN[1:0] to zero
               hgatp[1:0] = 2'b0;
+              // bits 59:58 are WARL with 0 as the only legal value
+              hgatp.warl0 = 2'b0;
               // only make VMID_LEN - 1 bit stick, that way software can figure out how many VMID bits are supported
               hgatp.vmid = hgatp.vmid & {{(CVA6Cfg.VMIDW - CVA6Cfg.VMID_WIDTH) {1'b0}}, {CVA6Cfg.VMID_WIDTH{1'b1}}};
               // MODE is WARL: an unsupported value keeps the current mode, while the
