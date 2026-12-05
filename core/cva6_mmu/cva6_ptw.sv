@@ -467,6 +467,14 @@ module cva6_ptw
                       if (CVA6Cfg.RVH) gpte_d = pte;
                       ptw_lvl_n[HYP_EXT] = ptw_lvl_q[0];
                       gpaddr_n = gpaddr[ptw_lvl_q[0]];
+                      // Svnapot: for a 64 KiB NAPOT leaf, GPA[15:12] come from
+                      // GVA[15:12], not from PPN[3:0]
+                      if (CVA6Cfg.SvnapotEn) begin
+                        if (is_napot_64k) begin
+                          gpte_d.ppn[3:0] = vaddr_q[15:12];
+                          gpaddr_n[15:12] = vaddr_q[15:12];
+                        end
+                      end
                       ptw_pptr_n = {
                         hgatp_ppn_i[CVA6Cfg.PPNW-1:2],
                         gpaddr[ptw_lvl_q[0]][CVA6Cfg.GPLEN-1:CVA6Cfg.SV-(CVA6Cfg.VpnLen/CVA6Cfg.PtLevels)],
