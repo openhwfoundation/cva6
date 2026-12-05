@@ -145,6 +145,12 @@ module cva6
                   "BTBEntries must be 0 or a power of two")
   `CVA6_CFG_CHECK(bht_entries, (CVA6Cfg.BHTEntries & (CVA6Cfg.BHTEntries - 1)) == 0,
                   "BHTEntries must be 0 or a power of two")
+  `CVA6_CFG_CHECK(btb_rows,
+                  CVA6Cfg.BTBEntries == 0 || CVA6Cfg.BTBEntries >= CVA6Cfg.INSTR_PER_FETCH,
+                  "BTBEntries must be 0 or at least INSTR_PER_FETCH (one row per fetch group)")
+  `CVA6_CFG_CHECK(bht_rows,
+                  CVA6Cfg.BHTEntries == 0 || CVA6Cfg.BHTEntries >= CVA6Cfg.INSTR_PER_FETCH,
+                  "BHTEntries must be 0 or at least INSTR_PER_FETCH (one row per fetch group)")
   `CVA6_CFG_CHECK(nr_nonidempotent_rules, CVA6Cfg.NrNonIdempotentRules <= config_pkg::NrMaxRules,
                   "NrNonIdempotentRules must be at most NrMaxRules")
   `CVA6_CFG_CHECK(nr_execute_region_rules, CVA6Cfg.NrExecuteRegionRules <= config_pkg::NrMaxRules,
