@@ -54,7 +54,6 @@ def vcs_testharness_comp(
     trace_mode: TraceMode = typer.Option(
         TraceMode.notrace, help="notrace, compact (FSDB), fast or gui"
     ),
-    stats: bool = typer.Option(False, help="RTL perf tracer; currently unsupported"),
     quiet: bool = typer.Option(
         False, "--quiet", "-q", help="Suppress output (errors only)"
     ),
@@ -69,7 +68,6 @@ def vcs_testharness_comp(
             "target": target,
             "comp_mode": comp_mode,
             "trace_mode": trace_mode,
-            "stats": stats,
         },
         quiet=quiet,
     )
@@ -82,11 +80,6 @@ def vcs_testharness_comp(
             f"{comp_mode.value}",
             env=True,
         )
-    if stats:
-        report.error_exit(
-            "The RTL perf tracer is not wired to the TestHarness", env=True
-        )
-
     vcs_path = shutil.which("vcs")
     if vcs_path is not None:
         report.success(f"VCS: {vcs_path}")
@@ -221,7 +214,6 @@ def vcs_testharness_comp(
             "target": target,
             "comp_mode": comp_mode,
             "trace_mode": trace_mode,
-            "stats": stats,
         },
         report=report,
     )

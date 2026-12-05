@@ -24,6 +24,11 @@
 #       BASE read back from stvec or vstvec, plus 4 times the cause.
 #     - lr-guest-page-fault: LR raises a load guest page fault on an invalid
 #       guest physical address (the targets with RVH have RVA).
+#     - hfence-rd-non-zero: in VS-mode an HFENCE with rd != 0 is an illegal
+#       instruction, a well-formed one a virtual instruction.
+#     - hlv-hsv-reserved: HLV/HLVX/HSV with a reserved rs2 or rd are illegal.
+#     - instr-guest-page-fault-port1: an instruction guest page fault keeps
+#       its cause and mtval2 on the second issue port (SuperscalarEn).
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -109,3 +114,17 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/amo/lr_guest_page_fault_rv64.S
+
+  - test: hfence-rd-non-zero
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/hfence-rd-non-zero-rv64.S
+
+  - test: hlv-hsv-reserved
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/hlv-hsv-reserved-rv64.S
+  - test: instr-guest-page-fault-port1
+    iterations: 1
+    <<: *p_test_config
+    asm_tests: <path_var>/custom/issues/instr-guest-page-fault-port1-rv64.S

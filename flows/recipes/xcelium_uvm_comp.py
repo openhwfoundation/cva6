@@ -46,7 +46,6 @@ def xcelium_uvm_comp(
     comp_mode: CompMode = typer.Option(CompMode.rtl, help="Hardware compilation mode"),
     trace_mode: TraceMode = typer.Option(TraceMode.notrace, help="Trace mode"),
     tandem_enabled: bool = typer.Option(False, help="Enable spike tandem"),
-    stats: bool = typer.Option(False, help="Enable RTL perf tracer"),
     quiet: bool = typer.Option(
         False, "--quiet", "-q", help="Suppress output (errors only)"
     ),
@@ -64,7 +63,6 @@ def xcelium_uvm_comp(
             "comp_mode": comp_mode,
             "trace_mode": trace_mode,
             "tandem_enabled": tandem_enabled,
-            "stats": stats,
         },
         quiet=quiet,
     )
@@ -236,9 +234,6 @@ def xcelium_uvm_comp(
         repo_dir / "verif" / "tb" / "core" / "Flist.cva6_tb",
         repo_dir / "verif" / "tb" / "uvmt" / "uvmt_cva6.flist",
     ]
-
-    if stats:
-        flist += [repo_dir / "perf-model" / "rtl_models_trace" / "Flist.perf-model"]
 
     # INCLUDE DIRS
     incdirs = [
@@ -415,7 +410,6 @@ def xcelium_uvm_comp(
             "comp_mode": comp_mode,
             "trace_mode": trace_mode,
             "tandem_enabled": tandem_enabled,
-            "stats": stats,
         },
         report=report,
     )
