@@ -2570,6 +2570,8 @@ CVA6Cfg.NrCommitPorts
         eret_o     = 1'b1;
         // restore the previous privilege level
         priv_lvl_d = riscv::priv_lvl_t'(dcsr_q.prv);
+        // MPRV is cleared when the return leaves M-mode
+        if (dcsr_q.prv != riscv::PRIV_LVL_M) mstatus_d.mprv = 1'b0;
         if (CVA6Cfg.RVH) begin
           // restore the previous virtualization mode, which is necessarily
           // false when the return is to M-mode
