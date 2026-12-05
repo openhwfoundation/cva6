@@ -1050,13 +1050,12 @@ CVA6Cfg.NrCommitPorts
                 riscv::CSR_PMPADDR62,
                 riscv::CSR_PMPADDR63: begin
           // index is calculated using PMPADDR0 as the offset
-          // Important: we only support granularity 8 bytes (G=1)
-          // -> last bit of pmpaddr must be set 0/1 based on the mode:
-          // NA4, NAPOT: 1
-          // TOR, OFF:   0
+          // CVA6 implements 8-byte PMP granularity (G=1):
+          // - TOR, OFF (A[1]==0): pmpaddr[G-1:0] (bit 0) reads as 0
+          // - NAPOT    (A[1]==1): pmpaddr[G-2:0] is empty for G=1, preserving bit 0 (8B vs >=16B)
           if (CVA6Cfg.PMPNapotEn && pmpcfg_q[pmpaddr_index].addr_mode[1] == 1'b1)
-            csr_rdata = {pmpaddr_q[pmpaddr_index][CVA6Cfg.PLEN-3:1], 1'b1};
-          else csr_rdata = {pmpaddr_q[pmpaddr_index][CVA6Cfg.PLEN-3:1], 1'b0};
+            csr_rdata = CVA6Cfg.XLEN'(pmpaddr_q[pmpaddr_index]);
+          else csr_rdata = CVA6Cfg.XLEN'({pmpaddr_q[pmpaddr_index][CVA6Cfg.PLEN-3:1], 1'b0});
         end
         default: read_access_exception = 1'b1;
       endcase
