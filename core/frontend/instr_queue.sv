@@ -385,6 +385,14 @@ module instr_queue
             fetch_entry_o[NID].instruction = instr_data_out[i].instr;
             fetch_entry_o[NID].ex.valid = instr_data_out[i].ex != ariane_pkg::FE_NONE;
             fetch_entry_o[NID].ex.tval = {{64 - CVA6Cfg.VLEN{1'b0}}, instr_data_out[i].ex_vaddr};
+            if (CVA6Cfg.RVH) begin
+              if (instr_data_out[i].ex == ariane_pkg::FE_INSTR_GUEST_PAGE_FAULT) begin
+                fetch_entry_o[NID].ex.cause = riscv::INSTR_GUEST_PAGE_FAULT;
+              end
+              fetch_entry_o[NID].ex.tval2 = instr_data_out[i].ex_gpaddr;
+              fetch_entry_o[NID].ex.tinst = instr_data_out[i].ex_tinst;
+              fetch_entry_o[NID].ex.gva   = instr_data_out[i].ex_gva;
+            end
             fetch_entry_o[NID].branch_predict.cf = instr_data_out[i].cf;
             fetch_entry_o[NID].branch_predict.valid = instr_data_out[i].cf_valid;
             // Cannot output two CF the same cycle.

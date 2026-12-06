@@ -67,7 +67,6 @@ def verilator_testharness_comp(
         TraceMode.notrace,
         help="notrace, fast (VCD), or compact (FST); gui is unsupported",
     ),
-    stats: bool = typer.Option(False, help="RTL perf tracer; currently unsupported"),
     jobs: int = typer.Option(8, "--jobs", "-j", help="Verilator parallel jobs"),
     quiet: bool = typer.Option(
         False, "--quiet", "-q", help="Suppress output (errors only)"
@@ -83,7 +82,6 @@ def verilator_testharness_comp(
             "target": target,
             "comp_mode": comp_mode,
             "trace_mode": trace_mode,
-            "stats": stats,
             "jobs": jobs,
         },
         quiet=quiet,
@@ -99,11 +97,6 @@ def verilator_testharness_comp(
         )
     if trace_mode == TraceMode.gui:
         report.error_exit("The Verilator TestHarness has no GUI mode", env=True)
-    if stats:
-        report.error_exit(
-            "The RTL perf tracer is not wired to the TestHarness", env=True
-        )
-
     # Test tools in path
     verilator = shutil.which("verilator")
     if verilator is not None:
@@ -221,9 +214,14 @@ def verilator_testharness_comp(
         "--vpi",
     ]
     if trace_mode == TraceMode.fast:
-        verilator_cmd += ["--trace", "+define+VM_TRACE"]
+        verilator_cmd += ["--trace", "--trace-structs", "+define+VM_TRACE"]
     elif trace_mode == TraceMode.compact:
-        verilator_cmd += ["--trace-fst", "+define+VM_TRACE", "+define+VM_TRACE_FST"]
+        verilator_cmd += [
+            "--trace-fst",
+            "--trace-structs",
+            "+define+VM_TRACE",
+            "+define+VM_TRACE_FST",
+        ]
     verilator_cmd += [
         "--top-module",
         "ariane_testharness",
@@ -284,7 +282,6 @@ def verilator_testharness_comp(
             "target": target,
             "comp_mode": comp_mode,
             "trace_mode": trace_mode,
-            "stats": stats,
         },
         report=report,
     )
