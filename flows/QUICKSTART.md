@@ -184,12 +184,12 @@ verified.
 ./cook.py coremark -t cv32a65x -c gcc-15
 ./cook.py dhrystone -t cv32a65x -c gcc-15
 
-# 2. Elaborate with the performance counters
-./cook.py vcs-uvm-comp -t cv32a65x --stats
+# 2. Elaborate
+./cook.py vcs-uvm-comp -t cv32a65x
 
 # 3. Run them against a memory that never stalls
-./cook.py vcs-uvm-run -t cv32a65x -n coremark --stats --tb-performance-mode
-./cook.py vcs-uvm-run -t cv32a65x -n dhrystone --stats --tb-performance-mode
+./cook.py vcs-uvm-run -t cv32a65x -n coremark --tb-performance-mode
+./cook.py vcs-uvm-run -t cv32a65x -n dhrystone --tb-performance-mode
 ```
 
 The cycle count is checked against the `<test>_cycle` key of
