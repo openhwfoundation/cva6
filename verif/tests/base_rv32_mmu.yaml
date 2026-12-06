@@ -517,6 +517,13 @@ testlist:
     <<: *common_test_config
     asm_tests: <path_var>/custom/sv32/vm_pte_u_bit_unset_level_0.S
 
+  # Not a virtual-memory test: it needs RVS, which every target of this
+  # testlist has.
+  - test: rv32_irq_csr_write_flush
+    iterations: 1
+    path_var: TESTS_PATH
+    gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common -lgcc"
+    asm_tests: <path_var>/custom/interrupt/irq_csr_write_flush.S
   - test: irq_deleg_priority
     iterations: 1
     <<: *custom_test_config
