@@ -154,7 +154,7 @@ module store_buffer
       // reset all valid flags
       for (int unsigned i = 0; i < DEPTH_SPEC; i++) speculative_queue_n[i].valid = 1'b0;
 
-      speculative_write_pointer_n = speculative_read_pointer_q;
+      speculative_write_pointer_n = speculative_read_pointer_n;
       // also reset the status count
       speculative_status_cnt_n = 'b0;
     end
@@ -219,7 +219,6 @@ module store_buffer
 
     pending_rvalid_n            = pending_rvalid_q;
 
-    // there should be no commit when we are flushing
     // if the entry in the commit queue is valid and not speculative anymore we can issue this instruction
     // A full in-flight tracking holds the request back: its address could no
     // longer be reported to the load unit.
@@ -424,12 +423,6 @@ module store_buffer
   ///////////////////////////////////////////////////////
 
   //pragma translate_off
-  // assert that commit is never set when we are flushing this would be counter intuitive
-  // as flush and commit is decided in the same stage
-  commit_and_flush :
-  assert property (@(posedge clk_i) rst_ni && flush_i |-> !commit_i)
-  else `ASSERT_ERROR("[Commit Queue] You are trying to commit and flush in the same cycle");
-
   speculative_buffer_overflow :
   assert property (@(posedge clk_i) rst_ni && (speculative_status_cnt_q == DEPTH_SPEC) |-> !valid_i)
   else
