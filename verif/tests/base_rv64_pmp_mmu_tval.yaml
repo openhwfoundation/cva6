@@ -8,9 +8,13 @@
 # ------------------------------------------------------------------------------
 #   base_rv64_pmp_mmu_tval.yaml
 #
-#   PMP test that needs an MMU and checks mtval, for the cv64 targets with PMP
+#   PMP tests that need an MMU and check mtval, for the cv64 targets with PMP
 #   entries, an MMU and TvalEn: the LSU hands PMP the metadata of the access
-#   that the MMU response answers, on DTLB-miss and DTLB-hit stores.
+#   that the MMU response answers, on DTLB-miss and DTLB-hit stores, a page
+#   fault or a misaligned exception is not replaced by a PMP access fault, and
+#   LR raises the exceptions of a load: PMP and MMU permissions, misaligned
+#   and non-canonical addresses (the targets have RVA). A fetch from an X = 0
+#   page raises an instruction page fault after a load cached its translation.
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -23,3 +27,29 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/pmp/lsu_pipeline_store_test.S
+
+  - test: pmp-page-fault-priority
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/pmp/page_fault_priority_test.S
+
+  - test: pmp-misaligned-priority
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/pmp/misaligned_priority_mmu_test.S
+
+  - test: pmp-lr-load-permission
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/pmp/lr_load_permission_test.S
+
+  - test: lr-exception-cause
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/amo/lr_exception_cause_rv64.S
+
+  - test: vm_fetch_nx_after_load
+    iterations: 1
+    path_var: TESTS_PATH
+    gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -I<path_var>/custom/env"
+    asm_tests: <path_var>/custom/sv39/vm_fetch_nx_after_load.S

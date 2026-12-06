@@ -48,9 +48,7 @@ jobs:
         id: dependencies
         run: |
           set -o pipefail
-          # Use the repository dependency configuration, not the generated
-          # compiler-only CONFIG_DIR used by the Hello tests below.
-          env -u CONFIG_DIR python3 cook.py git-dependencies 2>&1 | tee ci-results/prepare-dependencies.log
+          python3 cook.py git-dependencies 2>&1 | tee ci-results/prepare-dependencies.log
       - name: Prepare tools
         id: tools
         uses: ./.github/cook/setup

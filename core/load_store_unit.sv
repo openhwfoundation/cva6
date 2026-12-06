@@ -216,6 +216,8 @@ module load_store_unit
   logic                    ld_valid_i;
   logic                    ld_translation_req;
   logic                    st_translation_req;
+  logic                    mmu_is_store;
+  logic                    lsu_ctrl_is_lr;
   logic [CVA6Cfg.VLEN-1:0] ld_vaddr;
   logic [            31:0] ld_tinst;
   logic                    ld_hs_ld_st_inst;
@@ -292,7 +294,7 @@ module load_store_unit
         .lsu_req_i(translation_req),
         .lsu_vaddr_i(mmu_vaddr),
         .lsu_tinst_i(mmu_tinst),
-        .lsu_is_store_i(st_translation_req),
+        .lsu_is_store_i(mmu_is_store),
         .csr_hs_ld_st_inst_o(csr_hs_ld_st_inst_o),
         .lsu_dtlb_hit_o(dtlb_hit),  // send in the same cycle as the request
         .lsu_dtlb_ppn_o(dtlb_ppn),  // send in the same cycle as the request
@@ -359,7 +361,7 @@ module load_store_unit
     assign pmp_translation_valid = translation_req;
     assign pmp_exception = misaligned_exception;
     assign pmp_vaddr_q = mmu_vaddr;
-    assign pmp_is_store_q = st_translation_req;
+    assign pmp_is_store_q = mmu_is_store;
     assign pmp_hlvx_inst_q = mmu_hlvx_inst;
     if (CVA6Cfg.VLEN > CVA6Cfg.PLEN) begin : gen_paddr_vlen_greater
       assign lsu_paddr = mmu_vaddr[CVA6Cfg.PLEN-1:0];
@@ -614,6 +616,11 @@ module load_store_unit
     endcase
   end
 
+  // LR goes through the store unit but only reads memory: the MMU, PMP and
+  // the exceptions detected here use the permissions and causes of a load.
+  assign lsu_ctrl_is_lr = CVA6Cfg.RVA && (lsu_ctrl.operation inside {AMO_LRW, AMO_LRD});
+  assign mmu_is_store   = st_translation_req && !lsu_ctrl_is_lr;
+
   // ------------------------
   // Hypervisor Load/Store
   // ------------------------
@@ -715,8 +722,10 @@ module load_store_unit
           end
         end
         STORE: begin
-
-          misaligned_exception.cause = riscv::ST_ADDR_MISALIGNED;
+          // LR is architecturally a load; a misaligned LR must raise
+          // load-address-misaligned, not store-address-misaligned.
+          misaligned_exception.cause = lsu_ctrl_is_lr ?
+            riscv::LD_ADDR_MISALIGNED : riscv::ST_ADDR_MISALIGNED;
           misaligned_exception.valid = 1'b1;
           if (CVA6Cfg.TvalEn)
             misaligned_exception.tval = {{CVA6Cfg.XLEN - CVA6Cfg.VLEN{1'b0}}, lsu_ctrl.vaddr};
@@ -745,7 +754,8 @@ module load_store_unit
           end
         end
         STORE: begin
-          misaligned_exception.cause = riscv::STORE_PAGE_FAULT;
+          misaligned_exception.cause = lsu_ctrl_is_lr ?
+            riscv::LOAD_PAGE_FAULT : riscv::STORE_PAGE_FAULT;
           misaligned_exception.valid = 1'b1;
           if (CVA6Cfg.TvalEn)
             misaligned_exception.tval = {{CVA6Cfg.XLEN - CVA6Cfg.VLEN{1'b0}}, lsu_ctrl.vaddr};
@@ -774,7 +784,8 @@ module load_store_unit
           end
         end
         STORE: begin
-          misaligned_exception.cause = riscv::STORE_GUEST_PAGE_FAULT;
+          misaligned_exception.cause = lsu_ctrl_is_lr ?
+            riscv::LOAD_GUEST_PAGE_FAULT : riscv::STORE_GUEST_PAGE_FAULT;
           misaligned_exception.valid = 1'b1;
           if (CVA6Cfg.TvalEn)
             misaligned_exception.tval = {{CVA6Cfg.XLEN - CVA6Cfg.VLEN{1'b0}}, lsu_ctrl.vaddr};

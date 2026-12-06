@@ -190,7 +190,9 @@ TARGETS = [
 #   base_rv64_h    RVH
 #   base_rv64_h_pmp  RVH and PMP entries
 #   base_rv64_h_hpm  RVH and PerfCounterEn (the test reads the DTLB miss counter)
+#   base_rv32_hpm  RV32 Zihpm and PerfCounterEn (the test reads the user HPM shadows)
 #   base_rv64_h_zicntr  RVH and RVZicntr
+#   base_rv64_h_svnapot  RVH and SvnapotEn
 #   base_rv32_mmu  Sv32 with PMP entries (the tests program pmpcfg)
 #   base_be        BigEndianEn (big endian data accesses)
 #   base_rv32_be_mmu, base_rv64_be_mmu  BigEndianEn with Sv32, Sv39
@@ -231,6 +233,7 @@ TESTLISTS = {
     ],
     "fpga_linux_cv32a6": [
         "base_rv32_p",
+        "base_rv32_hpm",
         "base_rv32_ma_fetch",
         "base_rv32_v",
         "base_rv32_mmu",
@@ -268,6 +271,7 @@ TESTLISTS = {
     ],
     "profile_rvm23u32": [
         "base_rv32_p",
+        "base_rv32_hpm",
         "base_rv32_ma_fetch",
         "base_pmp",
         "base_csr",
@@ -278,6 +282,7 @@ TESTLISTS = {
     ],
     "profile_perf32_axi": [
         "base_rv32_p",
+        "base_rv32_hpm",
         "base_rv32_ma_fetch",
         "base_rv32_fp_p",
         "base_pmp",
@@ -287,6 +292,7 @@ TESTLISTS = {
     ],
     "profile_perf32_obi": [
         "base_rv32_p",
+        "base_rv32_hpm",
         "base_rv32_ma_fetch",
         "base_rv32_fp_p",
         "base_pmp",
@@ -349,6 +355,7 @@ TESTLISTS = {
         "base_rv64_h_hpm",
         "base_rv64_h_pmp",
         "base_rv64_svnapot",
+        "base_rv64_h_svnapot",
         "base_le",
         "base_zicbom_h",
         "dcache_wt",
@@ -535,6 +542,7 @@ TESTLISTS = {
         "base_rv64_h_zicntr",
         "base_rv64_h_hpm",
         "base_rv64_svnapot",
+        "base_rv64_h_svnapot",
         "base_le",
         "base_zicbom_h",
         "dcache_wt",
@@ -558,6 +566,7 @@ TESTLISTS = {
         "base_rv64_h",
         "base_rv64_h_hpm",
         "base_rv64_svnapot",
+        "base_rv64_h_svnapot",
         "base_le",
         "base_zicbom_h",
         "dcache_wt_wb",
@@ -982,7 +991,6 @@ def _job_verilator_comp(target, quiet):
         target=target,
         comp_mode=CompMode.rtl,
         trace_mode=TraceMode.notrace,
-        stats=False,
         jobs=VERILATOR_JOBS,
         quiet=quiet,
     )
@@ -1100,7 +1108,6 @@ def _job_vcs_testharness_comp(target, quiet):
         target=target,
         comp_mode=CompMode.rtl,
         trace_mode=TraceMode.notrace,
-        stats=False,
         quiet=quiet,
     )
 
@@ -1182,7 +1189,6 @@ def _job_elab(target, comp_mode, quiet):
         comp_mode=comp_mode,
         trace_mode=TraceMode.notrace,
         tandem_enabled=True,
-        stats=False,
         sim_profile=False,
         quiet=quiet,
     )
@@ -1209,7 +1215,6 @@ def _job_run(
         uvm_verbosity=UvmVerbosity.none,
         tandem_enabled=tandem,
         tb_performance_mode=performance,
-        stats=False,
         sim_profile=False,
         interactive_gui=False,
         run_opts=[],
@@ -1288,7 +1293,6 @@ def _job_testlist_run(target, testlists, tandem, quiet):
                 uvm_verbosity=UvmVerbosity.none,
                 tandem_enabled=tandem,
                 tb_performance_mode=False,
-                stats=False,
                 sim_profile=False,
                 interactive_gui=False,
                 run_opts=[],

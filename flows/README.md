@@ -341,15 +341,18 @@ is reported by the recipe needing it, when it needs it.
 
 ### Configuration Files
 
-Four files, all read from `$CONFIG_DIR` (default: `flows/config/`):
+The configuration is split in two directories:
 
-- **`setenv.sh`** - where the tools are (required, see below)
-- **`compiler.yml`** - toolchain configurations (required)
-- **`techno.yml`** - technology libraries for synthesis
-- **`dependencies.yml`** - external git repositories (the submodule patches
-  are always read from `flows/config/dependencies.yml` of the repository)
+- **`$CONFIG_DIR`** (default: `flows/config/`) - the site configuration,
+  shared by every checkout of the repository:
+  - **`setenv.sh`** - where the tools are (required, see below)
+  - **`compiler.yml`** - toolchain configurations (required)
+  - **`techno.yml`** - technology libraries for synthesis
+- **`flows/repo_config/`** - the configuration of the repository:
+  - **`dependencies.yml`** - external git repositories and the patches
+    applied on them and on the submodules
 
-The three `.yml` are read by the recipes themselves; `setenv.sh` is a shell
+The `.yml` files are read by the recipes themselves; `setenv.sh` is a shell
 script **you** source before calling `cook.py`.
 
 The versions shipped in `flows/config/` are templates with placeholder paths.
@@ -372,7 +375,7 @@ missing. `setenv.sh` is what puts them there, by sourcing the bashrc of each
 tool:
 
 ```sh
-export CONFIG_DIR=/path/to/config          # where the four files live
+export CONFIG_DIR=/path/to/config          # where the site files live
 export SPIKE_PATH=/path/to/spike           # shared Spike install root
 export NUM_JOBS=24                         # parallelism of the tool builds
 export SYN_VCS_BASHRC=/path/to/vcs/setup/bashrc
@@ -397,8 +400,9 @@ recipes that need it fail, not the others.
 ./cook.py self-check
 ```
 
-It reports which tools are in `PATH`, the Spike install, the submodules, the
-external test suites and the configuration files, and fails only when none of
+It reports which tools are in `PATH`, the Spike install, the submodules and
+whether their patches are applied, the external test suites and the
+configuration files, and fails only when none of
 `vcs`, `xrun`, `vsim` or `verilator` is found: the flows offer four simulators
 and several optional steps, so a missing one is not an error by itself.
 
@@ -759,7 +763,6 @@ Compile and elaborate the VCS UVM simulation.
   - `compact`: Minimal traces
   - `notrace`: No waveform generation
 - `--tandem-enabled / --no-tandem-enabled` - Enable SPIKE tandem verification (default: disabled)
-- `--stats / --no-stats` - Enable RTL performance tracer (default: disabled)
 - `--sim-profile / --no-sim-profile` - Enable simulation profiling (default: disabled)
 
 **Example:**
@@ -771,8 +774,7 @@ Compile and elaborate the VCS UVM simulation.
 ./cook.py vcs-uvm-comp \
   -t cv32a60x \
   --trace-mode gui \
-  --tandem-enabled \
-  --stats
+  --tandem-enabled
 ```
 
 **Output:** `build/<target>/elab/sim_rtl/simv` (simulation executable)
@@ -795,7 +797,6 @@ Run a single test on the elaborated simulation.
 - `--uvm-verbosity [NONE|LOW|MEDIUM|HIGH|FULL|DEBUG]` - UVM verbosity level (default: `NONE`)
 - `--tandem-enabled / --no-tandem-enabled` - Enable SPIKE tandem (default: disabled)
 - `--tb-performance-mode / --no-tb-performance-mode` - Enable testbench performance mode (default: disabled)
-- `--stats / --no-stats` - Enable RTL perf tracer (default: disabled)
 - `--sim-profile / --no-sim-profile` - Enable simulation profiling (default: disabled)
 - `--interactive-gui / --no-interactive-gui` - Launch Verdi for interactive simulation (default: disabled)
 - `--run_opts TEXT` - Additional simulation run options
@@ -820,8 +821,7 @@ twice, see below.
 ./cook.py vcs-uvm-run \
   -t cv32a60x \
   -n coremark \
-  --interactive-gui \
-  --stats
+  --interactive-gui
 ```
 
 **Output:** `build/<target>/simulation/sim_rtl/<test>/`
@@ -917,7 +917,6 @@ Run all tests (or a single test) from a testlist with any simulator.
 - `--uvm-verbosity [NONE|LOW|MEDIUM|HIGH|FULL|DEBUG]` - UVM verbosity level (default: `NONE`)
 - `--tandem-enabled / --no-tandem-enabled` - Enable SPIKE tandem (default: disabled)
 - `--tb-performance-mode / --no-tb-performance-mode` - Enable TB perf mode (default: disabled)
-- `--stats / --no-stats` - Enable RTL perf tracer (default: disabled)
 - `--sim-profile / --no-sim-profile` - Enable simulation profiling (VCS only, default: disabled)
 - `--interactive-gui / --no-interactive-gui` - Launch GUI interactively (default: disabled)
 - `--run_opts TEXT` - Additional simulation run options
@@ -950,8 +949,7 @@ every test.
 ./cook.py uvm-run-testlist \
   -s questa \
   -t cv32a60x \
-  -n test_mul \
-  --stats
+  -n test_mul
 ```
 
 
@@ -2213,7 +2211,6 @@ Complete flow: VCS Generator → SW Compile → UVM Run from testlist.
 - `--uvm-verbosity [NONE|LOW|MEDIUM|HIGH|FULL|DEBUG]` - UVM verbosity (default: `NONE`)
 - `--tandem-enabled / --no-tandem-enabled` - Enable SPIKE tandem (default: disabled)
 - `--tb-performance-mode / --no-tb-performance-mode` - Enable TB perf mode (default: disabled)
-- `--stats / --no-stats` - Enable RTL perf tracer (default: disabled)
 - `--sim-profile / --no-sim-profile` - Enable simulation profiling (default: disabled)
 - `--run_opts TEXT` - Simulation run options
 - `--batch-size INTEGER` - Tests to generate per batch (default: 1)
@@ -2237,8 +2234,7 @@ Complete flow: VCS Generator → SW Compile → UVM Run from testlist.
   -n riscv_arithmetic_basic_test_comp -n riscv_load_store_test \
   --seed 1 \
   -c gcc-15 \
-  --tandem-enabled \
-  --stats
+  --tandem-enabled
 ```
 
 ---
@@ -2257,27 +2253,46 @@ Install the external test repositories and patch the Git submodules.
 
 Two things:
 
-- **clone** the external test repositories of `$CONFIG_DIR/dependencies.yml`
+- **clone** the external test repositories of `flows/repo_config/dependencies.yml`
   (riscv-tests, riscv-compliance, riscv-arch-test, riscv-pk, zephyr) at the pinned commit and apply their patches. These are
   *not* submodules: an existing destination is left untouched unless
   `--force` is passed;
-- **patch the Git submodules** listed under `submodule_patches` of
-  `flows/config/dependencies.yml` in the repository, whatever `$CONFIG_DIR`
-  holds: the patches come with the code they fix. They are
+- **patch the Git submodules** listed under `submodule_patches` of the same
+  file: the patches come with the code they fix. They are
   checked out by `git submodule update`, so a fix that is not merged
   upstream yet lives here as a patch rather than as a commit in the
   submodule, and its pointer keeps tracking upstream.
 
-Applying a patch is idempotent, so the recipe can be run repeatedly: a
-patch already in place is skipped. A submodule that is not initialised is
-an environment error telling you to run `git submodule update --init
---recursive`.
+The patches of a submodule are a series, applied in their declared order:
+each one applies on top of the previous ones, so two patches may touch the
+same lines and each upstream pull request can keep its own patch. The series
+applied is recorded at the end of the `.gitignore` of the submodule, a
+tracked file: a checkout that drops the patches drops the record too.
 
-Every other `cook.py` command first checks, with `git apply --reverse
---check`, that these patches are in place, and stops with the list of the
-missing ones otherwise: a pull that brings a new patch is never used
-unpatched. `self-check` and `full-regression`, which runs this recipe first,
-skip the check.
+The series is only applied on the commit of the submodule recorded by CVA6,
+with no change in its tracked files, so the result is always known. A
+recorded series is skipped, so the recipe can be run repeatedly. In any
+other state (a pull that bumped the submodule or changed the patches, or
+changes in the submodule), the recipe changes nothing and prints the
+commands that reset the submodule, which drop its changes:
+
+```bash
+git -C verif/core-v-verif checkout -- .
+git submodule update -- verif/core-v-verif
+./cook.py git-dependencies
+```
+
+Once the series is recorded, changes and commits of your own on top of it
+are left alone. A submodule that is not initialised is an
+environment error telling you to run `git submodule update --init
+--recursive`. Every situation after a clone, a pull or a change in a
+submodule, and what to type: [tutorials/developer/submodule_patches.md](../tutorials/developer/submodule_patches.md).
+
+`git-dependencies` is a prerequisite of every other `cook.py` command,
+which first checks this record and otherwise stops with `Run first:
+./cook.py git-dependencies`: a clone or a pull is never used unpatched.
+`self-check` and `full-regression`, which runs this recipe first, skip the
+check.
 
 **Optional:**
 - `-r, --repo TEXT` - Install only this dependency, repeatable (default: all)
@@ -2300,9 +2315,10 @@ skip the check.
 ./cook.py git-dependencies --repo riscv-tests --force
 ```
 
-To declare a patch on a submodule, add it to `flows/config/dependencies.yml` with the
+To declare a patch on a submodule, add it to `flows/repo_config/dependencies.yml` with the
 reason it exists and what to watch for upstream, so it can be dropped once
-the fix lands there:
+the fix lands there. Keep one patch per upstream pull request, generated on
+top of the patches listed before it:
 
 ```yaml
 submodule_patches:
@@ -2313,6 +2329,26 @@ submodule_patches:
     reason: >
       Why the patch is needed, and what to watch for upstream.
 ```
+
+To generate a new patch on top of the series, commit the patched state in a
+scratch branch of the submodule, make the change and take its diff:
+
+```bash
+cd verif/core-v-verif                 # patched by git-dependencies
+pinned=$(git rev-parse HEAD)
+git switch -c scratch && git commit -qam "patch series"
+# ... make the change ...
+git diff > ../patches/core-v-verif-new-fix.patch
+# back to the submodule commit, keeping the patched files
+git checkout --detach && git reset $pinned && git branch -D scratch
+```
+
+A patch must not touch `.gitignore`, which holds the record.
+
+When the submodule is bumped, drop the patches merged upstream from the
+list in the same commit, and regenerate the remaining ones on the new
+submodule commit if they no longer apply. Then reset the submodule and run
+`git-dependencies` again, with the commands above.
 
 ---
 
