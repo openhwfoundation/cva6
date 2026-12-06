@@ -53,6 +53,12 @@ common_test_config_4: &common_test_config_4
   path_var: TESTS_PATH
   gcc_opts: "-DENTROPY=0x1 -static -Dsmode=True -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -I<path_var>/riscv-tests/isa/macros/scalar/ -I<path_var>/riscv-tests/env/p/ -I<path_var>/riscv-tests/riscv-target/spike/"
 
+# Directed tests of verif/tests/custom that use crt.S and syscalls.c
+custom_test_config: &custom_test_config
+  path_var: TESTS_PATH
+  gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common -lgcc"
+  llvm_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common"
+
 common_test_config_5: &common_test_config_5
   path_var: TESTS_PATH
   gcc_opts: "-DXLEN=32 -DTEST_CASE_1=True -static -Dsmdoe=True -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -I<path_var>/riscv-arch-test/riscv-test-suite/env/ -I<path_var>/riscv-arch-test/riscv-target/spike/ -Drvtest_mtrap_routine=True -Drvtest_strap_routine=True"
@@ -426,6 +432,20 @@ testlist:
     mabi: ilp32
     <<: *common_test_config_4
     asm_tests: <path_var>/custom/sv32/vm_pte_pmp_fault_store_level_1.S
+  - test: rv32_vm_fetch_nx_after_load_u
+    iterations: 1
+    march: rv32izicsr
+    mabi: ilp32
+    path_var: TESTS_PATH
+    gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -I<path_var>/custom/env"
+    asm_tests: <path_var>/custom/sv32/vm_fetch_nx_after_load.S
+  - test: rv32_vm_fetch_nx_after_load_s
+    iterations: 1
+    march: rv32izicsr
+    mabi: ilp32
+    path_var: TESTS_PATH
+    gcc_opts: "-static -Dsmode=True -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -I<path_var>/custom/env"
+    asm_tests: <path_var>/custom/sv32/vm_fetch_nx_after_load.S
 
   - test: rv32_vm_bare_mode_level_1_u
     iterations: 1
@@ -504,3 +524,7 @@ testlist:
     path_var: TESTS_PATH
     gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common -lgcc"
     asm_tests: <path_var>/custom/interrupt/irq_csr_write_flush.S
+  - test: irq_deleg_priority
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/interrupt/irq_deleg_priority.S
