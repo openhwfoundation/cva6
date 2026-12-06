@@ -82,7 +82,6 @@ def uvm_run_testlist(
     uvm_verbosity: UvmVerbosity = typer.Option(UvmVerbosity.none, help="UVM verbosity"),
     tandem_enabled: bool = typer.Option(False, help="Enable spike tandem"),
     tb_performance_mode: bool = typer.Option(False, help="Enable tb perf mode"),
-    stats: bool = typer.Option(False, help="Enable RTL perf tracer"),
     sim_profile: bool = typer.Option(
         False, help="Enable simulation profiling (VCS only)"
     ),
@@ -232,7 +231,6 @@ def uvm_run_testlist(
                         tandem_enabled=tandem_enabled,
                         tb_performance_mode=tb_performance_mode,
                         interactive_gui=interactive_gui,
-                        stats=stats,
                         sim_profile=sim_profile,
                         run_opts=test_run_opts,
                         irq_delay=[],
@@ -258,7 +256,6 @@ def uvm_run_testlist(
                         tandem_enabled=tandem_enabled,
                         tb_performance_mode=tb_performance_mode,
                         interactive_gui=interactive_gui,
-                        stats=stats,
                         run_opts=test_run_opts,
                         irq_delay=[],
                         uvm_seed=uvm_seed,
