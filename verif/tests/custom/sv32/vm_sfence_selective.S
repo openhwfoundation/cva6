@@ -31,6 +31,17 @@
 #      without the flush_busy handshake it would lose its pulse and its
 #      operands, leaving a stale entry these reads then catch.
 #
+#   4. Fence address written by the CSR instruction just before it
+#      `csrrw a0, sscratch, a0` swaps the address of page_a into a0, and
+#      `sfence.vma a0` directly follows. The fence must use the old CSR
+#      value that the CSR instruction writes to a0, not its write operand
+#      (page_b), so the remapped page_a must read back its new frame.
+#
+#   5. Fence ASID written by the CSR instruction just before it
+#      Same with rs2: `csrrwi t3, sscratch, 1` writes 0 to t3 and
+#      `sfence.vma zero, t3` directly follows. A fence for ASID 1 (the
+#      write operand) would leave the stale entry of page_b behind.
+#
 # Runs on RV32 with Sv32 only, in S-mode, since Sv32 does not translate
 # in M-mode.
 #=======================================================================
@@ -167,6 +178,52 @@ vm_en:
     la   t0, page_b
     lw   t1, 0(t0)
     li   t2, 0x33333333
+    bne  t1, t2, fail
+
+# =======================================================================
+# Scenario 4: fence address comes from the rd of a CSR instruction
+# =======================================================================
+    # page_a is cached with frame_two; repoint it at frame_one
+    la   a1, frame_one
+    la   a0, page_a
+    ori  a2, x0, ( PTE_LEAF_RW )
+    PTE_SETUP_RV32(a1, a2, t1, a0, pgtb_l0, LEVEL0)
+
+    # the swap writes page_a to a0; its write operand is page_b
+    la   t0, page_a
+    csrw sscratch, t0
+    la   a0, page_b
+    csrrw a0, sscratch, a0
+    sfence.vma a0, zero
+
+    la   t0, page_a
+    lw   t1, 0(t0)
+    li   t2, 0x11111111
+    bne  t1, t2, fail
+
+# =======================================================================
+# Scenario 5: fence ASID comes from the rd of a CSR instruction
+# =======================================================================
+    # make sure page_b is cached with frame_three, then repoint it at
+    # frame_one
+    la   t0, page_b
+    lw   t1, 0(t0)
+    li   t2, 0x33333333
+    bne  t1, t2, fail
+
+    la   a1, frame_one
+    la   a0, page_b
+    ori  a2, x0, ( PTE_LEAF_RW )
+    PTE_SETUP_RV32(a1, a2, t1, a0, pgtb_l0, LEVEL0)
+
+    # t3 gets the old sscratch (0, the ASID in satp); the write operand is 1
+    csrw sscratch, zero
+    csrrwi t3, sscratch, 1
+    sfence.vma zero, t3
+
+    la   t0, page_b
+    lw   t1, 0(t0)
+    li   t2, 0x11111111
     bne  t1, t2, fail
 
 pass:
