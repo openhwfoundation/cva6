@@ -192,6 +192,7 @@ TARGETS = [
 #   base_rv64_h_hpm  RVH and PerfCounterEn (the test reads the DTLB miss counter)
 #   base_rv32_hpm  RV32 Zihpm and PerfCounterEn (the test reads the user HPM shadows)
 #   base_rv64_h_zicntr  RVH and RVZicntr
+#   base_rv64_h_svnapot  RVH and SvnapotEn
 #   base_rv32_mmu  Sv32 with PMP entries (the tests program pmpcfg)
 #   base_be        BigEndianEn (big endian data accesses)
 #   base_rv32_be_mmu, base_rv64_be_mmu  BigEndianEn with Sv32, Sv39
@@ -354,6 +355,7 @@ TESTLISTS = {
         "base_rv64_h_hpm",
         "base_rv64_h_pmp",
         "base_rv64_svnapot",
+        "base_rv64_h_svnapot",
         "base_le",
         "base_zicbom_h",
         "dcache_wt",
@@ -540,6 +542,7 @@ TESTLISTS = {
         "base_rv64_h_zicntr",
         "base_rv64_h_hpm",
         "base_rv64_svnapot",
+        "base_rv64_h_svnapot",
         "base_le",
         "base_zicbom_h",
         "dcache_wt",
@@ -563,6 +566,7 @@ TESTLISTS = {
         "base_rv64_h",
         "base_rv64_h_hpm",
         "base_rv64_svnapot",
+        "base_rv64_h_svnapot",
         "base_le",
         "base_zicbom_h",
         "dcache_wt_wb",
