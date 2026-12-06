@@ -252,6 +252,7 @@ module cva6_hpdcache_if_adapter
       assign ypb_mmu_ptw_rsp_o.rvalid = hpdcache_rsp_valid_i;
       assign ypb_mmu_ptw_rsp_o.rdata = hpdcache_rsp_i.rdata;
       assign ypb_mmu_ptw_rsp_o.rid = hpdcache_rsp_i.tid;
+      assign ypb_mmu_ptw_rsp_o.err = hpdcache_rsp_i.error;
       assign ypb_mmu_ptw_rsp_o.vgnt = hpdcache_req_ready_i;
       assign ypb_mmu_ptw_rsp_o.pgnt = hpdcache_req_ready_i;
 
@@ -532,7 +533,9 @@ else if (IsZcmtPort == 1'b1) begin : zcmt_port_gen
       assign ypb_store_rsp_o.vgnt = '0;
 
 
-      assign ypb_amo_rsp_o.pgnt = hpdcache_req_ready_i & forward_amo;
+      //  An AMO waiting for its response blocks the next one, which is not sent
+      //  to the cache (hpdcache_req_valid_o): it is not granted either.
+      assign ypb_amo_rsp_o.pgnt = hpdcache_req_ready_i & forward_amo & ~amo_pending_q;
       assign ypb_amo_rsp_o.rvalid = ypb_amo_valid;
       assign ypb_amo_rsp_o.rid = '0;
       assign ypb_amo_rsp_o.err = '0;
@@ -561,6 +564,11 @@ else if (IsZcmtPort == 1'b1) begin : zcmt_port_gen
           {forward_store, forward_amo, forward_flush}
       )))
       else $error("Only one request shall be forwarded");
+
+      amo_grant_only_when_sent_assert :
+      assert property (@(posedge clk_i) disable iff (rst_ni !== 1'b1)
+          (ypb_amo_rsp_o.pgnt |-> (hpdcache_req_valid_o && hpdcache_req_ready_i && forward_amo)))
+      else $error("AMO granted while not sent to the cache");
       //    pragma translate_on
       //  }}}
     end

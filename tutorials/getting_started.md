@@ -44,14 +44,17 @@ This step is **mandatory**, after the clone and after every `git pull`.
 It does two things:
 
 - it applies the patches of the submodules listed under `submodule_patches`
-  in [flows/config/dependencies.yml](../flows/config/dependencies.yml).
+  in [flows/repo_config/dependencies.yml](../flows/repo_config/dependencies.yml).
   The patch files are in `verif/patches/`; today they patch
   `verif/core-v-verif` and the HPDcache (`core/cache_subsystem/hpdcache`);
 - it clones the external test suites (riscv-tests, riscv-arch-test,
   riscv-compliance) at a pinned commit.
 
-`cook.py` refuses to run any other recipe while a submodule patch is not
-applied, and prints the missing patches. Running it again is harmless.
+`cook.py` refuses to run any other recipe while the patches of a submodule
+are not applied, and prints that submodule. Running it again is harmless.
+After a pull that changes the patches or bumps a submodule, it may ask you
+to reset the submodule first: the cases and the commands are in
+[developer/submodule_patches.md](developer/submodule_patches.md).
 The proxy kernel and Zephyr are cloned by the same recipe:
 `./cook.py git-dependencies --repo riscv-pk` or `--repo zephyr`. See
 [`git-dependencies`](../flows/README.md#git-dependencies).

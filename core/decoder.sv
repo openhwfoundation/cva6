@@ -895,7 +895,7 @@ module decoder
                 {
                   7'b001_1001, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64) begin
                     instruction_o.op = ariane_pkg::AES64ES;  // aes64es
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -903,7 +903,7 @@ module decoder
                 {
                   7'b001_1011, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64) begin
                     instruction_o.op = ariane_pkg::AES64ESM;  // aes64esm
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -911,7 +911,7 @@ module decoder
                 {
                   7'b011_1111, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64) begin
                     instruction_o.op = ariane_pkg::AES64KS2;  // aes64ks2
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -925,7 +925,7 @@ module decoder
                 }, {
                   7'b1110001, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::AES32ESI;  // aes32esi
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -939,7 +939,7 @@ module decoder
                 }, {
                   7'b1110011, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::AES32ESMI;  // aes32esmi
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -953,7 +953,7 @@ module decoder
                 }, {
                   7'b1110101, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::AES32DSI;  // aes32dsi
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -967,7 +967,7 @@ module decoder
                 }, {
                   7'b1110111, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::AES32DSMI;  // aes32dsmi
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -975,7 +975,7 @@ module decoder
                 {
                   7'b001_1101, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64) begin
                     instruction_o.op = ariane_pkg::AES64DS;  // aes64ds
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -983,7 +983,7 @@ module decoder
                 {
                   7'b001_1111, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64) begin
                     instruction_o.op = ariane_pkg::AES64DSM;  // aes64dsm
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -991,7 +991,7 @@ module decoder
                 {
                   7'b010_1110, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::SHA512SIG0H;  // sha512sig0h
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -999,7 +999,7 @@ module decoder
                 {
                   7'b010_1010, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::SHA512SIG0L;  // sha512sig0l
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -1007,7 +1007,7 @@ module decoder
                 {
                   7'b010_1111, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::SHA512SIG1H;  // sha512sig1h
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -1015,7 +1015,7 @@ module decoder
                 {
                   7'b010_1011, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::SHA512SIG1L;  // sha512sig1l
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -1023,7 +1023,7 @@ module decoder
                 {
                   7'b010_1000, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::SHA512SUM0R;  // sha512sum0r
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -1031,7 +1031,7 @@ module decoder
                 {
                   7'b010_1001, 3'b000
                 } : begin
-                  if (CVA6Cfg.ZKN) begin
+                  if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32) begin
                     instruction_o.op = ariane_pkg::SHA512SUM1R;  // sha512sum1r
                     instruction_o.fu = AES;
                   end else illegal_instr_bm = 1'b1;
@@ -1176,10 +1176,10 @@ module decoder
                   instruction_o.op = ariane_pkg::BSETI;
                 else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN32 && instr.instr[31:20] == 12'b000010001111)
                   instruction_o.op = ariane_pkg::ZIP;
-                else if (CVA6Cfg.ZKN && instr.instr[31:24] == 8'b00110001 && instr.instr[23:20] <= 4'b1010) begin
+                else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:24] == 8'b00110001 && instr.instr[23:20] <= 4'b1010) begin
                   instruction_o.op = ariane_pkg::AES64KS1I;
                   instruction_o.fu = AES;
-                end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b001100000000) begin
+                end else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:20] == 12'b001100000000) begin
                   instruction_o.op = ariane_pkg::AES64IM;
                   instruction_o.fu = AES;
                 end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000010) begin
@@ -1194,16 +1194,16 @@ module decoder
                 end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000001) begin
                   instruction_o.op = ariane_pkg::SHA256SUM1;
                   instruction_o.fu = AES;
-                end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000110) begin
+                end else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:20] == 12'b000100000110) begin
                   instruction_o.op = ariane_pkg::SHA512SIG0;
                   instruction_o.fu = AES;
-                end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000111) begin
+                end else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:20] == 12'b000100000111) begin
                   instruction_o.op = ariane_pkg::SHA512SIG1;
                   instruction_o.fu = AES;
-                end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000100) begin
+                end else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:20] == 12'b000100000100) begin
                   instruction_o.op = ariane_pkg::SHA512SUM0;
                   instruction_o.fu = AES;
-                end else if (CVA6Cfg.ZKN && instr.instr[31:20] == 12'b000100000101) begin
+                end else if (CVA6Cfg.ZKN && CVA6Cfg.IS_XLEN64 && instr.instr[31:20] == 12'b000100000101) begin
                   instruction_o.op = ariane_pkg::SHA512SUM1;
                   instruction_o.fu = AES;
                 end else illegal_instr_bm = 1'b1;
@@ -1212,7 +1212,7 @@ module decoder
                 if (instr.instr[31:20] == 12'b001010000111) instruction_o.op = ariane_pkg::ORCB;
                 else if (CVA6Cfg.IS_XLEN64 && instr.instr[31:20] == 12'b011010111000)
                   instruction_o.op = ariane_pkg::REV8;
-                else if (instr.instr[31:20] == 12'b011010011000)
+                else if (CVA6Cfg.IS_XLEN32 && instr.instr[31:20] == 12'b011010011000)
                   instruction_o.op = ariane_pkg::REV8;
                 else if (CVA6Cfg.IS_XLEN64 && instr.instr[31:26] == 6'b010_010)
                   instruction_o.op = ariane_pkg::BEXTI;
@@ -1520,6 +1520,13 @@ module decoder
                   3'b011:  if (~CVA6Cfg.XF8) illegal_instr = 1'b1;
                   default: illegal_instr = 1'b1;
                 endcase
+                if (CVA6Cfg.XF16ALT && instr.rftype.fmt == 2'b10) begin
+                  if ((instr.rftype.rm == 3'b101 && instr.rftype.rs2[22:20] == 3'b110) ||
+                      (instr.rftype.rm != 3'b101 && instr.rftype.rs2[22:20] == 3'b010))
+                    illegal_instr = 1'b1;
+                end else if (instr.rftype.rs2[21:20] == instr.rftype.fmt) begin
+                  illegal_instr = 1'b1;
+                end
               end
               5'b10100: begin
                 instruction_o.op = ariane_pkg::FCMP;  // feq/flt/fle.fmt - FP Comparisons
@@ -1608,7 +1615,9 @@ module decoder
         // Atomic Operations
         // ----------------------------------
         riscv::OpcodeAmo: begin
-          // we are going to use the load unit for AMOs
+          // AMOs, LR included, go through the store unit and its AMO buffer:
+          // the cache takes the reservation of an LR on its AMO request. The
+          // LSU gives LR the exception causes of a load.
           instruction_o.fu  = STORE;
           instruction_o.rs1 = instr.atype.rs1;
           instruction_o.rs2 = instr.atype.rs2;
@@ -1621,7 +1630,6 @@ module decoder
               5'h1: instruction_o.op = ariane_pkg::AMO_SWAPW;
               5'h2: begin
                 instruction_o.op = ariane_pkg::AMO_LRW;
-                instruction_o.fu = LOAD;
                 if (instr.atype.rs2 != 0) illegal_instr = 1'b1;
               end
               5'h3: instruction_o.op = ariane_pkg::AMO_SCW;
@@ -1641,7 +1649,6 @@ module decoder
               5'h1: instruction_o.op = ariane_pkg::AMO_SWAPD;
               5'h2: begin
                 instruction_o.op = ariane_pkg::AMO_LRD;
-                instruction_o.fu = LOAD;
                 if (instr.atype.rs2 != 0) illegal_instr = 1'b1;
               end
               5'h3: instruction_o.op = ariane_pkg::AMO_SCD;
@@ -1850,6 +1857,32 @@ module decoder
   };
 
   logic [CVA6Cfg.XLEN-1:0] interrupt_cause;
+  logic [CVA6Cfg.XLEN-1:0] pending_irqs, m_irqs, hs_irqs, vs_irqs, irq_candidates;
+  logic hs_irqs_enabled, vs_irqs_enabled;
+
+  // Interrupts to a more-privileged mode take priority over interrupts to a less-privileged mode:
+  // pick the interrupts of the highest level that has a pending one which can be taken, then apply
+  // the fixed priority order among them. M-level interrupts are always enabled below M-mode, and
+  // HS-level interrupts are always enabled in VS/VU-mode, so a lower level is only considered when
+  // the higher levels have no pending interrupt.
+  always_comb begin : interrupt_levels
+    pending_irqs = irq_ctrl_i.mip & irq_ctrl_i.mie;
+    // The logical-OR of the software-writable bit and the signal from the external interrupt controller is
+    // used to generate external interrupts to the supervisor
+    pending_irqs[riscv::IRQ_S_EXT] = irq_ctrl_i.mie[riscv::IRQ_S_EXT] &
+                                     (irq_ctrl_i.mip[riscv::IRQ_S_EXT] | irq_i[ariane_pkg::SupervisorIrq]);
+    m_irqs = pending_irqs & ~irq_ctrl_i.mideleg;
+    hs_irqs = pending_irqs & irq_ctrl_i.mideleg & ~irq_ctrl_i.hideleg;
+    vs_irqs = pending_irqs & irq_ctrl_i.mideleg & irq_ctrl_i.hideleg;
+    hs_irqs_enabled = CVA6Cfg.RVS && ((CVA6Cfg.RVH && v_i) || (irq_ctrl_i.sie && priv_lvl_i == riscv::PRIV_LVL_S) ||
+                                      (CVA6Cfg.RVU && priv_lvl_i == riscv::PRIV_LVL_U));
+    vs_irqs_enabled = CVA6Cfg.RVH && v_i && ((irq_ctrl_i.sie && priv_lvl_i == riscv::PRIV_LVL_S) ||
+                                             priv_lvl_i == riscv::PRIV_LVL_U);
+    if (|m_irqs) irq_candidates = m_irqs;
+    else if (hs_irqs_enabled && |hs_irqs) irq_candidates = hs_irqs;
+    else if (vs_irqs_enabled) irq_candidates = vs_irqs;
+    else irq_candidates = '0;
+  end
 
   // this instruction has already executed if the exception is valid
   assign instruction_o.valid = instruction_o.ex.valid;
@@ -1923,83 +1956,56 @@ module decoder
     // for two privilege levels: Supervisor and Machine Mode
     // Virtual Supervisor Timer Interrupt
     if (CVA6Cfg.RVH) begin
-      if (irq_ctrl_i.mie[riscv::IRQ_VS_TIMER] && irq_ctrl_i.mip[riscv::IRQ_VS_TIMER]) begin
+      if (irq_candidates[riscv::IRQ_VS_TIMER]) begin
         interrupt_cause = INTERRUPTS.VS_TIMER;
       end
       // Virtual Supervisor Software Interrupt
-      if (irq_ctrl_i.mie[riscv::IRQ_VS_SOFT] && irq_ctrl_i.mip[riscv::IRQ_VS_SOFT]) begin
+      if (irq_candidates[riscv::IRQ_VS_SOFT]) begin
         interrupt_cause = INTERRUPTS.VS_SW;
       end
       // Virtual Supervisor External Interrupt
-      if (irq_ctrl_i.mie[riscv::IRQ_VS_EXT] && (irq_ctrl_i.mip[riscv::IRQ_VS_EXT])) begin
+      if (irq_candidates[riscv::IRQ_VS_EXT]) begin
         interrupt_cause = INTERRUPTS.VS_EXT;
       end
       // Hypervisor Guest External Interrupts
-      if (irq_ctrl_i.mie[riscv::IRQ_HS_EXT] && irq_ctrl_i.mip[riscv::IRQ_HS_EXT]) begin
+      if (irq_candidates[riscv::IRQ_HS_EXT]) begin
         interrupt_cause = INTERRUPTS.HS_EXT;
       end
     end
     if (CVA6Cfg.RVS) begin
       // Supervisor Timer Interrupt
-      if (irq_ctrl_i.mie[riscv::IRQ_S_TIMER] && irq_ctrl_i.mip[riscv::IRQ_S_TIMER]) begin
+      if (irq_candidates[riscv::IRQ_S_TIMER]) begin
         interrupt_cause = INTERRUPTS.S_TIMER;
       end
       // Supervisor Software Interrupt
-      if (irq_ctrl_i.mie[riscv::IRQ_S_SOFT] && irq_ctrl_i.mip[riscv::IRQ_S_SOFT]) begin
+      if (irq_candidates[riscv::IRQ_S_SOFT]) begin
         interrupt_cause = INTERRUPTS.S_SW;
       end
       // Supervisor External Interrupt
-      // The logical-OR of the software-writable bit and the signal from the external interrupt controller is
-      // used to generate external interrupts to the supervisor
-      if (irq_ctrl_i.mie[riscv::IRQ_S_EXT] && (irq_ctrl_i.mip[riscv::IRQ_S_EXT] | irq_i[ariane_pkg::SupervisorIrq])) begin
+      if (irq_candidates[riscv::IRQ_S_EXT]) begin
         interrupt_cause = INTERRUPTS.S_EXT;
       end
     end
     // Machine Timer Interrupt
-    if (irq_ctrl_i.mip[riscv::IRQ_M_TIMER] && irq_ctrl_i.mie[riscv::IRQ_M_TIMER]) begin
+    if (irq_candidates[riscv::IRQ_M_TIMER]) begin
       interrupt_cause = INTERRUPTS.M_TIMER;
     end
     if (CVA6Cfg.SoftwareInterruptEn) begin
       // Machine Mode Software Interrupt
-      if (irq_ctrl_i.mip[riscv::IRQ_M_SOFT] && irq_ctrl_i.mie[riscv::IRQ_M_SOFT]) begin
+      if (irq_candidates[riscv::IRQ_M_SOFT]) begin
         interrupt_cause = INTERRUPTS.M_SW;
       end
     end
     // Machine Mode External Interrupt
-    if (irq_ctrl_i.mip[riscv::IRQ_M_EXT] && irq_ctrl_i.mie[riscv::IRQ_M_EXT]) begin
+    if (irq_candidates[riscv::IRQ_M_EXT]) begin
       interrupt_cause = INTERRUPTS.M_EXT;
     end
 
+    // irq_candidates only holds interrupts that are enabled for the current mode, except M-level
+    // interrupts in M-mode, which global_enable masks
     if (interrupt_cause[CVA6Cfg.XLEN-1] && irq_ctrl_i.global_enable) begin
-      // However, if bit i in mideleg is set, interrupts are considered to be globally enabled if the hart’s current privilege
-      // mode equals the delegated privilege mode (S or U) and that mode’s interrupt enable bit
-      // (SIE or UIE in mstatus) is set, or if the current privilege mode is less than the delegated privilege mode.
-      if (CVA6Cfg.RVS && irq_ctrl_i.mideleg[interrupt_cause[$clog2(CVA6Cfg.XLEN)-1:0]]) begin
-        if (CVA6Cfg.RVH) begin : hyp_int_gen
-          if (v_i && irq_ctrl_i.hideleg[interrupt_cause[$clog2(CVA6Cfg.XLEN)-1:0]]) begin
-            if ((irq_ctrl_i.sie && priv_lvl_i == riscv::PRIV_LVL_S) || priv_lvl_i == riscv::PRIV_LVL_U) begin
-              instruction_o.ex.valid = 1'b1;
-              instruction_o.ex.cause = interrupt_cause;
-            end
-          end else if (v_i && ~irq_ctrl_i.hideleg[interrupt_cause[$clog2(CVA6Cfg.XLEN)-1:0]]) begin
-            instruction_o.ex.valid = 1'b1;
-            instruction_o.ex.cause = interrupt_cause;
-          end else if (!v_i && ((irq_ctrl_i.sie && priv_lvl_i == riscv::PRIV_LVL_S) || priv_lvl_i == riscv::PRIV_LVL_U) && ~irq_ctrl_i.hideleg[interrupt_cause[$clog2(
-                  CVA6Cfg.XLEN
-              )-1:0]]) begin
-            instruction_o.ex.valid = 1'b1;
-            instruction_o.ex.cause = interrupt_cause;
-          end
-        end else begin
-          if ((CVA6Cfg.RVS && irq_ctrl_i.sie && priv_lvl_i == riscv::PRIV_LVL_S) || (CVA6Cfg.RVU && priv_lvl_i == riscv::PRIV_LVL_U)) begin
-            instruction_o.ex.valid = 1'b1;
-            instruction_o.ex.cause = interrupt_cause;
-          end
-        end
-      end else begin
-        instruction_o.ex.valid = 1'b1;
-        instruction_o.ex.cause = interrupt_cause;
-      end
+      instruction_o.ex.valid = 1'b1;
+      instruction_o.ex.cause = interrupt_cause;
     end
 
     // a debug request has precedence over everything else

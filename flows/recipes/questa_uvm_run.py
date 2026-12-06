@@ -13,8 +13,6 @@ from pathlib import Path
 import glob
 import shutil
 import re
-import importlib.util
-import sys
 import random
 import typer
 from flows.utils.manifest import (
@@ -66,7 +64,6 @@ def questa_uvm_run(
     uvm_verbosity: UvmVerbosity = typer.Option(UvmVerbosity.none, help="UVM verbosity"),
     tandem_enabled: bool = typer.Option(False, help="Enable spike tandem"),
     tb_performance_mode: bool = typer.Option(False, help="Enable tb perf mode"),
-    stats: bool = typer.Option(False, help="Enable RTL perf tracer"),
     interactive_gui: bool = typer.Option(
         False, help="Launch GUI for interactive simulation"
     ),
@@ -111,7 +108,6 @@ def questa_uvm_run(
             "uvm_verbosity": uvm_verbosity,
             "tandem_enabled": tandem_enabled,
             "tb_performance_mode": tb_performance_mode,
-            "stats": stats,
             "interactive_gui": interactive_gui,
             "run_opts": run_opts,
             "uvm_seed": uvm_seed,
@@ -215,17 +211,6 @@ def questa_uvm_run(
             [True],
             "spike tandem requires a design elaborated with --tandem-enabled",
             f"./cook.py questa-uvm-comp -t {target} --comp-mode {comp_mode.value} --tandem-enabled",
-            report=report,
-            manifest_dir=elab_dir,
-        )
-
-    if stats:
-        require_manifest_option(
-            elab_manifest,
-            "stats",
-            [True],
-            "RTL perf tracer requires a design elaborated with --stats",
-            f"./cook.py questa-uvm-comp -t {target} --comp-mode {comp_mode.value} --stats",
             report=report,
             manifest_dir=elab_dir,
         )
@@ -382,14 +367,6 @@ def questa_uvm_run(
     # TB performance mode
     if tb_performance_mode:
         options += ["+tb_performance_mode"]
-
-    # Stats
-    if stats:
-        options += [
-            "+perf_tracer_enabled",
-            f"+perf_test_name={test_name}",
-            f"+perf_output_dir={simulation_dir}",
-        ]
 
     # Coverage
     if comp_mode == CompMode.coverage:
@@ -632,36 +609,6 @@ def questa_uvm_run(
                 report.warning(f"Failed to move {file_path}: {e}")
 
     # ==========================================================
-    # Stats
-    # ==========================================================
-    if stats:
-        report.step("Analysis Stats")
-
-        path_script = (
-            repo_dir / "perf-model" / "rtl_models_trace" / "scripts" / "main_stats.py"
-        )
-        path_json = simulation_dir / f"stalls_{test_name}_{target}.json"
-
-        directory_script = str(path_script.parent)
-        sys.path.insert(0, directory_script)
-
-        try:
-            spec = importlib.util.spec_from_file_location("main_stats", path_script)
-            main_stats = importlib.util.module_from_spec(spec)
-            sys.modules["main_stats"] = main_stats
-            spec.loader.exec_module(main_stats)
-            try:
-                main_stats.main(
-                    files=[str(path_json)], csv=True, i=None, pc=None, c=None, v=None
-                )
-            except SystemExit as e:
-                pass
-
-        finally:
-            if directory_script in sys.path:
-                sys.path.remove(directory_script)
-
-    # ==========================================================
     # BUILD MANIFEST
     # ==========================================================
     write_manifest(
@@ -675,7 +622,6 @@ def questa_uvm_run(
             "uvm_verbosity": uvm_verbosity,
             "tandem_enabled": tandem_enabled,
             "tb_performance_mode": tb_performance_mode,
-            "stats": stats,
             "run_opts": run_opts,
             "uvm_seed": uvm_seed,
             "run_name": run_name,
