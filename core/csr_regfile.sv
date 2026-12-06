@@ -311,7 +311,10 @@ CVA6Cfg.NrCommitPorts
   logic [CVA6Cfg.XLEN-1:0] mtval_q, mtval_d;
   logic [CVA6Cfg.XLEN-1:0] mtinst_q, mtinst_d;
   logic [CVA6Cfg.XLEN-1:0] mtval2_q, mtval2_d;
+  // FIOM of menvcfg, senvcfg and henvcfg
   logic fiom_d, fiom_q;
+  logic sfiom_d, sfiom_q;
+  logic hfiom_d, hfiom_q;
 
   logic [CVA6Cfg.XLEN-1:0] stvec_q, stvec_d;
   logic [CVA6Cfg.XLEN-1:0] scounteren_q, scounteren_d;
@@ -642,7 +645,7 @@ CVA6Cfg.NrCommitPorts
         end
         riscv::CSR_SENVCFG: begin
           if (CVA6Cfg.RVS) begin
-            csr_rdata = '0 | fiom_q;
+            csr_rdata = '0 | sfiom_q;
             if (CVA6Cfg.RVZiCbom) begin
               csr_rdata[5:4] = scbie_q;
               csr_rdata[6]   = scbcfe_q;
@@ -687,7 +690,7 @@ CVA6Cfg.NrCommitPorts
         else read_access_exception = 1'b1;
         riscv::CSR_HENVCFG: begin
           if (CVA6Cfg.RVH) begin
-            csr_rdata = '0 | {{CVA6Cfg.XLEN - 1{1'b0}}, fiom_q};
+            csr_rdata = '0 | {{CVA6Cfg.XLEN - 1{1'b0}}, hfiom_q};
             if (CVA6Cfg.RVZiCbom) begin
               csr_rdata[5:4] = hcbie_q;
               csr_rdata[6]   = hcbcfe_q;
@@ -1178,6 +1181,8 @@ CVA6Cfg.NrCommitPorts
     end
 
     fiom_d   = fiom_q;
+    sfiom_d  = sfiom_q;
+    hfiom_d  = hfiom_q;
     dcache_d = dcache_csr;
     icache_d = icache_q;
 
@@ -1306,8 +1311,10 @@ CVA6Cfg.NrCommitPorts
             update_access_exception = 1'b1;
           end
         end
+        // dpc follows mepc: bit[0] is always zero, bit[1] too without RVC (IALIGN=32)
         riscv::CSR_DPC:
-        if (CVA6Cfg.DebugEn) dpc_d = csr_wdata;
+        if (CVA6Cfg.DebugEn)
+          dpc_d = {csr_wdata[CVA6Cfg.XLEN-1:2], csr_wdata[1] & CVA6Cfg.RVC, 1'b0};
         else update_access_exception = 1'b1;
         riscv::CSR_DSCRATCH0:
         if (CVA6Cfg.DebugEn) dscratch0_d = csr_wdata;
@@ -1533,7 +1540,7 @@ CVA6Cfg.NrCommitPorts
         end
         riscv::CSR_SENVCFG: begin
           if (CVA6Cfg.RVS) begin
-            fiom_d = csr_wdata[0];
+            sfiom_d = csr_wdata[0];
             if (CVA6Cfg.RVZiCbom) begin
               unique case (csr_wdata[5:4])
                 2'b00:   scbie_d = riscv::CBIE_ILLEGAL;
@@ -1647,6 +1654,8 @@ CVA6Cfg.NrCommitPorts
               hgatp = hgatp_t'(csr_wdata);
               //hardwire PPN[1:0] to zero
               hgatp[1:0] = 2'b0;
+              // bits 59:58 are WARL with 0 as the only legal value
+              hgatp.warl0 = 2'b0;
               // only make VMID_LEN - 1 bit stick, that way software can figure out how many VMID bits are supported
               hgatp.vmid = hgatp.vmid & {{(CVA6Cfg.VMIDW - CVA6Cfg.VMID_WIDTH) {1'b0}}, {CVA6Cfg.VMID_WIDTH{1'b1}}};
               // MODE is WARL: an unsupported value keeps the current mode, while the
@@ -1665,7 +1674,7 @@ CVA6Cfg.NrCommitPorts
         end
         riscv::CSR_HENVCFG: begin
           if (CVA6Cfg.RVH) begin
-            fiom_d = csr_wdata[0];
+            hfiom_d = csr_wdata[0];
             if (CVA6Cfg.RVZiCbom) begin
               unique case (csr_wdata[5:4])
                 2'b00:   hcbie_d = riscv::CBIE_ILLEGAL;
@@ -2195,15 +2204,19 @@ CVA6Cfg.NrCommitPorts
     trap_to_priv_lvl = riscv::PRIV_LVL_M;
     trap_to_v = 1'b0;
     ebreak_to_debug = 1'b0;
-    if (CVA6Cfg.DebugEn && ex_i.valid && ex_i.cause == riscv::BREAKPOINT) begin
-      unique case (priv_lvl_o)
-        riscv::PRIV_LVL_M: ebreak_to_debug = dcsr_q.ebreakm;
-        riscv::PRIV_LVL_S:
-        if (CVA6Cfg.RVS) ebreak_to_debug = (CVA6Cfg.RVH && v_q) ? dcsr_q.ebreakvs : dcsr_q.ebreaks;
-        riscv::PRIV_LVL_U:
-        if (CVA6Cfg.RVU) ebreak_to_debug = (CVA6Cfg.RVH && v_q) ? dcsr_q.ebreakvu : dcsr_q.ebreaku;
-        default: ;
-      endcase
+    if (CVA6Cfg.DebugEn) begin
+      if (ex_i.valid && ex_i.cause == riscv::BREAKPOINT) begin
+        unique case (priv_lvl_o)
+          riscv::PRIV_LVL_M: ebreak_to_debug = dcsr_q.ebreakm;
+          riscv::PRIV_LVL_S:
+          if (CVA6Cfg.RVS)
+            ebreak_to_debug = (CVA6Cfg.RVH && v_q) ? dcsr_q.ebreakvs : dcsr_q.ebreaks;
+          riscv::PRIV_LVL_U:
+          if (CVA6Cfg.RVU)
+            ebreak_to_debug = (CVA6Cfg.RVH && v_q) ? dcsr_q.ebreakvu : dcsr_q.ebreaku;
+          default: ;
+        endcase
+      end
     end
     // Exception is taken and we are not in debug mode
     // exceptions in debug mode don't update any fields, and neither does
@@ -3014,6 +3027,8 @@ CVA6Cfg.NrCommitPorts
       mscratch_q       <= {CVA6Cfg.XLEN{1'b0}};
       if (CVA6Cfg.TvalEn) mtval_q <= {CVA6Cfg.XLEN{1'b0}};
       fiom_q          <= '0;
+      sfiom_q         <= '0;
+      hfiom_q         <= '0;
       dcache_q        <= {{CVA6Cfg.XLEN - 1{1'b0}}, 1'b1};
       icache_q        <= {{CVA6Cfg.XLEN - 1{1'b0}}, 1'b1};
       mcountinhibit_q <= '0;
@@ -3111,6 +3126,8 @@ CVA6Cfg.NrCommitPorts
       mscratch_q       <= mscratch_d;
       if (CVA6Cfg.TvalEn) mtval_q <= mtval_d;
       fiom_q          <= fiom_d;
+      sfiom_q         <= sfiom_d;
+      hfiom_q         <= hfiom_d;
       dcache_q        <= dcache_d;
       icache_q        <= icache_d;
       mcountinhibit_q <= mcountinhibit_d;
