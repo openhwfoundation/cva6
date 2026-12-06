@@ -115,6 +115,10 @@ testlist:
     <<: *custom_test_config
     asm_tests: <path_var>/custom/amo/lr_guest_page_fault_rv64.S
 
+  - test: irq_hideleg_priority
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/interrupt/irq_hideleg_priority.S
   - test: hfence-rd-non-zero
     iterations: 1
     <<: *custom_test_config
