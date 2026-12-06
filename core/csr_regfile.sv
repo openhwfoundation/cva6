@@ -2683,11 +2683,13 @@ CVA6Cfg.NrCommitPorts
               virtual_privilege_violation = v_q & mcounteren_q[sel_cnt_en] & ~hcounteren_q[sel_cnt_en];
               privilege_violation = ~mcounteren_q[sel_cnt_en];
             end else if (priv_lvl_o == riscv::PRIV_LVL_U && CVA6Cfg.RVU) begin
-              virtual_privilege_violation = v_q & mcounteren_q[sel_cnt_en] & ~hcounteren_q[sel_cnt_en];
               if (v_q) begin
-                privilege_violation = ~mcounteren_q[sel_cnt_en] & ~scounteren_q[sel_cnt_en] & hcounteren_q[sel_cnt_en];
+                privilege_violation = ~mcounteren_q[sel_cnt_en];
+                virtual_privilege_violation = mcounteren_q[sel_cnt_en] &
+                    (~hcounteren_q[sel_cnt_en] | (CVA6Cfg.RVS & ~scounteren_q[sel_cnt_en]));
               end else begin
-                privilege_violation = ~mcounteren_q[sel_cnt_en] & ~scounteren_q[sel_cnt_en];
+                privilege_violation = ~mcounteren_q[sel_cnt_en] |
+                    (CVA6Cfg.RVS & ~scounteren_q[sel_cnt_en]);
               end
             end else if (priv_lvl_o == riscv::PRIV_LVL_M) begin
               privilege_violation = 1'b0;
@@ -2701,11 +2703,13 @@ CVA6Cfg.NrCommitPorts
               virtual_privilege_violation = v_q & mcounteren_q[sel_cnt_en] & ~hcounteren_q[sel_cnt_en];
               privilege_violation = ~mcounteren_q[sel_cnt_en];
             end else if (priv_lvl_o == riscv::PRIV_LVL_U && CVA6Cfg.RVU) begin
-              virtual_privilege_violation = v_q & mcounteren_q[sel_cnt_en] & ~hcounteren_q[sel_cnt_en];
               if (v_q) begin
-                privilege_violation = ~mcounteren_q[sel_cnt_en] & ~scounteren_q[sel_cnt_en] & hcounteren_q[sel_cnt_en];
+                privilege_violation = ~mcounteren_q[sel_cnt_en];
+                virtual_privilege_violation = mcounteren_q[sel_cnt_en] &
+                    (~hcounteren_q[sel_cnt_en] | (CVA6Cfg.RVS & ~scounteren_q[sel_cnt_en]));
               end else begin
-                privilege_violation = ~mcounteren_q[sel_cnt_en] & ~scounteren_q[sel_cnt_en];
+                privilege_violation = ~mcounteren_q[sel_cnt_en] |
+                    (CVA6Cfg.RVS & ~scounteren_q[sel_cnt_en]);
               end
             end else if (priv_lvl_o == riscv::PRIV_LVL_M) begin
               privilege_violation = 1'b0;
@@ -2714,6 +2718,8 @@ CVA6Cfg.NrCommitPorts
         end
       end
     end else begin
+      automatic logic [SELECT_COUNTER_WIDTH-1:0] sel_cnt_en;
+      sel_cnt_en = SELECT_COUNTER_WIDTH'(csr_addr_i[4:0]);
       // -----------------
       // Privilege Check
       // -----------------
@@ -2734,9 +2740,10 @@ CVA6Cfg.NrCommitPorts
           if (csr_addr_i inside {[riscv::CSR_HPM_COUNTER_3 : riscv::CSR_HPM_COUNTER_31]} |
               (CVA6Cfg.IS_XLEN32 && csr_addr_i inside {[riscv::CSR_HPM_COUNTER_3H : riscv::CSR_HPM_COUNTER_31H]})) begin
             if (priv_lvl_o == riscv::PRIV_LVL_S && CVA6Cfg.RVS) begin
-              privilege_violation = ~mcounteren_q[csr_addr_i[4:0]];
+              privilege_violation = ~mcounteren_q[sel_cnt_en];
             end else if (priv_lvl_o == riscv::PRIV_LVL_U && CVA6Cfg.RVU) begin
-              privilege_violation = ~mcounteren_q[csr_addr_i[4:0]] | ~scounteren_q[csr_addr_i[4:0]];
+              privilege_violation = ~mcounteren_q[sel_cnt_en] |
+                  (CVA6Cfg.RVS & ~scounteren_q[sel_cnt_en]);
             end else if (priv_lvl_o == riscv::PRIV_LVL_M) begin
               privilege_violation = 1'b0;
             end
@@ -2746,9 +2753,10 @@ CVA6Cfg.NrCommitPorts
           if (csr_addr_i inside {[riscv::CSR_CYCLE : riscv::CSR_INSTRET]} |
               (CVA6Cfg.IS_XLEN32 && csr_addr_i inside {[riscv::CSR_CYCLEH : riscv::CSR_INSTRETH]})) begin
             if (priv_lvl_o == riscv::PRIV_LVL_S && CVA6Cfg.RVS) begin
-              privilege_violation = ~mcounteren_q[csr_addr_i[4:0]];
+              privilege_violation = ~mcounteren_q[sel_cnt_en];
             end else if (priv_lvl_o == riscv::PRIV_LVL_U && CVA6Cfg.RVU) begin
-              privilege_violation = ~mcounteren_q[csr_addr_i[4:0]] | ~scounteren_q[csr_addr_i[4:0]];
+              privilege_violation = ~mcounteren_q[sel_cnt_en] |
+                  (CVA6Cfg.RVS & ~scounteren_q[sel_cnt_en]);
             end else if (priv_lvl_o == riscv::PRIV_LVL_M) begin
               privilege_violation = 1'b0;
             end
