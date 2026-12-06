@@ -11,7 +11,7 @@
 #   Hypervisor tests, for the cv64 targets with RVH.
 #     - hlvx_gstage and gstage_store_pt_ro: two-stage walks through VS-stage
 #       page tables mapped read-only or non-executable at the G stage.
-#     - htval-mtval2-warl, hgatp-mode-warl, mret-mpv, i3317-reg-write: CSR
+#     - htval-mtval2-warl, hgatp-mode-warl, envcfg-fiom, mret-mpv, i3317-reg-write: CSR
 #       write rules and trap causes in and around V=1.
 #     - mstatus-wpri-h: reserved mstatus fields read as zero, MPV and GVA
 #       being writable.
@@ -24,6 +24,11 @@
 #       BASE read back from stvec or vstvec, plus 4 times the cause.
 #     - lr-guest-page-fault: LR raises a load guest page fault on an invalid
 #       guest physical address (the targets with RVH have RVA).
+#     - hfence-rd-non-zero: in VS-mode an HFENCE with rd != 0 is an illegal
+#       instruction, a well-formed one a virtual instruction.
+#     - hlv-hsv-reserved: HLV/HLVX/HSV with a reserved rs2 or rd are illegal.
+#     - instr-guest-page-fault-port1: an instruction guest page fault keeps
+#       its cause and mtval2 on the second issue port (SuperscalarEn).
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -56,6 +61,11 @@ testlist:
     iterations: 1
     <<: *p_test_config
     asm_tests: <path_var>/custom/hgatp_warl/hgatp_mode_warl.S
+
+  - test: rv64h-p-envcfg-fiom
+    iterations: 1
+    <<: *p_test_config
+    asm_tests: <path_var>/custom/envcfg/envcfg_fiom.S
 
   - test: mret-mpv
     iterations: 1
@@ -109,3 +119,16 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/interrupt/irq_hideleg_priority.S
+  - test: hfence-rd-non-zero
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/hfence-rd-non-zero-rv64.S
+
+  - test: hlv-hsv-reserved
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/hlv-hsv-reserved-rv64.S
+  - test: instr-guest-page-fault-port1
+    iterations: 1
+    <<: *p_test_config
+    asm_tests: <path_var>/custom/issues/instr-guest-page-fault-port1-rv64.S
