@@ -654,11 +654,13 @@ module cva6_shared_tlb #(
       logic [CVA6Cfg.PtLevels-1:0] gpaddr_vpn_match;
       logic [CVA6Cfg.PtLevels-1:0] gpaddr_level_match;
       logic upper_levels_match;
+      logic gpaddr_matches;
 
       gppn_i             = '0;
       gpaddr_vpn_match   = '0;
       gpaddr_level_match = '0;
       upper_levels_match = '0;
+      gpaddr_matches     = 1'b0;
 
       if (CVA6Cfg.RVH) begin
         if (shared_tag_rd[i].v_st_enbl[0]) begin
@@ -688,12 +690,18 @@ module cva6_shared_tlb #(
           end
           gpaddr_level_match[level] = upper_levels_match && ((level == 0) ? 1'b1 : shared_tag_rd[i].is_page[CVA6Cfg.PtLevels-1-level][HYP_EXT]);
         end
+        gpaddr_matches = |gpaddr_level_match;
+        // A 64 KiB NAPOT G-stage leaf covers the 16 guest physical pages of its range
+        if (CVA6Cfg.SvnapotEn) begin
+          if (shared_tag_rd[i].is_napot_64k && flush_gpaddr_q[12+CVA6Cfg.GPPNW-1:16] == gppn_i[CVA6Cfg.GPPNW-1:4])
+            gpaddr_matches = 1'b1;
+        end
         if (shared_tag_valid[i] && shared_tag_rd[i].v_st_enbl[HYP_EXT]) begin
           if (flush_vmid_is0 && flush_gpaddr_is0) begin
             gvma_match_way[i] = 1'b1;
-          end else if (flush_vmid_is0 && (|gpaddr_level_match) && !flush_gpaddr_is0) begin
+          end else if (flush_vmid_is0 && gpaddr_matches && !flush_gpaddr_is0) begin
             gvma_match_way[i] = 1'b1;
-          end else if ((|gpaddr_level_match) && (flush_vmid_q == shared_tag_rd[i].vmid) && !flush_gpaddr_is0 && !flush_vmid_is0) begin
+          end else if (gpaddr_matches && (flush_vmid_q == shared_tag_rd[i].vmid) && !flush_gpaddr_is0 && !flush_vmid_is0) begin
             gvma_match_way[i] = 1'b1;
           end else if (flush_gpaddr_is0 && (flush_vmid_q == shared_tag_rd[i].vmid) && !flush_vmid_is0) begin
             gvma_match_way[i] = 1'b1;

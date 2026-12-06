@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import shutil
 import typer
+from flows.recipes.git_dependencies import patches_applied, submodule_patch_series
 from flows.utils.config_loader import load_techno_config, load_compiler_config
 from flows.utils.run_cmd import run_cmd
 from flows.utils.tmp_dir import scratch_dir
@@ -328,6 +329,21 @@ def self_check(
             report.error(f"{line}: Submodule not initialised", env=True)
         else:
             report.success(f"{line}: Submodule initialised")
+
+    # Submodule patches
+    report.step("Patches of the submodules")
+    repo_dir = Path.cwd()
+    # The git commands of the check stay off the console and the report
+    quiet = RecipeReport("submodule-patches", quiet=True)
+    for sub_path, patches in submodule_patch_series(repo_dir).items():
+        names = ", ".join(patch_file.name for patch_file, _ in patches)
+        if patches_applied(repo_dir, sub_path, patches, quiet):
+            report.success(f"{sub_path}: {len(patches)} patches applied ({names})")
+        else:
+            report.warning(
+                f"{sub_path}: patches not applied ({names}), "
+                "run ./cook.py git-dependencies (MANDATORY)"
+            )
 
     # riscv-tests
     report.step("riscv-tests installation")

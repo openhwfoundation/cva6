@@ -26,7 +26,7 @@ The core does not depend on `corev_apu/`. See the
 
 Some fixes are not merged upstream yet. They are kept as patches in
 `verif/patches/` and listed under `submodule_patches` in
-[flows/config/dependencies.yml](../../flows/config/dependencies.yml). One of
+[flows/repo_config/dependencies.yml](../../flows/repo_config/dependencies.yml). One of
 them patches the HPDcache (`core/cache_subsystem/hpdcache`).
 
 If you take the RTL from this repository, run:
@@ -39,7 +39,8 @@ after every clone and every pull. Without it, the HPDcache you integrate
 is not the one CVA6 is verified with, and the CVA6 RTL does not compile
 against it (the patch adds a field the cache adapters use). If you do not use `cook.py`, apply by hand, with
 `git apply` in the submodule directory, every patch listed for that
-submodule in `dependencies.yml`.
+submodule in `dependencies.yml`, in their order: each one applies on top of
+the previous ones.
 
 ## Choose a configuration
 

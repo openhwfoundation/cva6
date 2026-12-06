@@ -398,13 +398,17 @@ module cva6_mmu
     // 1. HPTW threw an exception -> signal with a page fault exception
     // 2. We got an access error because of insufficient permissions -> throw an access exception
     fetch_arsp_o.fetch_exception = '0;
-    // Check whether we are allowed to access this memory region from a fetch perspective
+    // Check whether we are allowed to access this memory region from a fetch perspective.
+    // The ITLB can be refilled from a shared TLB entry installed by a data access,
+    // so the X bit has to be checked here as well.
     iaccess_err = fetch_areq_i.fetch_req && enable_translation_i &&  //
-    (((priv_lvl_i == riscv::PRIV_LVL_U) && ~itlb_content.u)  //
+    (!itlb_content.x  //
+    || ((priv_lvl_i == riscv::PRIV_LVL_U) && ~itlb_content.u)  //
     || ((priv_lvl_i == riscv::PRIV_LVL_S) && itlb_content.u));
 
     if (CVA6Cfg.RVH)
-      i_g_st_access_err = fetch_areq_i.fetch_req && enable_g_translation_i && !itlb_g_content.u;
+      i_g_st_access_err = fetch_areq_i.fetch_req && enable_g_translation_i &&
+                          (!itlb_g_content.x || !itlb_g_content.u);
     // MMU enabled: address from TLB, request delayed until hit. Error when TLB
     // hit and no access right or TLB hit and translated address not valid (e.g.
     // AXI decode error), or when PTW performs walk due to ITLB miss and raises
@@ -414,10 +418,18 @@ module cva6_mmu
       // - in VS stage, check that all bits [CVA6Cfg.VLEN-1:CVA6Cfg.SV-1] are equal
       // - in pure G stage (SV39x4 mode), [CVA6Cfg.VLEN-1:CVA6Cfg.GPLEN] must be zero.
       // - in pure G stage (SV32x4 mode), no check is needed.
-      if ((enable_translation_i && (fetch_areq_i.fetch_req && !((&fetch_areq_i.fetch_vaddr[CVA6Cfg.VLEN-1:CVA6Cfg.SV-1]) == 1'b1 || (|fetch_areq_i.fetch_vaddr[CVA6Cfg.VLEN-1:CVA6Cfg.SV-1]) == 1'b0)))
-          || (enable_g_translation_i && !enable_translation_i && CVA6Cfg.IS_XLEN64 && ((fetch_areq_i.fetch_vaddr >> CVA6Cfg.GPLEN) != '0))) begin
-
+      if (enable_translation_i && (fetch_areq_i.fetch_req && !((&fetch_areq_i.fetch_vaddr[CVA6Cfg.VLEN-1:CVA6Cfg.SV-1]) == 1'b1 || (|fetch_areq_i.fetch_vaddr[CVA6Cfg.VLEN-1:CVA6Cfg.SV-1]) == 1'b0))) begin
         fetch_arsp_o.fetch_exception.cause = riscv::INSTR_PAGE_FAULT;
+        fetch_arsp_o.fetch_exception.valid = 1'b1;
+        if (CVA6Cfg.TvalEn)
+          fetch_arsp_o.fetch_exception.tval = CVA6Cfg.XLEN'(fetch_areq_i.fetch_vaddr);
+        if (CVA6Cfg.RVH) begin
+          fetch_arsp_o.fetch_exception.tval2 = '0;
+          fetch_arsp_o.fetch_exception.tinst = '0;
+          fetch_arsp_o.fetch_exception.gva   = v_i;
+        end
+      end else if (fetch_areq_i.fetch_req && enable_g_translation_i && !enable_translation_i && CVA6Cfg.IS_XLEN64 && ((fetch_areq_i.fetch_vaddr >> CVA6Cfg.GPLEN) != '0)) begin
+        fetch_arsp_o.fetch_exception.cause = riscv::INSTR_GUEST_PAGE_FAULT;
         fetch_arsp_o.fetch_exception.valid = 1'b1;
         if (CVA6Cfg.TvalEn)
           fetch_arsp_o.fetch_exception.tval = CVA6Cfg.XLEN'(fetch_areq_i.fetch_vaddr);
@@ -635,7 +647,10 @@ module cva6_mmu
         if (lsu_is_store_q) begin
           // check if the page is write-able and we are not violating privileges
           // also check if the dirty flag is set
-          if(CVA6Cfg.RVH && en_ld_st_g_translation_i && (!dtlb_gpte_q.w || d_g_st_access_err || !dtlb_gpte_q.d)) begin
+          if (CVA6Cfg.RVH && en_ld_st_g_translation_i &&
+              !(en_ld_st_translation_i &&
+                (!dtlb_pte_q.w || daccess_err || canonical_addr_check || !dtlb_pte_q.d)) &&
+              (!dtlb_gpte_q.w || d_g_st_access_err || !dtlb_gpte_q.d)) begin
             lsu_exception_o.cause = riscv::STORE_GUEST_PAGE_FAULT;
             lsu_exception_o.valid = 1'b1;
             if (CVA6Cfg.TvalEn)
@@ -662,7 +677,7 @@ module cva6_mmu
           end
           // this is a load
         end else begin
-          if (CVA6Cfg.RVH && d_g_st_access_err) begin
+          if (CVA6Cfg.RVH && !(daccess_err || canonical_addr_check) && d_g_st_access_err) begin
             lsu_exception_o.cause = riscv::LOAD_GUEST_PAGE_FAULT;
             lsu_exception_o.valid = 1'b1;
             if (CVA6Cfg.TvalEn)
@@ -759,26 +774,16 @@ module cva6_mmu
           // an error makes the translation valid
           lsu_valid_o = 1'b1;
           // Any fault of the page table walk should be based of the original access type
-          if (lsu_is_store_q && !CVA6Cfg.RVH && CVA6Cfg.PtLevels == 3) begin
-            lsu_exception_o.cause = riscv::ST_ACCESS_FAULT;
-            lsu_exception_o.valid = 1'b1;
-            if (CVA6Cfg.TvalEn)
-              lsu_exception_o.tval = {
-                {CVA6Cfg.XLEN - CVA6Cfg.VLEN{lsu_vaddr_q[CVA6Cfg.VLEN-1]}}, update_vaddr
-              };
-          end else begin
-            // the page table walker can only throw page faults
-            lsu_exception_o.cause = riscv::LD_ACCESS_FAULT;
-            lsu_exception_o.valid = 1'b1;
-            if (CVA6Cfg.TvalEn)
-              lsu_exception_o.tval = {
-                {CVA6Cfg.XLEN - CVA6Cfg.VLEN{lsu_vaddr_q[CVA6Cfg.VLEN-1]}}, update_vaddr
-              };
-            if (CVA6Cfg.RVH) begin
-              lsu_exception_o.tval2 = '0;
-              lsu_exception_o.tinst = lsu_tinst_q;
-              lsu_exception_o.gva   = ld_st_v_i;
-            end
+          lsu_exception_o.cause = lsu_is_store_q ? riscv::ST_ACCESS_FAULT : riscv::LD_ACCESS_FAULT;
+          lsu_exception_o.valid = 1'b1;
+          if (CVA6Cfg.TvalEn)
+            lsu_exception_o.tval = {
+              {CVA6Cfg.XLEN - CVA6Cfg.VLEN{lsu_vaddr_q[CVA6Cfg.VLEN-1]}}, update_vaddr
+            };
+          if (CVA6Cfg.RVH) begin
+            lsu_exception_o.tval2 = '0;
+            lsu_exception_o.tinst = lsu_tinst_q;
+            lsu_exception_o.gva   = ld_st_v_i;
           end
         end
       end

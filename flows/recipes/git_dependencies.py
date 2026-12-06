@@ -9,6 +9,7 @@
 
 # Please refer to flows/README.md to add target
 
+import hashlib
 import os
 import shutil
 from pathlib import Path
@@ -79,11 +80,10 @@ def submodule_patches(repo_dir):
     """
     Patches of the Git submodules, `(submodule, patch file, directory)`.
 
-    Read from flows/config/dependencies.yml of the repository, never from
-    $CONFIG_DIR: the patches come with the code they fix, so a site copy of
-    the file would miss the ones added since it was made.
+    Read from flows/repo_config/dependencies.yml of the repository: the
+    patches come with the code they fix.
     """
-    config_file = repo_dir / "flows" / "config" / "dependencies.yml"
+    config_file = repo_dir / "flows" / "repo_config" / "dependencies.yml"
     with config_file.open("r") as f:
         declared = (yaml.safe_load(f) or {}).get("submodule_patches") or {}
     patches = []
@@ -100,6 +100,195 @@ def submodule_patches(repo_dir):
     return patches
 
 
+def _git_apply_args(patch_file, sub_dir, patch_cwd):
+    "Arguments of git apply for a patch run from the submodule root"
+    args = [str(patch_file)]
+    subdir = patch_cwd.relative_to(sub_dir).as_posix()
+    if subdir != ".":
+        args.insert(0, f"--directory={subdir}")
+    return args
+
+
+def submodule_patch_series(repo_dir):
+    "Patches of each Git submodule, in their declared order"
+    series = {}
+    for sub_path, patch_file, patch_cwd in submodule_patches(repo_dir):
+        series.setdefault(sub_path, []).append((patch_file, patch_cwd))
+    return series
+
+
+# The patches applied on a submodule are recorded in a tracked file of the
+# submodule: a checkout that drops the patches drops the record too
+WITNESS_FILE = ".gitignore"
+WITNESS_BEGIN = "# >>> cook.py git-dependencies: patches applied (do not edit)"
+WITNESS_END = "# <<< cook.py git-dependencies"
+
+
+def _pinned_commit(repo_dir, sub_path, report):
+    "Commit of a submodule recorded by the CVA6 commit checked out"
+    tree = run_cmd(
+        cmd=["git", "ls-tree", "HEAD", "--", sub_path],
+        cwd=repo_dir,
+        env=GIT_ENV,
+        timeout=60,
+        check=False,
+        capture_output=True,
+        report=report,
+    ).split()
+    return tree[2] if len(tree) > 2 and tree[1] == "commit" else "unknown"
+
+
+def submodule_on_pinned_commit(repo_dir, sub_path, report):
+    """
+    True when the submodule is checked out on its pinned commit, or on
+    commits made on top of it: False after a pull that bumped it without
+    `git submodule update`.
+    """
+    pinned = _pinned_commit(repo_dir, sub_path, report)
+    base = run_cmd(
+        cmd=["git", "merge-base", pinned, "HEAD"],
+        cwd=repo_dir / sub_path,
+        env=GIT_ENV,
+        timeout=60,
+        check=False,
+        capture_output=True,
+        report=report,
+    ).strip()
+    return base == pinned
+
+
+def patch_witness(repo_dir, sub_path, patches, report):
+    "Lines recording a patch series applied on the commit pinned for a submodule"
+    pinned = _pinned_commit(repo_dir, sub_path, report)
+    lines = [WITNESS_BEGIN, f"# submodule commit {pinned}"]
+    for patch_file, _ in patches:
+        digest = hashlib.sha1(patch_file.read_bytes()).hexdigest()[:12]
+        lines.append(f"# {patch_file.relative_to(repo_dir).as_posix()} {digest}")
+    lines.append(WITNESS_END)
+    return lines
+
+
+def _split_witness(sub_dir):
+    "Record of the applied patches of a submodule, and the other lines of its file"
+    path = sub_dir / WITNESS_FILE
+    lines = path.read_text().splitlines() if path.exists() else []
+    if WITNESS_BEGIN not in lines:
+        return None, lines
+    begin = lines.index(WITNESS_BEGIN)
+    end = lines.index(WITNESS_END, begin) if WITNESS_END in lines[begin:] else None
+    if end is None:
+        return lines[begin:], lines[:begin]
+    return lines[begin : end + 1], lines[:begin] + lines[end + 1 :]
+
+
+def patches_applied(repo_dir, sub_path, patches, report):
+    """
+    True when the submodule is on its pinned commit and its record matches
+    its declared patches
+    """
+    found, _ = _split_witness(repo_dir / sub_path)
+    return found == patch_witness(
+        repo_dir, sub_path, patches, report
+    ) and submodule_on_pinned_commit(repo_dir, sub_path, report)
+
+
+def _git_apply(sub_dir, patch_file, patch_cwd, report, *options):
+    "Run git apply with options from the submodule root, True on success"
+    out = run_cmd(
+        cmd=["git", "apply", *options]
+        + _git_apply_args(patch_file, sub_dir, patch_cwd),
+        cwd=sub_dir,
+        env=GIT_ENV,
+        timeout=60,
+        check=False,
+        capture_output=True,
+        report=report,
+    )
+    return out is not None and not any(
+        word in out.lower() for word in ("error:", "fatal:")
+    )
+
+
+def _submodule_state(repo_dir, sub_path, report):
+    "(checked out commit, tracked files changed) of a submodule"
+    sub_dir = repo_dir / sub_path
+    head = run_cmd(
+        cmd=["git", "rev-parse", "HEAD"],
+        cwd=sub_dir,
+        env=GIT_ENV,
+        timeout=60,
+        check=False,
+        capture_output=True,
+        report=report,
+    ).strip()
+    changed = run_cmd(
+        cmd=["git", "status", "--porcelain", "--untracked-files=no"],
+        cwd=sub_dir,
+        env=GIT_ENV,
+        timeout=60,
+        check=False,
+        capture_output=True,
+        report=report,
+    ).strip()
+    return head, bool(changed)
+
+
+def _apply_series(report, repo_dir, sub_path, patches):
+    """
+    Apply the patch series of a submodule and record it.
+
+    The series is only applied on the commit recorded by CVA6, with no
+    change in the tracked files: the result is then known. Anything else
+    (an older series, a pull that bumped the submodule, local changes) is
+    left alone, with the commands to reset the submodule.
+    Returns False, with an error, when the series is not in place.
+    """
+    sub_dir = repo_dir / sub_path
+    # The state checks run git several times: keep them off the console
+    quiet = RecipeReport("submodule-state", quiet=True)
+    expected = patch_witness(repo_dir, sub_path, patches, quiet)
+    found, others = _split_witness(sub_dir)
+    if found == expected and submodule_on_pinned_commit(repo_dir, sub_path, quiet):
+        for patch_file, _ in patches:
+            report.info(f"Patch already applied, skipping: {patch_file.name}")
+        return True
+
+    head, changed = _submodule_state(repo_dir, sub_path, quiet)
+    pinned = _pinned_commit(repo_dir, sub_path, quiet)
+    if head != pinned or changed:
+        why = []
+        if head != pinned:
+            why.append(
+                "is not on the commit recorded by CVA6 (pull without "
+                "submodule update?)"
+            )
+        if changed:
+            why.append("has changes in its tracked files (older patches?)")
+        report.error(
+            f"{sub_path} {' and '.join(why)}: the patches are only applied on "
+            "that commit with no change. Reset it, which drops its "
+            "uncommitted changes, then run git-dependencies again:\n"
+            f"  git -C {sub_path} checkout -- .\n"
+            f"  git submodule update -- {sub_path}\n"
+            "  ./cook.py git-dependencies",
+            env=True,
+        )
+        return False
+
+    for patch_file, patch_cwd in patches:
+        if not _git_apply(sub_dir, patch_file, patch_cwd, report):
+            report.error(
+                f"Failed to apply patch: {patch_file.name} on the commit "
+                f"recorded for {sub_path}: regenerate it on that commit, on "
+                "top of the patches listed before it",
+            )
+            return False
+        report.success(f"Applied patch: {patch_file.name} in {sub_path}")
+
+    (sub_dir / WITNESS_FILE).write_text("\n".join(others + expected) + "\n")
+    return True
+
+
 def _patch_submodules(report, repo_dir):
     """
     Apply the patches declared for the Git submodules.
@@ -107,42 +296,38 @@ def _patch_submodules(report, repo_dir):
     Submodules are not cloned by this recipe: they are checked out by
     `git submodule update`. Patches that are not merged upstream yet are kept
     out of the submodule history so its pointer keeps tracking upstream.
+    The patches of a submodule are a series applied in their declared order,
+    so two of them may touch the same lines. The series applied is recorded
+    in a tracked file of the submodule, which a checkout restores together
+    with the patched files.
     """
-    by_submodule = {}
-    for sub_path, patch_file, patch_cwd in submodule_patches(repo_dir):
-        by_submodule.setdefault(sub_path, []).append((patch_file, patch_cwd))
-    if not by_submodule:
+    series = submodule_patch_series(repo_dir)
+    if not series:
         return True
 
     report.step("Patching Git submodules")
     results = report.metric("Submodule patches")
     all_success = True
 
-    for sub_path, patches in by_submodule.items():
+    for sub_path, patches in series.items():
         sub_dir = repo_dir / sub_path
+        sub_ok = True
         if not sub_dir.exists() or not any(sub_dir.iterdir()):
             report.error(
                 f"Submodule not initialised: {sub_path}. "
                 "Run: git submodule update --init --recursive",
                 env=True,
             )
-            results.add_row(status="fail", submodule=sub_path)
-            all_success = False
-            continue
-
-        sub_ok = True
-        for patch_file, patch_cwd in patches:
+            sub_ok = False
+        for patch_file, patch_cwd in patches if sub_ok else []:
             if not patch_file.exists():
                 report.error(f"Patch file not found: {patch_file}", env=True)
                 sub_ok = False
-                continue
-            if not patch_cwd.exists():
+            elif not patch_cwd.exists():
                 report.error(f"Patch subdirectory not found: {patch_cwd}")
                 sub_ok = False
-                continue
-
-            if not _apply_patch(patch_file, patch_cwd, report, repo_dir):
-                sub_ok = False
+        if sub_ok:
+            sub_ok = _apply_series(report, repo_dir, sub_path, patches)
 
         results.add_row(status="pass" if sub_ok else "fail", submodule=sub_path)
         if not sub_ok:
@@ -173,10 +358,10 @@ def git_dependencies(
     Install external Git dependencies for CVA6 verification.
 
     This recipe clones external test repositories (riscv-tests, riscv-compliance, riscv-arch-test)
-    as defined in flows/config/dependencies.yml. These are NOT Git submodules.
+    as defined in flows/repo_config/dependencies.yml. These are NOT Git submodules.
 
     It also applies the patches declared under submodule_patches of the
-    repository flows/config/dependencies.yml on the Git submodules, which are
+    same file on the Git submodules, which are
     checked out by `git submodule update`. Those patches
     carry fixes that are not merged upstream yet, so the submodule pointer keeps
     tracking upstream. Applying them is idempotent: a patch already in place is
@@ -210,8 +395,7 @@ def git_dependencies(
     report.step("Loading dependencies configuration")
 
     repo_dir = Path.cwd()
-    config_dir = Path(os.getenv("CONFIG_DIR", repo_dir / "flows" / "config"))
-    config_file = config_dir / "dependencies.yml"
+    config_file = repo_dir / "flows" / "repo_config" / "dependencies.yml"
     if not config_file.exists():
         report.error_exit(f"Configuration file not found: {config_file}", env=True)
 
@@ -224,8 +408,8 @@ def git_dependencies(
     if not dependencies:
         report.error_exit("No dependencies found in configuration file", env=True)
 
-    # submodule_patches is not a repository to clone: it is read from the
-    # repository at the end of the recipe, whatever $CONFIG_DIR holds
+    # submodule_patches is not a repository to clone: it is applied at the
+    # end of the recipe
     clonable = {k: v for k, v in dependencies.items() if k != "submodule_patches"}
 
     report.success(f"Loaded {len(clonable)} dependency definitions")
