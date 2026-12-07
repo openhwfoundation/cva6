@@ -9,8 +9,9 @@
 #   base_rv64_h.yaml
 #
 #   Hypervisor tests, for the cv64 targets with RVH.
-#     - hlvx_gstage and gstage_store_pt_ro: two-stage walks through VS-stage
-#       page tables mapped read-only or non-executable at the G stage.
+#     - hlvx_gstage, gstage_store_pt_ro and gstage_mxr_pt: two-stage walks
+#       through VS-stage page tables mapped read-only, non-executable or
+#       execute-only at the G stage.
 #     - htval-mtval2-warl, hgatp-mode-warl, envcfg-fiom, mret-mpv, i3317-reg-write: CSR
 #       write rules and trap causes in and around V=1.
 #     - mstatus-wpri-h: reserved mstatus fields read as zero, MPV and GVA
@@ -51,6 +52,11 @@ testlist:
     iterations: 1
     <<: *p_test_config
     asm_tests: <path_var>/custom/hlvx_gstage/gstage_store_pt_ro.S
+
+  - test: rv64h-p-gstage-mxr-pt
+    iterations: 1
+    <<: *p_test_config
+    asm_tests: <path_var>/custom/hlvx_gstage/gstage_mxr_pt.S
 
   - test: htval-mtval2-warl
     iterations: 1
