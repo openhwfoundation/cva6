@@ -1083,7 +1083,15 @@ module issue_read_operands
       is_zcmt_o <= is_zcmt_n;
       branch_predict_o <= branch_predict_n;
       if (CVA6Cfg.ZKN) begin
-        orig_instr_aes_bits <= {orig_instr_i[0][31:30], orig_instr_i[0][23:20]};
+        if (CVA6Cfg.SuperscalarEn) begin
+          if (issue_instr_i[1].fu == AES && issue_instr_i[0].fu != AES) begin
+            orig_instr_aes_bits <= {orig_instr_i[1][31:30], orig_instr_i[1][23:20]};
+          end else begin
+            orig_instr_aes_bits <= {orig_instr_i[0][31:30], orig_instr_i[0][23:20]};
+          end
+        end else begin
+          orig_instr_aes_bits <= {orig_instr_i[0][31:30], orig_instr_i[0][23:20]};
+        end
       end
       if (CVA6Cfg.RVH) begin
         tinst_q <= tinst_n;
