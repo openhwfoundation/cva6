@@ -1042,7 +1042,7 @@ module issue_read_operands
         branch_predict_n      = issue_instr_i[1].bp;
         if (CVA6Cfg.RVZCMT) begin
           // Port 1: NrIssuePorts-1 keeps the select in range when SuperscalarEn=0
-          is_zcmt_n = issue_instr_i[CVA6Cfg.NrIssuePorts-1].is_zcmt;
+          is_zcmt_n = issue_instr_i[1].is_zcmt;
         end
       end
     end
