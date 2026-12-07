@@ -18,7 +18,12 @@
 #      by another page of the region;
 #   3. writes a new value in each page through the virtual region and reads
 #      it back;
-#   4. checks from M-mode, with translation off, that the writes reached the
+#   4. maps the same region in the negative half of the address space
+#      (NAPOT_NEG_VA, root index 511), reads one of its pages, points the
+#      sixteen NAPOT PTEs at a second frame and issues an SFENCE.VMA for
+#      that page only: the read after the fence must return the second
+#      frame, so the fence must drop the NAPOT entry of the negative half;
+#   5. checks from M-mode, with translation off, that the writes reached the
 #      physical frame at the expected offsets.
 # A failure writes 3 to tohost; a trap writes 3 as well.
 #=======================================================================
@@ -31,6 +36,8 @@
 
 # Virtual base of the NAPOT region: 64 KiB aligned, VPN2 = 2, VPN1 = 0
 #define NAPOT_VA    0x80400000
+# Same region in the negative half: VPN2 = 511, VPN1 = 2, VPN0 = 0
+#define NAPOT_NEG_VA 0xffffffffc0400000
 
 .text
 .global _start
@@ -54,6 +61,9 @@ _start:
     ori  t0, t0, PTE_V
     la   t1, pgtb_l2
     sd   t0, (2*8)(t1)              # l2[2] -> l1
+    li   t2, (511*8)
+    add  t2, t1, t2
+    sd   t0, 0(t2)                  # l2[511] -> l1, for NAPOT_NEG_VA
 
     # l1[0] -> l0_code (identity 4 KiB for the code, tables and data)
     la   t0, pgtb_l0_code
@@ -103,6 +113,18 @@ _start:
     addi t1, t1, 8
     addi t3, t3, -1
     bnez t3, 2b
+
+    # fill the second frame: word 0 of page i holds 0x6000 + i
+    la   t1, napot_frame2
+    li   t3, 0
+8:  li   t0, 0x6000
+    add  t0, t0, t3
+    sw   t0, 0(t1)
+    li   t5, 4096
+    add  t1, t1, t5
+    addi t3, t3, 1
+    li   t5, 16
+    bltu t3, t5, 8b
 
     # fill the physical frame: word 0 of page i holds 0x5000 + i
     la   t1, napot_frame
@@ -174,7 +196,38 @@ vm_en:
     li   t5, 16
     bltu t3, t5, 6b
 
-    # 4. back to M-mode to check the physical frame
+    # 4. negative half: cache the NAPOT translation of NAPOT_NEG_VA
+    li   t1, NAPOT_NEG_VA
+    li   t5, 4096
+    add  t1, t1, t5
+    lw   t0, 0(t1)
+    li   t2, 0x5001
+    bne  t0, t2, fail
+
+    # point the sixteen NAPOT PTEs at napot_frame2
+    la   t2, napot_frame2
+    srli t0, t2, 12
+    ori  t0, t0, 0x8                # PPN[3:0] = 1000
+    slli t0, t0, 10
+    li   t4, PTE_LEAF_RW
+    or   t0, t0, t4
+    li   t4, 1
+    slli t4, t4, 63                 # N
+    or   t0, t0, t4
+    la   t4, pgtb_l0_napot
+    li   t3, 16
+9:  sd   t0, 0(t4)
+    addi t4, t4, 8
+    addi t3, t3, -1
+    bnez t3, 9b
+
+    # fence the page just read; it is covered by the cached NAPOT entry
+    sfence.vma t1, zero
+    lw   t0, 0(t1)
+    li   t2, 0x6001
+    bne  t0, t2, fail
+
+    # 5. back to M-mode to check the physical frame
     li   s2, 1                      # marks the expected ecall
     ecall
 
@@ -229,6 +282,7 @@ pgtb_l0_code:   .zero 4096
 pgtb_l0_napot:  .zero 4096
 .align 16
 napot_frame:    .zero 65536
+napot_frame2:   .zero 65536
 
 .align 4; .global tohost;   tohost:   .dword 0;
 .align 4; .global fromhost; fromhost: .dword 0;
