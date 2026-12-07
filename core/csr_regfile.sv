@@ -2829,8 +2829,10 @@ CVA6Cfg.NrCommitPorts
       csr_exception_o.valid = 1'b1;
     end
 
+    // an access that is illegal in HS-mode (e.g. a write to a read-only CSR) stays illegal when V=1
     if (CVA6Cfg.RVH) begin
-      if (virtual_update_access_exception || virtual_read_access_exception || virtual_privilege_violation) begin
+      if ((virtual_update_access_exception || virtual_read_access_exception || virtual_privilege_violation) &&
+          !(update_access_exception || read_access_exception)) begin
         csr_exception_o.cause = riscv::VIRTUAL_INSTRUCTION;
         csr_exception_o.valid = 1'b1;
       end
