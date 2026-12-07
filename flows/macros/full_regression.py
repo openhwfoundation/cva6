@@ -1612,13 +1612,15 @@ def _build_graph(
         target_dir = build / target
 
         # Open-source lint of every target: no licence, a minute or two, so
-        # the targets Spyglass skips are linted too (those it covers get both)
+        # the targets Spyglass skips are linted too (those it covers get both).
+        # Run this step after previous dependent steps are complete.
         scheduler.add(
             f"rtl-lint:{target}",
             partial(
                 _recipe, rtl_lint, target=target, update_baseline=False, quiet=quiet
             ),
             target_dir / "rtl_lint",
+            deps=[deps_job],
         )
 
         if target in selection["spyglass"]:
@@ -1835,7 +1837,7 @@ def _build_graph(
         # GTECH synthesis, so a design that does not elaborate fails once.
         # In open-source mode there is no elaboration to wait for: it reads
         # the core RTL only, which git-dependencies does not patch, so it
-        # needs nothing, like rtl-lint.
+        # needs nothing.
         # Not the FPGA targets: their memories are the dual-port RAMs of the
         # FPGA vendors, written from two processes, which only an FPGA
         # synthesis infers
