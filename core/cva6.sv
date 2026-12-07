@@ -178,6 +178,9 @@ module cva6
   // Zcmp reuses the opcodes of Zcd, present whenever C and D are.
   `CVA6_CFG_CHECK(zcmp_zcd, !(CVA6Cfg.RVZCMP && CVA6Cfg.RVC && CVA6Cfg.RVD),
                   "Zcmp (RVZCMP) is not supported with C and D (Zcd)")
+  // Zcmt also reuses the opcodes of Zcd, present whenever C and D are.
+  `CVA6_CFG_CHECK(zcmt_zcd, !(CVA6Cfg.RVZCMT && CVA6Cfg.RVC && CVA6Cfg.RVD),
+                  "Zcmt (RVZCMT) is not supported with C and D (Zcd)")
   // AMOs are computed in the byte order of the memory subsystem, not mstatus.MBE.
   `CVA6_CFG_CHECK(big_endian_amo, !(CVA6Cfg.BigEndianEn && CVA6Cfg.RVA),
                   "Big endian with atomic memory operations (RVA) is not supported")
