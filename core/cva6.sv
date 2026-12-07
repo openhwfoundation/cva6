@@ -145,6 +145,12 @@ module cva6
                   "BTBEntries must be 0 or a power of two")
   `CVA6_CFG_CHECK(bht_entries, (CVA6Cfg.BHTEntries & (CVA6Cfg.BHTEntries - 1)) == 0,
                   "BHTEntries must be 0 or a power of two")
+  `CVA6_CFG_CHECK(btb_rows,
+                  CVA6Cfg.BTBEntries == 0 || CVA6Cfg.BTBEntries >= CVA6Cfg.INSTR_PER_FETCH,
+                  "BTBEntries must be 0 or at least INSTR_PER_FETCH (one row per fetch group)")
+  `CVA6_CFG_CHECK(bht_rows,
+                  CVA6Cfg.BHTEntries == 0 || CVA6Cfg.BHTEntries >= CVA6Cfg.INSTR_PER_FETCH,
+                  "BHTEntries must be 0 or at least INSTR_PER_FETCH (one row per fetch group)")
   `CVA6_CFG_CHECK(nr_nonidempotent_rules, CVA6Cfg.NrNonIdempotentRules <= config_pkg::NrMaxRules,
                   "NrNonIdempotentRules must be at most NrMaxRules")
   `CVA6_CFG_CHECK(nr_execute_region_rules, CVA6Cfg.NrExecuteRegionRules <= config_pkg::NrMaxRules,
@@ -178,6 +184,9 @@ module cva6
   // Zcmp reuses the opcodes of Zcd, present whenever C and D are.
   `CVA6_CFG_CHECK(zcmp_zcd, !(CVA6Cfg.RVZCMP && CVA6Cfg.RVC && CVA6Cfg.RVD),
                   "Zcmp (RVZCMP) is not supported with C and D (Zcd)")
+  // Zcmt also reuses the opcodes of Zcd, present whenever C and D are.
+  `CVA6_CFG_CHECK(zcmt_zcd, !(CVA6Cfg.RVZCMT && CVA6Cfg.RVC && CVA6Cfg.RVD),
+                  "Zcmt (RVZCMT) is not supported with C and D (Zcd)")
   // AMOs are computed in the byte order of the memory subsystem, not mstatus.MBE.
   `CVA6_CFG_CHECK(big_endian_amo, !(CVA6Cfg.BigEndianEn && CVA6Cfg.RVA),
                   "Big endian with atomic memory operations (RVA) is not supported")

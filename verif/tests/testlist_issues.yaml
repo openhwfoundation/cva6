@@ -104,6 +104,14 @@ testlist:
       -march=rv64gh
       -mabi=lp64d
 
+  - test: fp-rm-reserved-rv64
+    <<: *common_test_config
+    description: >
+      Check that FP encodings with rm[2]=1 outside fmt=10 (FP16ALT)
+      raise illegal-instruction exceptions.
+    iterations: 1
+    asm_tests: <path_var>/custom/issues/fp-rm-reserved-rv64.S
+
   - test: fcvt-same-format-rv64
     description: >
       Check that reserved same-format scalar FCVT encodings raise
