@@ -1585,6 +1585,12 @@ module decoder
               default: illegal_instr = 1'b1;
             endcase
 
+            // The FP16ALT variants selected by the top rm bit only exist with fmt=10
+            if (CVA6Cfg.XF16ALT) begin
+              if (!check_fprm && instr.rftype.rm[14] && instr.rftype.fmt != 2'b10)
+                illegal_instr = 1'b1;
+            end
+
             // check rounding mode
             if (check_fprm) begin
               unique case (instr.rftype.rm) inside
