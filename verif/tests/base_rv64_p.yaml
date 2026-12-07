@@ -84,3 +84,8 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/CSR/mcause_warl.S
+
+  - test: rvc-jalr-x5-ras
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/rvc-jalr-x5-ras.S

@@ -102,8 +102,9 @@ module instr_scan #(
 
   assign rvc_branch_o = ((instr_i[15:13] == riscv::OpcodeC1Beqz) | (instr_i[15:13] == riscv::OpcodeC1Bnez))
                         & (instr_i[1:0] == riscv::OpcodeC1);
-  // check that rs1 is x1 or x5
-  assign rvc_return_o = ((instr_i[11:7] == 5'd1) | (instr_i[11:7] == 5'd5)) & rvc_jr_o;
+  // check that rs1 is x1 or x5; C.JALR links x1, so with rs1=x5 it also pops (pop, then push)
+  assign rvc_return_o = ((instr_i[11:7] == 5'd1) | (instr_i[11:7] == 5'd5)) & rvc_jr_o
+                        | (instr_i[11:7] == 5'd5) & rvc_jalr_o;
 
   // differentiates between JAL and BRANCH opcode, JALR comes from BHT
   assign rvc_imm_o    = (instr_i[14]) ? {{56+CVA6Cfg.VLEN-64{instr_i[12]}}, instr_i[6:5], instr_i[2], instr_i[11:10], instr_i[4:3], 1'b0}
