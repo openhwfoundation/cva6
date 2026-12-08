@@ -10,7 +10,8 @@
 #
 #   Zkn tests, for the cv64 targets with ZKN.
 #     - aes64ks1i-slot1: aes64ks1i takes its round number from its own
-#       encoding in either issue slot.
+#       encoding in either issue slot, paired with another instruction through
+#       a common dependency.
 #     - aes64ks1i-rnum: a reserved round number of aes64ks1i is an illegal
 #       instruction.
 # ------------------------------------------------------------------------------

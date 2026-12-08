@@ -1,45 +1,63 @@
-# SPDX-License-Identifier: Apache-2.0
-# SUCCESS(a0=0) iff aes64ks1i takes its round number from its own encoding wherever
-# it sits in the fetch group. rs1 = 0 and rnum = 5, so the result is
-# {0x63636363 ^ 0x20, 0x63636363 ^ 0x20}. After 0..3 preceding addi instructions
-# (round number 0 in their immediate), the instruction issues in either slot.
-# a0 = n (1..4): variant n returned a wrong value.
-  .section .text
-  .option norvc
-  .globl main
+# ------------------------------------------------------------------------------
+#   Copyright 2026 Thales France
+#
+#   Licensed under the Solderpad Hardware Licence, Version 2.0 (the "License");
+#   you may not use this file except in compliance with the License.
+#   SPDX-License-Identifier: Apache-2.0 WITH SHL-2.0
+#   You may obtain a copy of the License at https://solderpad.org/licenses/
+# ------------------------------------------------------------------------------
+#   aes64ks1i-slot1-rv64.S
+#
+#   aes64ks1i takes its round number from its own encoding in either issue
+#   slot (#3297). rs1 = 0x0123456789abcdef, rnum = 5: the result is
+#   0x857c264e857c264e. The addi paired with it has rnum = 3 in bits 23:20
+#   (result 0x857c2666857c2666 if its bits are used).
+#     1. ld t3; addi t0, t3, 3; aes64ks1i a1, t3, 5: both wait for t3 and are
+#        released together, aes64ks1i in issue slot 1.
+#     2. ld t3; aes64ks1i a2, t3, 5; addi t1, t3, 3: aes64ks1i in slot 0.
+#   The pairing comes from the common dependency on the load, not from the
+#   fetch alignment. The sequence runs twice, the second time with warm caches.
+#   Pass: exit 0. Exit code: number of the failing check.
+#   Limits: on a single-issue core the checks only check the result; the test
+#   does not observe the issue slot itself.
+# ------------------------------------------------------------------------------
+
+    # aes64ks1i rd, rs1, rnum: 0011000 1 rnum[3:0] rs1 001 rd 0010011
+    .macro AES64KS1I rd, rs1, rnum
+    .word (0x31 << 24) | (\rnum << 20) | (\rs1 << 15) | (1 << 12) | (\rd << 7) | 0x13
+    .endm
+
+    .section .text
+    .option norvc
+    .globl main
 main:
-  li a0, 0
-  li t6, 0x6363634363636343
-  .p2align 3
-  .word 0x31551593          # aes64ks1i a1, a0, 5
-  bne a1, t6, bad1
-  .p2align 3
-  addi t0, t0, 0
-  .word 0x31551593          # aes64ks1i a1, a0, 5
-  bne a1, t6, bad2
-  .p2align 3
-  addi t0, t0, 0
-  addi t1, t1, 0
-  .word 0x31551593          # aes64ks1i a1, a0, 5
-  bne a1, t6, bad3
-  .p2align 3
-  addi t0, t0, 0
-  addi t1, t1, 0
-  addi t2, t2, 0
-  .word 0x31551593          # aes64ks1i a1, a0, 5
-  bne a1, t6, bad4
-  li a0, 0
-  j fin
-bad1:
-  li a0, 1
-  j fin
-bad2:
-  li a0, 2
-  j fin
-bad3:
-  li a0, 3
-  j fin
-bad4:
-  li a0, 4
+    la s0, key
+    li s1, 2
+    li t6, 0x857c264e857c264e
+loop:
+    # 1. aes64ks1i in slot 1
+    ld t3, 0(s0)
+    addi t0, t3, 3
+    AES64KS1I 11, 28, 5             # aes64ks1i a1, t3, 5
+    bne a1, t6, fail1
+    # 2. aes64ks1i in slot 0
+    ld t3, 0(s0)
+    AES64KS1I 12, 28, 5             # aes64ks1i a2, t3, 5
+    addi t1, t3, 3
+    bne a2, t6, fail2
+    addi s1, s1, -1
+    bnez s1, loop
+    li a0, 0
+    j fin
+fail1:
+    li a0, 1
+    j fin
+fail2:
+    li a0, 2
 fin:
-  jal exit
+    jal exit
+
+    .section .data
+    .balign 8
+key:
+    .dword 0x0123456789abcdef
