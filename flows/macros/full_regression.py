@@ -1744,6 +1744,7 @@ def _build_graph(
             git_dependencies,
             repo=["riscv-tests", "riscv-pk", "zephyr"],
             force=False,
+            submodules_only=False,
             quiet=quiet,
         ),
         build / "git_dependencies",

@@ -352,6 +352,11 @@ def git_dependencies(
     force: bool = typer.Option(
         False, "--force", "-f", help="Force re-clone even if directory exists"
     ),
+    submodules_only: bool = typer.Option(
+        False,
+        "--submodules-only",
+        help="Only patch the Git submodules, clone no external repository",
+    ),
     quiet: bool = typer.Option(False, "--quiet", "-q", help="Suppress output"),
 ):
     """
@@ -365,7 +370,9 @@ def git_dependencies(
     checked out by `git submodule update`. Those patches
     carry fixes that are not merged upstream yet, so the submodule pointer keeps
     tracking upstream. Applying them is idempotent: a patch already in place is
-    skipped, so the recipe can be run repeatedly.
+    skipped, so the recipe can be run repeatedly. --submodules-only skips
+    the clones, for a job that only needs the patched submodules (the CI
+    build of Spike, from the patched verif/core-v-verif).
 
     Examples:
         # Install all external dependencies
@@ -379,13 +386,16 @@ def git_dependencies(
 
         # Install multiple dependencies
         ./cook.py git-dependencies --repo riscv-tests --repo riscv-compliance
+
+        # Only patch the submodules
+        ./cook.py git-dependencies --submodules-only
     """
 
     report = RecipeReport(
         "git-dependencies",
         out_dir=Path.cwd() / "build" / "git_dependencies",
         title="Git Dependencies",
-        context={"repo": repo, "force": force},
+        context={"repo": repo, "force": force, "submodules_only": submodules_only},
         quiet=quiet,
     )
 
@@ -416,7 +426,12 @@ def git_dependencies(
     # ==========================================================
     # Select dependencies to install
     # ==========================================================
-    if repo:
+    if submodules_only:
+        if repo:
+            report.error_exit("--repo and --submodules-only are exclusive")
+        deps_to_install = {}
+        report.info("Patching the submodules only, no clone")
+    elif repo:
         # Install specific dependencies
         deps_to_install = {}
         for dep_name in repo:

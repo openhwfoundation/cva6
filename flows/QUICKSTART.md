@@ -45,21 +45,7 @@ At least one, GCC or LLVM/Clang. Building it with the provided scripts is
 strongly recommended, see
 [util/toolchain-builder/README.md](../util/toolchain-builder/README.md).
 
-**4. Install Spike**
-
-The reference model of the tandem comparison.
-
-```bash
-sudo apt-get install cmake help2man device-tree-compiler   # Debian based
-export NUM_JOBS=8
-./verif/regress/install-spike.sh
-```
-
-Verilator, for the TestHarness recipes, is installed (patched) by
-`./verif/regress/install-verilator.sh`, in `tools/verilator-<version>`:
-point `VERILATOR_INSTALL_DIR` of `setenv.sh` at it.
-
-**5. Clone the external test suites and patch the submodules**
+**4. Clone the external test suites and patch the submodules**
 
 The suites the `base_*` testlists run are not submodules. The same recipe
 applies the patches declared on the submodules, so run it even if the
@@ -71,6 +57,21 @@ suites are not needed.
 
 Running it again is harmless: an existing clone is kept, a patch already
 applied is skipped.
+
+**5. Install Spike**
+
+The reference model of the tandem comparison. Spike is built from the
+patched sources of `verif/core-v-verif`: run `git-dependencies` first.
+
+```bash
+sudo apt-get install cmake help2man device-tree-compiler   # Debian based
+export NUM_JOBS=8
+./verif/regress/install-spike.sh
+```
+
+Verilator, for the TestHarness recipes, is installed (patched) by
+`./verif/regress/install-verilator.sh`, in `tools/verilator-<version>`:
+point `VERILATOR_INSTALL_DIR` of `setenv.sh` at it.
 
 **6. Install the documentation dependencies (optional)**
 

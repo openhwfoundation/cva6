@@ -29,6 +29,14 @@ fi
 
 # Do not clean up the destination directory: leave that to the user (real or CI job).
 
+# Key of the Spike this checkout needs (core-v-verif commit + Spike patches,
+# see spike-key.sh). Recorded in $SPIKE_INSTALL_DIR/spike_key after a build
+# and compared with the key of an existing install.
+SPIKE_KEY=$("$ROOT_PROJECT/verif/regress/spike-key.sh")
+if [ -z "$SPIKE_KEY" ]; then
+  echo "WARNING: cannot compute the Spike key, the installed Spike will not record it."
+fi
+
 # Rebuild Spike or reuse an existing Spike build.
 if ! [ -f "$SPIKE_INSTALL_DIR/bin/spike" ]; then
   echo "Building Spike in $SPIKE_SRC_DIR"
@@ -60,7 +68,19 @@ if ! [ -f "$SPIKE_INSTALL_DIR/bin/spike" ]; then
   make -j${NUM_JOBS}
   echo "Installing Spike in '$SPIKE_INSTALL_DIR'..."
   make -j${NUM_JOBS} install
+  if [ -n "$SPIKE_KEY" ]; then
+    echo "$SPIKE_KEY" > "$SPIKE_INSTALL_DIR/spike_key"
+  fi
   cd $CALLER_DIR
 else
   echo "Spike already installed in '$SPIKE_INSTALL_DIR'."
+  # Never overwrite the key of an existing install: it records what was built.
+  INSTALLED_SPIKE_KEY=$(cat "$SPIKE_INSTALL_DIR/spike_key" 2>/dev/null)
+  INSTALLED_SPIKE_KEY=${INSTALLED_SPIKE_KEY:-unknown}
+  if [ -n "$SPIKE_KEY" -a "$INSTALLED_SPIKE_KEY" != "$SPIKE_KEY" ]; then
+    echo "WARNING: Spike in '$SPIKE_INSTALL_DIR' was built for '$INSTALLED_SPIKE_KEY'," \
+      "this checkout needs '$SPIKE_KEY' (core-v-verif commit and Spike patches)."
+    echo "WARNING: remove '$SPIKE_INSTALL_DIR' to rebuild it, or use the shared build" \
+      "\$SPIKE_PATH/$SPIKE_KEY/spike (ln -sfn \$SPIKE_PATH/$SPIKE_KEY/spike tools/spike)."
+  fi
 fi

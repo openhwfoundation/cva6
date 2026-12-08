@@ -1,0 +1,266 @@
+diff --git a/vendor/riscv/riscv-isa-sim/customext/cvxif.cc b/vendor/riscv/riscv-isa-sim/customext/cvxif.cc
+index 4095cbfe..aa9252d7 100644
+--- a/vendor/riscv/riscv-isa-sim/customext/cvxif.cc
++++ b/vendor/riscv/riscv-isa-sim/customext/cvxif.cc
+@@ -17,6 +17,14 @@
+ #include "Proc.h"
+ #include "Params.h"
+ 
++// The instructions below are those of the example coprocessor of CVA6
++// (core/cvxif_example/include/cvxif_instr_pkg.sv, CoproInstr and
++// CoproCompInstr).  Their handlers exist only on a hart the extension is
++// registered on, which is what enables them: by 'Xcvxif' in the ISA string,
++// or by 'extensions: cvxif' in the Yaml configuration, which the CVA6
++// targets use and which leaves EXT_XCVXIF clear.  So they do not check
++// EXT_XCVXIF, which would make every one of them illegal on those targets.
++
+ // Define custom insns templates.
+ // The insn-level wrapper is 'c##n' (default implementation,
+ // writeback disabled), the default implementation
+@@ -28,7 +36,6 @@
+ static reg_t c##n(processor_t* p, insn_t insn, reg_t pc) \
+   { \
+     cvxif_t* cvxif = static_cast<cvxif_t*>(p->get_extension(EXTENSION_NAME)); \
+-    require_extension(EXT_XCVXIF); \
+     reg_t xd = cvxif->default_custom##n(insn); \
+     if (cvxif->do_writeback_p(insn)) \
+       WRITE_RD(xd); \
+@@ -47,7 +54,6 @@ static reg_t c##n(processor_t* p, insn_t insn, reg_t pc) \
+ // After executing the instruction the PC is advanced by 4 bytes.
+ #define cvxif_insn_32(name) \
+   static reg_t cvxif_32_##name(processor_t* p, insn_t insn, reg_t pc) { \
+-    require_extension(EXT_XCVXIF); \
+     cvxif_t* cvxif = static_cast<cvxif_t*>(p->get_extension(EXTENSION_NAME)); \
+     reg_t xd = cvxif->default_cvxif_32_##name(insn); \
+     if (cvxif->do_writeback_p(insn)) \
+@@ -65,7 +71,6 @@ static reg_t c##n(processor_t* p, insn_t insn, reg_t pc) \
+ #define cvxif_insn_32_rd_implicit_a0(name) \
+   static reg_t cvxif_32_##name(processor_t* p, insn_t insn, reg_t pc) { \
+     cvxif_t* cvxif = static_cast<cvxif_t*>(p->get_extension(EXTENSION_NAME)); \
+-    require_extension(EXT_XCVXIF); \
+     reg_t xd = cvxif->default_cvxif_32_##name(insn); \
+     if (cvxif->do_writeback_p(insn)) \
+       WRITE_REG(10, xd); \
+@@ -81,7 +86,6 @@ static reg_t c##n(processor_t* p, insn_t insn, reg_t pc) \
+ #define cvxif_insn_16(name) \
+   static reg_t cvxif_16_##name(processor_t* p, insn_t insn, reg_t pc) { \
+     cvxif_t* cvxif = static_cast<cvxif_t*>(p->get_extension(EXTENSION_NAME)); \
+-    require_extension(EXT_XCVXIF); \
+     reg_t xd = cvxif->default_cvxif_16_##name(insn); \
+     if (cvxif->do_writeback_p(insn)) \
+       WRITE_RD(xd); \
+@@ -97,7 +101,6 @@ static reg_t c##n(processor_t* p, insn_t insn, reg_t pc) \
+ #define cvxif_insn_16_rd_implicit_a0(name) \
+   static reg_t cvxif_16_##name(processor_t* p, insn_t insn, reg_t pc) { \
+     cvxif_t* cvxif = static_cast<cvxif_t*>(p->get_extension(EXTENSION_NAME)); \
+-    require_extension(EXT_XCVXIF); \
+     reg_t xd = cvxif->default_cvxif_16_##name(insn); \
+     if (cvxif->do_writeback_p(insn)) \
+       WRITE_REG(10, xd); \
+@@ -108,6 +111,12 @@ static reg_t c##n(processor_t* p, insn_t insn, reg_t pc) \
+     return cvxif_##name(insn); \
+   }
+ 
++// funct7 of the custom3 instructions with funct3 = 2 (stateful / long latency).
++enum Func7S {
++  CUS_ACC_SET = 0, CUS_ACC_ADD = 1, CUS_ACC_GET = 2,
++  CUS_MUL_LONG = 3, CUS_MACC_LONG = 4, CUS_WAIT = 5
++};
++
+ // This class instantiates the CV-X-IF interface.
+ class cvxif_t : public cvxif_extn_t
+ {
+@@ -133,31 +142,25 @@ class cvxif_t : public cvxif_extn_t
+       // All other compressed insns.
+       return false;
+     } else if (insn_r.opcode == 0x7b /* MATCH_CUSTOM3 */) {
++      // Write-back flag of the entry of CoproInstr the insn matches.
+       switch (insn_r.funct3) {
+         case Func3::FUNC3_0:
+-          //CUS_NOP have rd equal to zero
+-          return (insn_r.rd != 0x0);
++          // CUS_NOP: never writes back, whatever rd.
++          return false;
+         case Func3::FUNC3_1:
+-          switch (insn_r.funct7) {
+-            case Func7::CUS_ADD:
+-              return true;
+-            case Func7::CUS_DOUBLE_RS1:
+-              return true;
+-            case Func7::CUS_DOUBLE_RS2:
+-             return true;
+-            case Func7::CUS_ADD_MULTI:
+-              return true;
+-            default:
+-              return false;
+-          }
++          // CUS_ADD, CUS_DOUBLE_RS1, CUS_DOUBLE_RS2, CUS_ADD_MULTI, CUS_ADD_RS3_RTYPE
++          return insn_r.funct7 <= Func7::CUS_ADD_RS3_RTYPE;
++        case Func3::FUNC3_2:
++          // CUS_ACC_SET does not write back; CUS_ACC_ADD, CUS_ACC_GET,
++          // CUS_MUL_LONG, CUS_MACC_LONG, CUS_WAIT do.
++          return insn_r.funct7 >= Func7S::CUS_ACC_ADD && insn_r.funct7 <= Func7S::CUS_WAIT;
+         default:
+           // All other values of Func3
+           return false;
+       }
+     } else if (insn_r.funct3 == 0x0
+                && (insn_r.funct7 & 0x3) == 0x0) {
+-      // Potential CVXIF opcodes
+-#if 1
++      // CUS_ADD_RS3_{MADD,MSUB,NMADD,NMSUB}: funct3 = 0, funct2 = 0.
+       switch (insn_r.opcode) {
+         case CustomOpcode::CUS_ADD_RS3_MADDRTYPE:
+         case CustomOpcode::CUS_ADD_RS3_MSUB:
+@@ -167,11 +170,7 @@ class cvxif_t : public cvxif_extn_t
+         default:
+           return false;
+       }
+-#endif
+-    } else if (insn_r.opcode == CustomOpcode::CUS_ADD_RS3_MADDRTYPE
+-               && insn_r.funct3 == 0x1
+-               && insn_r.funct7 == Func7::CUS_ADD_RS3_RTYPE)
+-      return true;
++    }
+ 
+     // Catch-all clause
+     return false;
+@@ -199,6 +198,8 @@ class cvxif_t : public cvxif_extn_t
+   }
+ 
+   // Custom3 instructions: provide an explicit implementation of decode+exec.
++  // Same decoding as CoproInstr of the example coprocessor: funct3 and funct7
++  // select the instruction, every other encoding is rejected (illegal).
+   reg_t custom3(insn_t insn)
+   {
+     // Convert insn to a more general type 'cvxif_insn_t'.
+@@ -209,14 +210,10 @@ class cvxif_t : public cvxif_extn_t
+     switch (r_insn.funct3)
+     {
+       case FUNC3_0:
+-          switch (r_insn.funct7)
+-          {
+-            // CUS_NOP
+-            case (0x00):
+-              break;
+-            default:
+-              illegal_instruction();
+-          }
++        // CUS_NOP: rd, rs1 and rs2 are ignored.
++        if (r_insn.funct7 == 0x00)
++          return 0;
++        break;
+       case FUNC3_1:
+         switch(r_insn.funct7) {
+           case Func7::CUS_ADD:
+@@ -227,15 +224,43 @@ class cvxif_t : public cvxif_extn_t
+             return (reg_t) sext_xlen((sreg_t) RS2 + (sreg_t) RS2);
+           case Func7::CUS_ADD_MULTI:
+             return (reg_t) sext_xlen((sreg_t) RS1 + (sreg_t) RS2);
++          case Func7::CUS_ADD_RS3_RTYPE:
++            // R-type with rs3 in the rd field; rs3 ignored if X_NUM_RS is not 3.
++            return (reg_t) sext_xlen((sreg_t) RS1 + (sreg_t) RS2 +
++                                     (sreg_t) (x_num_rs == 3 ? READ_REG(insn.rd()) : 0));
++          default:
++            break;
++        }
++        break;
++      case FUNC3_2:
++        // Stateful (accumulator) and long-latency instructions.  The latency
++        // is not architectural: only the sequential semantics are modelled.
++        switch (r_insn.funct7) {
++          case Func7S::CUS_ACC_SET:
++            acc = (reg_t) sext_xlen(RS1);
++            return 0;
++          case Func7S::CUS_ACC_ADD:
++            acc = (reg_t) sext_xlen((sreg_t) acc + (sreg_t) RS1);
++            return acc;
++          case Func7S::CUS_ACC_GET:
++            return acc;
++          case Func7S::CUS_MUL_LONG:
++            return (reg_t) sext_xlen(RS1 * RS2);
++          case Func7S::CUS_MACC_LONG:
++            acc = (reg_t) sext_xlen(acc + RS1 * RS2);
++            return acc;
++          case Func7S::CUS_WAIT:
++            return (reg_t) sext_xlen(RS1);
+           default:
+-            illegal_instruction();
++            break;
+         }
++        break;
+       default:
+-        illegal_instruction();
++        break;
+     }
+ 
+-    // FORNOW: Return 0xf......f to simplify debugging.
+-    return (reg_t) -1;
++    // Not an instruction of the coprocessor: rejected, illegal instruction.
++    throw trap_illegal_instruction(insn.bits());
+   };
+ 
+   // Computation semantics of CUS_ADD_RS3_MADD: Custom Add with RS3, opcode == MADD.
+@@ -406,6 +431,9 @@ class cvxif_t : public cvxif_extn_t
+     // Obtain the XLEN of the resetting processor.
+     xlen = p->get_xlen();
+ 
++    // Reset value of the accumulator of the example coprocessor.
++    acc = 0;
++
+     // Attempt to extract Spike parameter 'cvxif_x_num_rs' which indicates the number
+     // of source register ports supported in the current target.  Legal values are 2 and 3.
+     // Try core-specific setting first; if not present, try global default.
+@@ -455,16 +483,33 @@ class cvxif_t : public cvxif_extn_t
+     ADD_INSN_TO_DECODER(0x5b, 0x7f, ::illegal_instruction, c2);
+     ADD_INSN_TO_DECODER(0x7b, 0x7f, c3,                    c3);
+ 
+-    // Instructions ADD_RS3_*
+-    ADD_INSN_TO_DECODER(MATCH_CVXIF_CUS_ADD_RS3_MADD,  MASK_CVXIF_CUS_ADD_RS3_MADD,  cvxif_32_cus_add_rs3_madd,  cvxif_32_cus_add_rs3_madd);
+-    ADD_INSN_TO_DECODER(MATCH_CVXIF_CUS_ADD_RS3_MSUB,  MASK_CVXIF_CUS_ADD_RS3_MSUB,  cvxif_32_cus_add_rs3_msub,  cvxif_32_cus_add_rs3_msub);
+-    ADD_INSN_TO_DECODER(MATCH_CVXIF_CUS_ADD_RS3_NMADD, MASK_CVXIF_CUS_ADD_RS3_NMADD, cvxif_32_cus_add_rs3_nmadd, cvxif_32_cus_add_rs3_nmadd);
+-    ADD_INSN_TO_DECODER(MATCH_CVXIF_CUS_ADD_RS3_NMSUB, MASK_CVXIF_CUS_ADD_RS3_NMSUB, cvxif_32_cus_add_rs3_nmsub, cvxif_32_cus_add_rs3_nmsub);
+-    ADD_INSN_TO_DECODER(MATCH_CVXIF_CUS_ADD_RS3_RTYPE, MASK_CVXIF_CUS_ADD_RS3_RTYPE, cvxif_32_cus_add_rs3_rtype, cvxif_32_cus_add_rs3_rtype);
++    // The core offloads an instruction only when it does not decode it
++    // itself: the entries overlapping an extension of the hart are left to
++    // the core (base instruction), like the decoder of CVA6 does.
++    // Without an openhw::Processor (e.g. '--extension=cvxif'), keep them all.
++    bool hart_has_f = false;
++    unsigned hart_xlen = 32;
++    if (proc) {
++      hart_has_f = proc->get_isa().extension_enabled('F');
++      hart_xlen = proc->get_isa().get_max_xlen();
++    }
++
++    // Instructions ADD_RS3_* (funct3 = 0, funct2 = 0): fmadd.s & co. with F.
++    // CUS_ADD_RS3_RTYPE is a custom3 instruction (funct3 = 1, funct7 = 4),
++    // decoded by custom3(): no entry on the MADD opcode.
++    if (!hart_has_f) {
++      ADD_INSN_TO_DECODER(MATCH_CVXIF_CUS_ADD_RS3_MADD,  MASK_CVXIF_CUS_ADD_RS3_MADD,  cvxif_32_cus_add_rs3_madd,  cvxif_32_cus_add_rs3_madd);
++      ADD_INSN_TO_DECODER(MATCH_CVXIF_CUS_ADD_RS3_MSUB,  MASK_CVXIF_CUS_ADD_RS3_MSUB,  cvxif_32_cus_add_rs3_msub,  cvxif_32_cus_add_rs3_msub);
++      ADD_INSN_TO_DECODER(MATCH_CVXIF_CUS_ADD_RS3_NMADD, MASK_CVXIF_CUS_ADD_RS3_NMADD, cvxif_32_cus_add_rs3_nmadd, cvxif_32_cus_add_rs3_nmadd);
++      ADD_INSN_TO_DECODER(MATCH_CVXIF_CUS_ADD_RS3_NMSUB, MASK_CVXIF_CUS_ADD_RS3_NMSUB, cvxif_32_cus_add_rs3_nmsub, cvxif_32_cus_add_rs3_nmsub);
++    }
+ 
+-    // Compressed insns CNOP/CADD.
+-    ADD_INSN_TO_DECODER(MATCH_CVXIF_CUS_CNOP,          MASK_CVXIF_CUS_CNOP,           cvxif_16_cus_cnop,          cvxif_16_cus_cnop);
+-    ADD_INSN_TO_DECODER(MATCH_CVXIF_CUS_CADD,          MASK_CVXIF_CUS_CADD,           cvxif_16_cus_cadd,          cvxif_16_cus_cadd);
++    // Compressed insns CNOP/CADD (quadrant 0, funct3 = 7): c.fsw with F on
++    // RV32, c.sd on RV64.
++    if (!hart_has_f && hart_xlen == 32) {
++      ADD_INSN_TO_DECODER(MATCH_CVXIF_CUS_CNOP,          MASK_CVXIF_CUS_CNOP,           cvxif_16_cus_cnop,          cvxif_16_cus_cnop);
++      ADD_INSN_TO_DECODER(MATCH_CVXIF_CUS_CADD,          MASK_CVXIF_CUS_CADD,           cvxif_16_cus_cadd,          cvxif_16_cus_cadd);
++    }
+     return insns;
+   }
+ 
+@@ -472,6 +517,9 @@ private:
+   // State variables go here.
+   uint64_t x_num_rs = 0;
+   int xlen = 0;
++  // Accumulator of the coprocessor (one extension object per hart),
++  // sign-extended from XLEN bits like the integer registers.
++  reg_t acc = 0;
+ };
+ 
+ REGISTER_EXTENSION(cvxif, []() { std::cerr << "### [SPIKE] registering extension 'cvxif' ==> create new instance!" << std::endl; return new cvxif_t; })
