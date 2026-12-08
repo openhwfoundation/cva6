@@ -44,6 +44,27 @@ RVTEST_CODE_BEGIN
 
   bne  t3, t4, fail
 
+  li TESTNUM, 3
+
+  # Bits 59:58 are WARL with 0 as the only legal value.
+  # Write them as ones with a legal MODE and a new PPN.
+  li   t2, HGATP_MODE_SV39X4
+  slli t2, t2, 60
+  li   t5, 3
+  slli t5, t5, 58
+  or   t2, t2, t5
+  ori  t2, t2, 0x300
+
+  csrw CSR_HGATP, t2
+  csrr t3, CSR_HGATP
+
+  # Expected: MODE = Sv39x4, bits 59:58 = 0, PPN = 0x300
+  li   t4, HGATP_MODE_SV39X4
+  slli t4, t4, 60
+  ori  t4, t4, 0x300
+
+  bne  t3, t4, fail
+
   j pass
 
   TEST_PASSFAIL

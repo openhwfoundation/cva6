@@ -82,3 +82,8 @@ testlist:
     <<: *common_test_config
     iterations: 1
     asm_tests: <path_var>/custom/pmp/mmode_unlocked_priority_test.S
+
+  - test: pmp_write_then_access_test
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/pmp/pmp_write_then_access_test.S

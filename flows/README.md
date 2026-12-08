@@ -763,7 +763,6 @@ Compile and elaborate the VCS UVM simulation.
   - `compact`: Minimal traces
   - `notrace`: No waveform generation
 - `--tandem-enabled / --no-tandem-enabled` - Enable SPIKE tandem verification (default: disabled)
-- `--stats / --no-stats` - Enable RTL performance tracer (default: disabled)
 - `--sim-profile / --no-sim-profile` - Enable simulation profiling (default: disabled)
 
 **Example:**
@@ -775,8 +774,7 @@ Compile and elaborate the VCS UVM simulation.
 ./cook.py vcs-uvm-comp \
   -t cv32a60x \
   --trace-mode gui \
-  --tandem-enabled \
-  --stats
+  --tandem-enabled
 ```
 
 **Output:** `build/<target>/elab/sim_rtl/simv` (simulation executable)
@@ -799,7 +797,6 @@ Run a single test on the elaborated simulation.
 - `--uvm-verbosity [NONE|LOW|MEDIUM|HIGH|FULL|DEBUG]` - UVM verbosity level (default: `NONE`)
 - `--tandem-enabled / --no-tandem-enabled` - Enable SPIKE tandem (default: disabled)
 - `--tb-performance-mode / --no-tb-performance-mode` - Enable testbench performance mode (default: disabled)
-- `--stats / --no-stats` - Enable RTL perf tracer (default: disabled)
 - `--sim-profile / --no-sim-profile` - Enable simulation profiling (default: disabled)
 - `--interactive-gui / --no-interactive-gui` - Launch Verdi for interactive simulation (default: disabled)
 - `--run_opts TEXT` - Additional simulation run options
@@ -824,8 +821,7 @@ twice, see below.
 ./cook.py vcs-uvm-run \
   -t cv32a60x \
   -n coremark \
-  --interactive-gui \
-  --stats
+  --interactive-gui
 ```
 
 **Output:** `build/<target>/simulation/sim_rtl/<test>/`
@@ -921,7 +917,6 @@ Run all tests (or a single test) from a testlist with any simulator.
 - `--uvm-verbosity [NONE|LOW|MEDIUM|HIGH|FULL|DEBUG]` - UVM verbosity level (default: `NONE`)
 - `--tandem-enabled / --no-tandem-enabled` - Enable SPIKE tandem (default: disabled)
 - `--tb-performance-mode / --no-tb-performance-mode` - Enable TB perf mode (default: disabled)
-- `--stats / --no-stats` - Enable RTL perf tracer (default: disabled)
 - `--sim-profile / --no-sim-profile` - Enable simulation profiling (VCS only, default: disabled)
 - `--interactive-gui / --no-interactive-gui` - Launch GUI interactively (default: disabled)
 - `--run_opts TEXT` - Additional simulation run options
@@ -954,8 +949,7 @@ every test.
 ./cook.py uvm-run-testlist \
   -s questa \
   -t cv32a60x \
-  -n test_mul \
-  --stats
+  -n test_mul
 ```
 
 
@@ -2238,7 +2232,6 @@ Complete flow: VCS Generator → SW Compile → UVM Run from testlist.
 - `--uvm-verbosity [NONE|LOW|MEDIUM|HIGH|FULL|DEBUG]` - UVM verbosity (default: `NONE`)
 - `--tandem-enabled / --no-tandem-enabled` - Enable SPIKE tandem (default: disabled)
 - `--tb-performance-mode / --no-tb-performance-mode` - Enable TB perf mode (default: disabled)
-- `--stats / --no-stats` - Enable RTL perf tracer (default: disabled)
 - `--sim-profile / --no-sim-profile` - Enable simulation profiling (default: disabled)
 - `--run_opts TEXT` - Simulation run options
 - `--batch-size INTEGER` - Tests to generate per batch (default: 1)
@@ -2262,8 +2255,7 @@ Complete flow: VCS Generator → SW Compile → UVM Run from testlist.
   -n riscv_arithmetic_basic_test_comp -n riscv_load_store_test \
   --seed 1 \
   -c gcc-15 \
-  --tandem-enabled \
-  --stats
+  --tandem-enabled
 ```
 
 ---

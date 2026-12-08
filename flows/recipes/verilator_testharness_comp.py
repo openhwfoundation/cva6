@@ -78,7 +78,6 @@ def verilator_testharness_comp(
         TraceMode.notrace,
         help="notrace, fast (VCD), or compact (FST); gui is unsupported",
     ),
-    stats: bool = typer.Option(False, help="RTL perf tracer; currently unsupported"),
     jobs: int = typer.Option(8, "--jobs", "-j", help="Verilator parallel jobs"),
     tandem_enabled: Annotated[
         bool, typer.Option(help="Compile native live Spike/RVFI comparison")
@@ -97,7 +96,6 @@ def verilator_testharness_comp(
             "target": target,
             "comp_mode": comp_mode,
             "trace_mode": trace_mode,
-            "stats": stats,
             "jobs": jobs,
             "tandem_enabled": tandem_enabled,
         },
@@ -114,11 +112,6 @@ def verilator_testharness_comp(
         )
     if trace_mode == TraceMode.gui:
         report.error_exit("The Verilator TestHarness has no GUI mode", env=True)
-    if stats:
-        report.error_exit(
-            "The RTL perf tracer is not wired to the TestHarness", env=True
-        )
-
     # Test tools in path
     verilator = shutil.which("verilator")
     if verilator is not None:
@@ -321,7 +314,6 @@ def verilator_testharness_comp(
             "target": target,
             "comp_mode": comp_mode,
             "trace_mode": trace_mode,
-            "stats": stats,
             "tandem_enabled": tandem_enabled,
         },
         report=report,

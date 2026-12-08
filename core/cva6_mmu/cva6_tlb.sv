@@ -291,6 +291,7 @@ module cva6_tlb
   logic gpaddr_to_be_flushed_is0;  // indicates that the GPADDR provided is 0, active high
   logic flush_addr_napot_match;
   logic flush_addr_matches;
+  logic gvma_addr_matches;
   logic [CVA6Cfg.VpnLen-1:0] temp_stored_vpn;
   logic [CVA6Cfg.VpnLen-1:0] flush_vpn_masked;
   logic [CVA6Cfg.VpnLen-1:0] stored_vpn_masked;
@@ -309,6 +310,7 @@ module cva6_tlb
     content_n              = content_q;
     flush_addr_napot_match = 1'b0;
     flush_addr_matches     = 1'b0;
+    gvma_addr_matches      = 1'b0;
     temp_stored_vpn        = '0;
     flush_vpn_masked       = '0;
     stored_vpn_masked      = '0;
@@ -335,7 +337,8 @@ module cva6_tlb
       end
 
       if (tags_q[i].is_napot_64k && CVA6Cfg.SvnapotEn) begin
-        temp_stored_vpn = CVA6Cfg.VpnLen'(tags_q[i].vpn[CVA6Cfg.PtLevels-1:0]);  // VPN2..VPN0
+        // VPN2..VPN0, and with RVH the extra VA bits held in the low bits of vpn[3]
+        temp_stored_vpn = CVA6Cfg.VpnLen'(tags_q[i].vpn);
         // Mask the lower 4 bits of the VPN (addr[15:12]) for comparison
         flush_vpn_masked = vaddr_to_be_flushed_i[CVA6Cfg.VpnLen+11:12] & ~'hF;
         stored_vpn_masked = temp_stored_vpn & ~'hF;
@@ -377,15 +380,21 @@ module cva6_tlb
             tags_n[i].valid = 1'b0;
         end
       end else if (flush_gvma_i && CVA6Cfg.RVH) begin
+        gvma_addr_matches = |vaddr_level_match[i][HYP_EXT];
+        // A 64 KiB NAPOT G-stage leaf covers the 16 guest physical pages of its range
+        if (CVA6Cfg.SvnapotEn) begin
+          if (tags_q[i].is_napot_64k && gpaddr_to_be_flushed_i[12+CVA6Cfg.GPPNW-1:16] == gppn[i][CVA6Cfg.GPPNW-1:4])
+            gvma_addr_matches = 1'b1;
+        end
         if (tags_q[i].v_st_enbl[HYP_EXT]) begin
           // invalidate logic
           // flush everything if vmid is 0 and addr is 0 ("HFENCE.GVMA x0 x0" case)
           if (vmid_to_be_flushed_is0 && gpaddr_to_be_flushed_is0) tags_n[i].valid = 1'b0;
           // flush gpaddr in all addressing space ("HFENCE.GVMA gpaddr x0" case), it should happen only for leaf pages
-          else if (vmid_to_be_flushed_is0 && (|vaddr_level_match[i][HYP_EXT]) && (~gpaddr_to_be_flushed_is0))
+          else if (vmid_to_be_flushed_is0 && gvma_addr_matches && (~gpaddr_to_be_flushed_is0))
             tags_n[i].valid = 1'b0;
           // the entry vmid and gpaddr both match with the entry to be flushed ("HFENCE.GVMA gpaddr vmid" case)
-          else if ((|vaddr_level_match[i][HYP_EXT]) && (vmid_to_be_flushed_i == tags_q[i].vmid) && (~gpaddr_to_be_flushed_is0) && (~vmid_to_be_flushed_is0))
+          else if (gvma_addr_matches && (vmid_to_be_flushed_i == tags_q[i].vmid) && (~gpaddr_to_be_flushed_is0) && (~vmid_to_be_flushed_is0))
             tags_n[i].valid = 1'b0;
           // the entry is flushed if the vmid matches and gpaddr is 0. ("HFENCE.GVMA 0 vmid" case)
           else if ((gpaddr_to_be_flushed_is0) && (vmid_to_be_flushed_i == tags_q[i].vmid) && (!vmid_to_be_flushed_is0))
