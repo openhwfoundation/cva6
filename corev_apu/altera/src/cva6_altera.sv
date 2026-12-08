@@ -286,6 +286,7 @@ vJTAG vJTAG_inst (
     .tck                (vjtag_tck)                 //  output,  width = 1,  tck.clk
 );
 
+logic dmi_rst_n; // DTM reset: synchronous clear for the DM response queue
 dmi_vjtag #(
     .IrLength ( 10 ),
     // .IdcodeValue ( 32'hC341A0DD)
@@ -306,7 +307,7 @@ dmi_vjtag #(
     .virtual_state_sdr_i  (vjtag_sdr),
     .virtual_state_udr_i  (vjtag_udr),
     // DMI
-    .dmi_rst_no        (),
+    .dmi_rst_no        (dmi_rst_n),
     .dmi_req_o         (debug_req),
     .dmi_req_valid_o   (debug_req_valid),
     .dmi_req_ready_i   (debug_req_ready),
@@ -345,6 +346,10 @@ dm_top #(
     .clk_i            ( clk               ),
     .rst_ni           ( rst_n             ), // PoR
     .testmode_i       ( test_en           ),
+    .next_dm_addr_i   ( '0                ), // no next debug module
+    .ndmreset_ack_i   ( ndmreset          ),
+    .master_r_err_i   ( '0                ),
+    .master_r_other_err_i ( '0            ),
     .ndmreset_o       ( ndmreset          ),
     .dmactive_o       ( dmactive          ), // active debug session
     .debug_req_o      ( debug_req_irq     ),
@@ -364,7 +369,7 @@ dm_top #(
     .master_gnt_i     ( dm_master_gnt     ),
     .master_r_valid_i ( dm_master_r_valid ),
     .master_r_rdata_i ( dm_master_r_rdata ),
-    .dmi_rst_ni       ( rst_n             ),
+    .dmi_rst_ni       ( dmi_rst_n         ),
     .dmi_req_valid_i  ( debug_req_valid   ),
     .dmi_req_ready_o  ( debug_req_ready   ),
     .dmi_req_i        ( debug_req         ),
@@ -390,7 +395,7 @@ axi2mem #(
     .data_i     ( dm_slave_rdata            )
 );
 
-if (CVA6Cfg.XLEN==32 ) begin
+if (CVA6Cfg.IS_XLEN32) begin
 
     assign master_to_dm[0].aw_user = '0;
     assign master_to_dm[0].w_user = '0;
@@ -549,7 +554,7 @@ end
 
 logic [1:0]    axi_adapter_size;
 
-assign axi_adapter_size = (CVA6Cfg.XLEN == 64) ? 2'b11 : 2'b10;
+assign axi_adapter_size = CVA6Cfg.IS_XLEN64 ? 2'b11 : 2'b10;
 
 axi_adapter #(
     .CVA6Cfg               ( CVA6Cfg                  ),
@@ -578,7 +583,7 @@ axi_adapter #(
     .axi_resp_i            ( dm_axi_m_resp             )
 );
 
-if (CVA6Cfg.XLEN==32 ) begin
+if (CVA6Cfg.IS_XLEN32) begin
     logic [31 : 0] dm_master_m_awaddr;
     logic [31 : 0] dm_master_m_araddr;
 
@@ -769,7 +774,7 @@ axi2mem #(
     .data_i ( rom_rdata               )
 );
 
-if (CVA6Cfg.XLEN==32 ) begin
+if (CVA6Cfg.IS_XLEN32) begin
     bootrom_32 i_bootrom (
         .clk_i   ( clk       ),
         .req_i   ( rom_req   ),

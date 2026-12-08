@@ -37,6 +37,7 @@ package riscv;
 
   // type which holds xlen
   typedef enum logic [1:0] {
+    XLEN_NA  = 2'b00,  // Used for mstatus.{S/U}XL when {S/U} not implemented
     XLEN_32  = 2'b01,
     XLEN_64  = 2'b10,
     XLEN_128 = 2'b11
@@ -48,6 +49,13 @@ package riscv;
     Clean   = 2'b10,
     Dirty   = 2'b11
   } xs_t;
+
+  typedef enum logic [1:0] {
+    CBIE_ILLEGAL = 2'b00, // execution of CBO.INVAL in lower privilege mode causes illegal instruction / virtual instruction exception
+    CBIE_FLUSH = 2'b01,  // CBO.INVAL causes flush
+    CBIE_RSVD = 2'b10,  // reserved
+    CBIE_INVAL = 2'b11  // CBO.INVAL causes invalidate
+  } cbie_t;
 
   typedef struct packed {
     logic sd;  // signal dirty state - read-only
@@ -341,6 +349,8 @@ package riscv;
   localparam logic [XLEN-1:0] INSTR_PAGE_FAULT = 12;  // Instruction page fault
   localparam logic [XLEN-1:0] LOAD_PAGE_FAULT = 13;  // Load page fault
   localparam logic [XLEN-1:0] STORE_PAGE_FAULT = 15;  // Store page fault
+  localparam logic [XLEN-1:0] SOFTWARE_CHECK = 18;  // Software check
+  localparam logic [XLEN-1:0] HARDWARE_ERROR = 19;  // Transient error (e.g., bit-flip error in caches' SRAMs)
   localparam logic [XLEN-1:0] INSTR_GUEST_PAGE_FAULT = 20;  // Instruction guest-page fault
   localparam logic [XLEN-1:0] LOAD_GUEST_PAGE_FAULT = 21;  // Load guest-page fault
   localparam logic [XLEN-1:0] VIRTUAL_INSTRUCTION = 22;  // virtual instruction
@@ -635,14 +645,14 @@ package riscv;
     // Cache Control (platform specifc)
     CSR_DCACHE           = 12'h7C1,
     CSR_ICACHE           = 12'h7C0,
-    // Accelerator memory consistency (platform specific)
-    CSR_ACC_CONS         = 12'h7C2,
     // Triggers
     CSR_TSELECT          = 12'h7A0,
     CSR_TDATA1           = 12'h7A1,
     CSR_TDATA2           = 12'h7A2,
     CSR_TDATA3           = 12'h7A3,
     CSR_TINFO            = 12'h7A4,
+    CSR_MCONTEXT         = 12'h7A8,
+    CSR_SCONTEXT         = 12'h5A8,
     // Debug CSR
     CSR_DCSR             = 12'h7b0,
     CSR_DPC              = 12'h7b1,
@@ -719,6 +729,7 @@ package riscv;
   localparam logic [63:0] SSTATUS_UIE = 'h00000001;
   localparam logic [63:0] SSTATUS_SIE = 'h00000002;
   localparam logic [63:0] SSTATUS_SPIE = 'h00000020;
+  localparam logic [63:0] SSTATUS_UBE = 'h00000040;
   localparam logic [63:0] SSTATUS_SPP = 'h00000100;
   localparam logic [63:0] SSTATUS_FS = 'h00006000;
   localparam logic [63:0] SSTATUS_XS = 'h00018000;
@@ -749,7 +760,8 @@ package riscv;
   localparam logic [63:0] MSTATUS_MIE = 'h00000008;
   localparam logic [63:0] MSTATUS_UPIE = 'h00000010;
   localparam logic [63:0] MSTATUS_SPIE = 'h00000020;
-  localparam logic [63:0] MSTATUS_HPIE = 'h00000040;
+  localparam logic [63:0] MSTATUS_UBE = 'h00000040;
+  localparam logic [63:0] MSTATUS_HPIE = 'h00000040;  // TODO - delete old version of H extension
   localparam logic [63:0] MSTATUS_MPIE = 'h00000080;
   localparam logic [63:0] MSTATUS_SPP = 'h00000100;
   localparam logic [63:0] MSTATUS_HPP = 'h00000600;
@@ -762,6 +774,8 @@ package riscv;
   localparam logic [63:0] MSTATUS_TVM = 'h00100000;
   localparam logic [63:0] MSTATUS_TW = 'h00200000;
   localparam logic [63:0] MSTATUS_TSR = 'h00400000;
+  localparam logic [63:0] MSTATUS_SBE = 64'h1000000000;
+  localparam logic [63:0] MSTATUS_MBE = 64'h2000000000;
   function automatic logic [63:0] mstatus_uxl(logic IS_XLEN64);
     return {30'h0000000, IS_XLEN64, IS_XLEN64, 32'h00000000};
   endfunction
@@ -771,6 +785,8 @@ package riscv;
   function automatic logic [63:0] mstatus_sd(logic IS_XLEN64);
     return {IS_XLEN64, 31'h00000000, ~IS_XLEN64, 31'h00000000};
   endfunction
+  localparam logic [63:0] MSTATUSH_SBE = 'h10;
+  localparam logic [63:0] MSTATUSH_MBE = 'h20;
 
   localparam logic [63:0] MENVCFG_FIOM = 'h00000001;
   localparam logic [63:0] MENVCFG_CBIE = 'h00000030;

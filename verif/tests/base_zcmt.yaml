@@ -25,12 +25,14 @@
 # no_post_compare : Enable/disable comparison of trace log and ISS log (Optional)
 # compare_opts    : Options for the RTL & ISS trace comparison
 # gcc_opts        : gcc compile options
+# llvm_opts       : llvm compile options (used instead of gcc_opts with an LLVM toolchain)
 # --------------------------------------------------------------------------------
 ## C
 
 common_test_config: &common_test_config
   path_var: TESTS_PATH
   gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -T<path_var>/custom/zcmt/link.ld"
+  llvm_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -T<path_var>/custom/zcmt/link.ld"
 
 testlist:
   - test: cm_jalt_long_ret
@@ -52,3 +54,18 @@ testlist:
     iterations: 1
     <<: *common_test_config
     asm_tests: <path_var>/custom/zcmt/jvt_csr.S
+
+  - test: cm_jt_target_lsb
+    iterations: 1
+    <<: *common_test_config
+    asm_tests: <path_var>/custom/zcmt/cm_jt_target_lsb.S
+
+  - test: cm_jalt_target_lsb
+    iterations: 1
+    <<: *common_test_config
+    asm_tests: <path_var>/custom/zcmt/cm_jalt_target_lsb.S
+
+  - test: jvt_switch_no_fence
+    iterations: 1
+    <<: *common_test_config
+    asm_tests: <path_var>/custom/zcmt/jvt_switch_no_fence.S

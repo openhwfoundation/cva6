@@ -29,10 +29,12 @@
 # no_post_compare : Enable/disable comparison of trace log and ISS log (Optional)
 # compare_opts    : Options for the RTL & ISS trace comparison
 # gcc_opts        : gcc compile options
+# llvm_opts       : llvm compile options (used instead of gcc_opts with an LLVM toolchain)
 # --------------------------------------------------------------------------------
 common_test_config: &common_test_config
   path_var: TESTS_PATH
-  gcc_opts: "-static -misa-spec=2.2 -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common -T ../../config/gen_from_riscv_config/linker/link.ld -lgcc"
+  gcc_opts: "-static -misa-spec=2.2 -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common -lgcc"
+  llvm_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common"
 
 testlist:
   - test: compressed-fpreg-commits-rv64
@@ -45,3 +47,114 @@ testlist:
     iterations: 1
     asm_tests: <path_var>/custom/issues/compressed-fpreg-commits-rv32.S
 
+  - test: decoder-zip-unzip-rv64
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/issues/decoder-zip-unzip-rv64.S
+
+  - test: decoder-zkn-rv32-only-rv64
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/issues/decoder-zkn-rv32-only-rv64.S
+
+  - test: decoder-zkn-rv64-only-rv32
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/issues/decoder-zkn-rv64-only-rv32.S
+
+  - test: load-misaligned-warning
+    <<: *common_test_config
+    description: >
+      Check that misaligned word and halfword loads raise load-address-
+      misaligned exceptions without terminating simulation in load_unit
+      offset assertions.
+    iterations: 1
+    asm_tests: <path_var>/custom/issues/load-misaligned-warning.S
+
+  - test: pmp-instr-guest-page-fault-priority-rv64
+    description: >
+      RV64+H: a VS-mode instruction fetch to an unmapped guest physical address
+      must report an instruction guest-page fault (mcause=20), not an
+      instruction access fault, even when PMP denies the address that the MMU
+      forwards for the failed G-stage translation.
+    iterations: 1
+    path_var: TESTS_PATH
+    asm_tests: <path_var>/custom/issues/pmp-instr-guest-page-fault-priority-rv64.S
+    gcc_opts: >-
+      -static -misa-spec=2.2 -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles
+      <path_var>/custom/common/crt.S
+      -I<path_var>/custom/env -I<path_var>/custom/common
+      -Tconfig/gen_from_riscv_config/linker/link.ld -lgcc -march=rv64gh
+  - test: instr-guest-page-fault-rvc0-rv64
+    description: >
+      Check that an instruction guest-page fault remains mcause 20 when
+      the hypervisor extension is enabled and RVC is disabled.
+    iterations: 1
+    path_var: TESTS_PATH
+    asm_tests: <path_var>/custom/issues/instr-guest-page-fault-rvc0-rv64.S
+    gcc_opts: >-
+      -static
+      -mcmodel=medany
+      -fvisibility=hidden
+      -nostdlib
+      -nostartfiles
+      -I<path_var>/riscv-tests/isa/macros/scalar/
+      -I<path_var>/riscv-tests/env/p/
+      -I<path_var>/riscv-tests/riscv-target/spike/
+      -march=rv64gh
+      -mabi=lp64d
+
+  - test: fp-rm-reserved-rv64
+    <<: *common_test_config
+    description: >
+      Check that FP encodings with rm[2]=1 outside fmt=10 (FP16ALT)
+      raise illegal-instruction exceptions.
+    iterations: 1
+    asm_tests: <path_var>/custom/issues/fp-rm-reserved-rv64.S
+
+  - test: fcvt-same-format-rv64
+    description: >
+      Check that reserved same-format scalar FCVT encodings raise
+      illegal-instruction exceptions.
+    iterations: 1
+    path_var: TESTS_PATH
+    asm_tests: <path_var>/custom/issues/fcvt-same-format-rv64.S
+  - test: medeleg-s-ecall-rv64
+    description: >
+      Check that medeleg[9] retains writes and delegates an S-mode
+      ECALL to the S-mode trap handler.
+    iterations: 1
+    path_var: TESTS_PATH
+    asm_tests: <path_var>/custom/issues/medeleg-s-ecall-rv64.S
+    gcc_opts: >-
+      -static
+      -misa-spec=2.2
+      -mcmodel=medany
+      -fvisibility=hidden
+      -nostdlib
+      -nostartfiles
+      <path_var>/custom/common/crt.S
+      -I<path_var>/custom/env
+      -I<path_var>/custom/common
+      -T ../../config/gen_from_riscv_config/linker/link.ld
+      -lgcc
+
+  - test: mtvec-warl-rv64
+    <<: *common_test_config
+    description: >
+      Check that mtvec CSR readback and machine-mode trap dispatch remain
+      coherent when software writes address bits outside the implemented
+      physical-address width.
+    iterations: 1
+    asm_tests: <path_var>/custom/issues/mtvec-warl-rv64.S
+    gcc_opts: >-
+      -static
+      -misa-spec=2.2
+      -mcmodel=medany
+      -fvisibility=hidden
+      -nostdlib
+      -nostartfiles
+      <path_var>/custom/common/crt.S
+      -I<path_var>/custom/env
+      -I<path_var>/custom/common
+      -Tconfig/gen_from_riscv_config/linker/link.ld

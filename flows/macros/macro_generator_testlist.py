@@ -8,22 +8,20 @@
 # Original Author: Théo GIOVINAZZI
 
 import random
+from pathlib import Path
 import typer
 
 from flows.recipes.sw_compile_testlist import sw_compile_testlist
 from flows.recipes.vcs_generator_run_testlist import vcs_generator_run_testlist
-from flows.recipes.uvm_run_testlist import uvm_run_testlist
-from flows.utils.utils import (
+from flows.recipes.uvm_run_testlist import Simulator, uvm_run_testlist
+from flows.utils.recipe_report import RecipeReport
+from flows.utils.autocompletion import (
     CompMode,
     ToolchainOption,
     TraceMode,
     UvmVerbosity,
     autocompletion_target,
     autocompletion_testlist,
-    print_error,
-    print_recipe_title,
-    print_success,
-    print_step,
 )
 
 app = typer.Typer()
@@ -48,7 +46,8 @@ def macro_vcs_generator_testlist(
         ...,
         "--testlist",
         "-l",
-        help="Testlist (YML file) in verif/tests",
+        help="riscv-dv testlist (YML file), e.g. "
+        "config/target/<target>/verif/generated_test.yaml",
         autocompletion=autocompletion_testlist,
     ),
     test_name: list[str] = typer.Option(
@@ -73,11 +72,14 @@ def macro_vcs_generator_testlist(
     uvm_verbosity: UvmVerbosity = typer.Option(UvmVerbosity.none, help="UVM verbosity"),
     tandem_enabled: bool = typer.Option(False, help="Enable spike tandem"),
     tb_performance_mode: bool = typer.Option(False, help="Enable tb perf mode"),
-    stats: bool = typer.Option(False, help="Enable RTL perf tracer"),
     sim_profile: bool = typer.Option(False, help="Enable simulation profiling"),
     run_opts: list[str] = typer.Option([], "--run_opts", help="Simulation run options"),
     batch_size: int = typer.Option(1, help="Number of tests to generate per run batch"),
-    seed: int = typer.Option(None, help="randomized if not provided"),
+    seed: int = typer.Option(
+        None,
+        help="Generator seed of the first iteration of each test, "
+        "incremented per iteration (randomized if not provided)",
+    ),
     uvm_seed: str = typer.Option(
         str(random.getrandbits(31)), help="Randomize UVM seed"
     ),
@@ -88,30 +90,92 @@ def macro_vcs_generator_testlist(
     """
     Macro : VCS Generator -> SW Compile -> UVM Run from a testlist
     """
-    print_recipe_title("MACRO: VCS GENERATOR -> COMPILATION -> SIMULATION", quiet=quiet)
+    repo_dir = Path.cwd()
+
+    # One pass/fail row per executed step, with the path of
+    # each sub-recipe cook_report.yml (each report stays in its own out_dir)
+    report = RecipeReport(
+        "macro-vcs-generator-testlist",
+        out_dir=repo_dir / "build" / target,
+        title="MACRO: VCS GENERATOR -> COMPILATION -> SIMULATION",
+        context={
+            "target": target,
+            "testlist": testlist,
+            "test_name": test_name,
+            "toolchain": toolchain,
+            "march": march,
+            "mabi": mabi,
+            "comp_mode": comp_mode,
+            "trace_mode": trace_mode,
+            "uvm_verbosity": uvm_verbosity,
+            "tandem_enabled": tandem_enabled,
+            "tb_performance_mode": tb_performance_mode,
+            "sim_profile": sim_profile,
+            "run_opts": run_opts,
+            "batch_size": batch_size,
+            "seed": seed,
+            "uvm_seed": uvm_seed,
+        },
+        quiet=quiet,
+    )
+    results = report.metric("Macro steps")
+
+    # cook_report.yml locations of the sub-recipes (their out_dir)
+    # (testlist wrappers write theirs in a subdirectory named after the
+    # testlist)
+    testlist_name = Path(testlist).stem
+    generator_report = (
+        repo_dir / "build" / target / "dv_generated" / testlist_name / "cook_report.yml"
+    )
+    sw_compile_report = (
+        repo_dir / "build" / target / "compile" / testlist_name / "cook_report.yml"
+    )
+    inout_dir = {
+        CompMode.rtl: "sim_rtl",
+        CompMode.coverage: "sim_cov",
+        CompMode.gate_wc_timing: "sim_gate_wc_timing",
+        CompMode.gate_wc_power: "sim_gate_wc_power",
+    }[comp_mode]
+    uvm_run_report = (
+        repo_dir
+        / "build"
+        / target
+        / "simulation"
+        / inout_dir
+        / testlist_name
+        / "cook_report.yml"
+    )
 
     # ==========================================
     # STEP 1 : GENERATOR
     # ==========================================
     try:
-        print_step("\n=== STEP 1: RUN GENERATOR ===", quiet=quiet)
+        report.step("STEP 1: RUN GENERATOR")
         vcs_generator_run_testlist(
+            target=target,
             testlist=testlist,
             test_name=test_name,
             seed=seed,
             batch_size=batch_size,
             quiet=quiet,
         )
-    except typer.Exit as e:
-        print_error("Macro Error: Run Generator", quiet=quiet)
-        raise e
+        results.add_row(
+            status="pass", step="Run Generator", report=str(generator_report)
+        )
+    except typer.Exit:
+        report.error("Macro Error: Run Generator")
+        results.add_row(
+            status="fail", step="Run Generator", report=str(generator_report)
+        )
+        report.set_label("FAIL: Run Generator")
+        report.end("FAIL: Run Generator")
 
     # ==========================================
     # STEP 2 : SOFTWARE COMPILE
     # ==========================================
 
     try:
-        print_step("\n=== STEP 2: SW COMPILE ===", quiet=quiet)
+        report.step("STEP 2: SW COMPILE")
         sw_compile_testlist(
             target=target,
             toolchain=toolchain,
@@ -121,17 +185,20 @@ def macro_vcs_generator_testlist(
             mabi=mabi,
             quiet=quiet,
         )
-    except typer.Exit as e:
-        print_error("Macro Error: Sw Compile", quiet=quiet)
-        raise e
+        results.add_row(status="pass", step="Sw Compile", report=str(sw_compile_report))
+    except typer.Exit:
+        report.error("Macro Error: Sw Compile")
+        results.add_row(status="fail", step="Sw Compile", report=str(sw_compile_report))
+        report.set_label("FAIL: Sw Compile")
+        report.end("FAIL: Sw Compile")
 
     # ==========================================
     # STEP 3 : UVM SIMULATION RUN
     # ==========================================
     try:
-        print_step("\n=== STEP 3: UVM RUN ===", quiet=quiet)
+        report.step("STEP 3: UVM RUN")
         uvm_run_testlist(
-            simulator="vcs",
+            simulator=Simulator.vcs,
             target=target,
             testlist=testlist,
             test_name=test_name,
@@ -140,14 +207,27 @@ def macro_vcs_generator_testlist(
             uvm_verbosity=uvm_verbosity,
             tandem_enabled=tandem_enabled,
             tb_performance_mode=tb_performance_mode,
-            stats=stats,
             sim_profile=sim_profile,
+            interactive_gui=False,
             run_opts=run_opts,
             uvm_seed=uvm_seed,
+            sim_timeout=3000,
+            cycle_timeout=None,
             quiet=quiet,
         )
-    except typer.Exit as e:
-        print_error("Macro Error: UVM run", quiet=quiet)
-        raise e
+        results.add_row(status="pass", step="UVM Run", report=str(uvm_run_report))
+    except typer.Exit:
+        report.error("Macro Error: UVM run")
+        results.add_row(status="fail", step="UVM Run", report=str(uvm_run_report))
+        report.set_label("FAIL: UVM Run")
+        report.end("FAIL: UVM Run")
 
-    print_success("\nSuccess Macro", quiet=quiet)
+    # ==========================================================
+    # BUILD REPORT
+    # ==========================================================
+    report.print_metric(results)
+    n_total = len(results.values)
+    report.set_label(f"{n_total}/{n_total} PASS")
+    report.success(f"All {n_total} step(s) passed")
+
+    report.end("Completed")

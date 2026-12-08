@@ -38,6 +38,8 @@ import uvm_pkg::*;
 
 `ifndef DPI_FESVR_SPIKE_UTILS
 `define DPI_FESVR_SPIKE_UTILS
+`ifndef READ_ELF_T
+`define READ_ELF_T
 import "DPI-C" function void read_elf(input string filename);
 import "DPI-C" function byte read_symbol(
   input string symbol_name,
@@ -51,6 +53,7 @@ import "DPI-C" context function void read_section_sv(
   input longint address,
   inout byte buffer[]
 );
+`endif
 `endif
 
 module cva6_tb_wrapper import uvmt_cva6_pkg::*; #(
@@ -69,12 +72,12 @@ module cva6_tb_wrapper import uvmt_cva6_pkg::*; #(
   localparam type hartid_t            = `HARTID_T(CVA6Cfg),
   localparam type x_compressed_req_t  = `X_COMPRESSED_REQ_T(CVA6Cfg, hartid_t),
   localparam type x_compressed_resp_t = `X_COMPRESSED_RESP_T(CVA6Cfg),
-  localparam type x_issue_req_t       = `X_ISSUE_REQ_T(CVA6Cfg, hartit_t, id_t),
+  localparam type x_issue_req_t       = `X_ISSUE_REQ_T(CVA6Cfg, hartid_t, id_t),
   localparam type x_issue_resp_t      = `X_ISSUE_RESP_T(CVA6Cfg, writeregflags_t, readregflags_t),
   localparam type x_register_t        = `X_REGISTER_T(CVA6Cfg, hartid_t, id_t, readregflags_t),
   localparam type x_commit_t          = `X_COMMIT_T(CVA6Cfg, hartid_t, id_t),
   localparam type x_result_t          = `X_RESULT_T(CVA6Cfg, hartid_t, id_t, writeregflags_t),
-  localparam type cvxif_req_t         = `CVXIF_REQ_T(CVA6Cfg, x_compressed_req_t, x_issue_req_t, x_register_req_t, x_commit_t),
+  localparam type cvxif_req_t         = `CVXIF_REQ_T(CVA6Cfg, x_compressed_req_t, x_issue_req_t, x_register_t, x_commit_t),
   localparam type cvxif_resp_t        = `CVXIF_RESP_T(CVA6Cfg, x_compressed_resp_t, x_issue_resp_t, x_result_t),
   //
   `OBI_LOCALPARAM_TYPE_GLOBAL_ALL(obi_fetch, CVA6Cfg.ObiFetchbusCfg),
@@ -159,10 +162,12 @@ module cva6_tb_wrapper import uvmt_cva6_pkg::*; #(
   static uvm_cmdline_processor uvcl = uvm_cmdline_processor::get_inst();
   string binary = "";
 
+  // DCLS ALARMS
+  logic [3:0] dcls_alarm;
 
   // DUT 
 
-  if (!CVA6Cfg.PipelineOnly || config_pkg::OBI_NOT_COMPLIANT) begin : cva6_top
+  if (CVA6Cfg.MemSubsystem != config_pkg::MEM_OBI) begin : cva6_top
 
     noc_axi_req_t  noc_axi_req;
     noc_axi_resp_t noc_axi_resp;
@@ -170,7 +175,7 @@ module cva6_tb_wrapper import uvmt_cva6_pkg::*; #(
     // TODO Is AXI agent in passive mode is required anymore in this testbench?
     assign axi_ariane_req = noc_axi_req;
 
-    cva6 #(
+    cva6_top #(
         .CVA6Cfg      (CVA6Cfg),
         .rvfi_probes_t(rvfi_probes_t),
         .noc_req_t    (noc_axi_req_t),
@@ -188,7 +193,8 @@ module cva6_tb_wrapper import uvmt_cva6_pkg::*; #(
         .cvxif_req_o(cvxif_req),
         .cvxif_resp_i(cvxif_resp),
         .noc_req_o(noc_axi_req),
-        .noc_resp_i(noc_axi_resp)
+        .noc_resp_i(noc_axi_resp),
+        .dcls_alarm_o(dcls_alarm)
     );
 
     //Response structs
@@ -294,7 +300,7 @@ module cva6_tb_wrapper import uvmt_cva6_pkg::*; #(
     assign noc_obi_resp.obi_mmu_ptw_rsp = obi_mmu_ptw_rsp;
     assign noc_obi_resp.obi_zcmt_rsp = obi_zcmt_rsp;
 
-    cva6 #(
+    cva6_top #(
         .CVA6Cfg      (CVA6Cfg),
         .rvfi_probes_t(rvfi_probes_t),
         .noc_req_t    (noc_obi_req_t),
@@ -312,7 +318,8 @@ module cva6_tb_wrapper import uvmt_cva6_pkg::*; #(
         .cvxif_req_o(cvxif_req),
         .cvxif_resp_i(cvxif_resp),
         .noc_req_o(noc_obi_req),
-        .noc_resp_i(noc_obi_resp)
+        .noc_resp_i(noc_obi_resp),
+        .dcls_alarm_o(dcls_alarm)
     );
 
     assign obi_fetch_slave.req               = obi_fetch_req.req;

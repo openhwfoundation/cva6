@@ -26,7 +26,6 @@ module store_buffer
     input logic rst_ni,  // Asynchronous reset active low
     input logic flush_i,  // if we flush we need to pause the transactions on the memory
                           // otherwise we will run in a deadlock with the memory arbiter
-    input logic stall_st_pending_i,  // Stall issuing non-speculative request
     output logic         no_st_pending_o, // non-speculative queue is empty (e.g.: everything is committed to the memory hierarchy)
     output logic         store_buffer_empty_o, // there is no store pending in neither the speculative unit or the non-speculative queue
 
@@ -42,10 +41,10 @@ module store_buffer
     input  logic         valid_without_flush_i, // just tell if the address is valid which we are current putting and do not take any further action
 
     input  logic [CVA6Cfg.PLEN-1:0]  paddr_i,         // physical address of store which needs to be placed in the queue
-    output logic [CVA6Cfg.PLEN-1:0] rvfi_mem_paddr_o,
     input logic [CVA6Cfg.XLEN-1:0] data_i,  // data which is placed in the queue
     input logic [(CVA6Cfg.XLEN/8)-1:0] be_i,  // byte enable in
     input logic [1:0] data_size_i,  // type of request we are making (e.g.: bytes to write)
+    input ariane_pkg::fu_op cbo_op_i,  // type of cache block operation
 
     // D$ interface
     // Store cache response - DCACHE
@@ -62,6 +61,7 @@ module store_buffer
     logic [CVA6Cfg.XLEN-1:0] data;
     logic [(CVA6Cfg.XLEN/8)-1:0] be;
     logic [1:0] data_size;
+    ariane_pkg::fu_op cbo_op;
     logic valid;  // this entry is valid, we need this for checking if the address offset matches
   }
       speculative_queue_n[DEPTH_SPEC-1:0],
@@ -79,7 +79,37 @@ module store_buffer
   logic [$clog2(DEPTH_COMMIT)-1:0] commit_read_pointer_n, commit_read_pointer_q;
   logic [$clog2(DEPTH_COMMIT)-1:0] commit_write_pointer_n, commit_write_pointer_q;
 
+  // ------------------------------------
+  // In-flight store tracking (optional)
+  // ------------------------------------
+  // Between its grant and its acknowledge a store is held by neither queue, so
+  // page_offset_matches_o would not report it and a colliding load could read
+  // stale data. The page offsets of those stores are kept here and reported,
+  // the page offset being what the load unit compares and what address
+  // translation leaves unchanged. A depth of 0 generates none of this and
+  // leaves a store done on its grant.
+  localparam int unsigned DEPTH_INFLIGHT =
+      CVA6Cfg.NrStoreInFlight > 0 ? CVA6Cfg.NrStoreInFlight : 1;
+  localparam int unsigned INFLIGHT_CNT_W = $clog2(DEPTH_INFLIGHT + 1);
+
+  logic [11:3] inflight_offset_q[DEPTH_INFLIGHT-1:0];
+  logic inflight_valid_q[DEPTH_INFLIGHT-1:0];
+  logic [INFLIGHT_CNT_W-1:0] inflight_cnt_q;
+  logic inflight_matches;
+  logic inflight_full;
+
   logic pending_rvalid_n, pending_rvalid_q;
+
+  // A cache block operation only completes when the cache answers, so its
+  // entry must be held until rvalid even in the configurations where a plain
+  // store is considered done on its grant.
+  logic commit_is_cbo, spec_is_cbo;
+  assign commit_is_cbo = CVA6Cfg.RVZiCbom && (commit_queue_q[commit_read_pointer_q].cbo_op
+                          inside {ariane_pkg::CBO_CLEAN, ariane_pkg::CBO_FLUSH,
+                                  ariane_pkg::CBO_INVAL});
+  assign spec_is_cbo = CVA6Cfg.RVZiCbom && (speculative_queue_q[speculative_read_pointer_q].cbo_op
+                        inside {ariane_pkg::CBO_CLEAN, ariane_pkg::CBO_FLUSH,
+                                ariane_pkg::CBO_INVAL});
 
   assign store_buffer_empty_o = (speculative_status_cnt_q == 0) & !valid_i & no_st_pending_o;
   // ----------------------------------------
@@ -100,6 +130,7 @@ module store_buffer
       speculative_queue_n[speculative_write_pointer_q].data = data_i;
       speculative_queue_n[speculative_write_pointer_q].be = be_i;
       speculative_queue_n[speculative_write_pointer_q].data_size = data_size_i;
+      speculative_queue_n[speculative_write_pointer_q].cbo_op = cbo_op_i;
       speculative_queue_n[speculative_write_pointer_q].valid = 1'b1;
       // advance the write pointer
       speculative_write_pointer_n = speculative_write_pointer_q + 1'b1;
@@ -123,7 +154,7 @@ module store_buffer
       // reset all valid flags
       for (int unsigned i = 0; i < DEPTH_SPEC; i++) speculative_queue_n[i].valid = 1'b0;
 
-      speculative_write_pointer_n = speculative_read_pointer_q;
+      speculative_write_pointer_n = speculative_read_pointer_n;
       // also reset the status count
       speculative_status_cnt_n = 'b0;
     end
@@ -140,8 +171,6 @@ module store_buffer
   // we will never kill a request in the store buffer since we already know that the translation is valid
   // e.g.: a kill request will only be necessary if we are not sure if the requested memory address will result in a TLB fault
 
-  assign rvfi_mem_paddr_o = direct_req_from_speculative ? speculative_queue_q[speculative_read_pointer_q].address : commit_queue_n[commit_read_pointer_n].address;
-
   assign ypb_store_req_o.vreq = '0;
   assign ypb_store_req_o.vaddr = '0;
   assign ypb_store_req_o.paddr = direct_req_from_speculative ? speculative_queue_q[speculative_read_pointer_q].address : commit_queue_q[commit_read_pointer_q].address;
@@ -151,12 +180,20 @@ module store_buffer
   assign ypb_store_req_o.wdata = direct_req_from_speculative ? speculative_queue_q[speculative_read_pointer_q].data : commit_queue_q[commit_read_pointer_q].data;
   assign ypb_store_req_o.aid = '0;
   assign ypb_store_req_o.atop = ariane_pkg::AMO_NONE;
+  assign ypb_store_req_o.cbo_op = direct_req_from_speculative ? speculative_queue_q[speculative_read_pointer_q].cbo_op : commit_queue_q[commit_read_pointer_q].cbo_op;
   assign ypb_store_req_o.cacheable = config_pkg::is_inside_cacheable_regions(
       CVA6Cfg,
       {
         {64 - CVA6Cfg.PLEN{1'b0}},
         direct_req_from_speculative ? speculative_queue_q[speculative_read_pointer_q].address : commit_queue_q[commit_read_pointer_q].address
       }  //TO DO CHECK GRANULARITY
+  );
+  assign ypb_store_req_o.bufferable = config_pkg::is_inside_bufferable_regions(
+      CVA6Cfg,
+      {
+        {64 - CVA6Cfg.PLEN{1'b0}},
+        direct_req_from_speculative ? speculative_queue_q[speculative_read_pointer_q].address : commit_queue_q[commit_read_pointer_q].address
+      }
   );
   assign ypb_store_req_o.access_type = 1'b1;  //1 = data
 
@@ -168,7 +205,8 @@ module store_buffer
 
     commit_ready_o              = (commit_status_cnt_q < DEPTH_COMMIT);
     // no store is pending if we don't have any element in the commit queue e.g.: it is empty
-    no_st_pending_o             = (commit_status_cnt_q == 0);
+    // A granted but unacknowledged store is still pending for a fence.
+    no_st_pending_o             = (commit_status_cnt_q == 0) && (inflight_cnt_q == 0);
     // default assignments
     commit_read_pointer_n       = commit_read_pointer_q;
     commit_write_pointer_n      = commit_write_pointer_q;
@@ -181,13 +219,14 @@ module store_buffer
 
     pending_rvalid_n            = pending_rvalid_q;
 
-    // there should be no commit when we are flushing
     // if the entry in the commit queue is valid and not speculative anymore we can issue this instruction
-    if (commit_queue_q[commit_read_pointer_q].valid && !stall_st_pending_i) begin
-      ypb_store_req_o.preq = (!CVA6Cfg.PipelineOnly && pending_rvalid_q) ? 1'b0 : 1'b1;
+    // A full in-flight tracking holds the request back: its address could no
+    // longer be reported to the load unit.
+    if (commit_queue_q[commit_read_pointer_q].valid && !inflight_full) begin
+      ypb_store_req_o.preq = ((!CVA6Cfg.StoreAckOnGrant || commit_is_cbo) && pending_rvalid_q) ? 1'b0 : 1'b1;
       if (ypb_store_rsp_i.pgnt) pending_rvalid_n = 1'b1;
 
-      if ((!CVA6Cfg.PipelineOnly && ypb_store_rsp_i.rvalid) || (CVA6Cfg.PipelineOnly && ypb_store_rsp_i.pgnt)) begin
+      if (((!CVA6Cfg.StoreAckOnGrant || commit_is_cbo) && ypb_store_rsp_i.rvalid) || (CVA6Cfg.StoreAckOnGrant && !commit_is_cbo && ypb_store_rsp_i.pgnt)) begin
         pending_rvalid_n = 1'b0;
         // we can evict it from the commit buffer
         commit_queue_n[commit_read_pointer_q].valid = 1'b0;
@@ -196,18 +235,18 @@ module store_buffer
         commit_status_cnt--;
       end
     end else if (speculative_queue_q[speculative_read_pointer_q].valid) begin
-      if (commit_i && (commit_write_pointer_q == speculative_read_pointer_q) && !stall_st_pending_i) begin
-        ypb_store_req_o.preq = (!CVA6Cfg.PipelineOnly && pending_rvalid_q) ? '0 : 1'b1;
+      if (commit_i && (commit_write_pointer_q == speculative_read_pointer_q) && !inflight_full) begin
+        ypb_store_req_o.preq = ((!CVA6Cfg.StoreAckOnGrant || spec_is_cbo) && pending_rvalid_q) ? '0 : 1'b1;
         direct_req_from_speculative = 1'b1;
         if (ypb_store_rsp_i.pgnt) pending_rvalid_n = 1'b1;
       end
     end
 
-    // in PipelineOnly configuration we ignore the rvalid signal for now as we assume that the store
-    // happened if we got a grant, with cache wait for rvalid
+    // With StoreAckOnGrant a store is complete once granted and its rvalid is
+    // ignored; otherwise it waits for rvalid. A CBO always waits for rvalid.
 
     // shift the store request from the speculative buffer to the non-speculative
-    if (commit_i && !(((!CVA6Cfg.PipelineOnly && ypb_store_rsp_i.rvalid) || (CVA6Cfg.PipelineOnly && ypb_store_rsp_i.pgnt)) && direct_req_from_speculative)) begin
+    if (commit_i && !((((!CVA6Cfg.StoreAckOnGrant || spec_is_cbo) && ypb_store_rsp_i.rvalid) || (CVA6Cfg.StoreAckOnGrant && !spec_is_cbo && ypb_store_rsp_i.pgnt)) && direct_req_from_speculative)) begin
       commit_queue_n[commit_write_pointer_q] = speculative_queue_q[speculative_read_pointer_q];
       commit_write_pointer_n = commit_write_pointer_n + 1'b1;
       commit_status_cnt++;
@@ -231,13 +270,33 @@ module store_buffer
   //
   // checks if the requested load is in the store buffer
   // page offsets are virtually and physically the same
+  // A normal store only conflicts with a load to the same 8-byte word.
+  // Cache-block operations act on the whole cache block, so a younger load
+  // must also wait when it addresses a different word in the same block.
+  function automatic logic load_matches_entry(input logic [11:0] load_page_offset,
+                                              input logic [CVA6Cfg.PLEN-1:0] entry_address,
+                                              input ariane_pkg::fu_op entry_cbo_op);
+    if (CVA6Cfg.RVZiCbom && (entry_cbo_op inside {
+          ariane_pkg::CBO_CLEAN,
+          ariane_pkg::CBO_FLUSH,
+          ariane_pkg::CBO_INVAL
+        })) begin
+      return load_page_offset[11:CVA6Cfg.DCACHE_OFFSET_WIDTH] ==
+             entry_address[11:CVA6Cfg.DCACHE_OFFSET_WIDTH];
+    end
+
+    return load_page_offset[11:3] == entry_address[11:3];
+  endfunction
+
   always_comb begin : address_checker
     page_offset_matches_o = 1'b0;
 
     // check if the LSBs are identical and the entry is valid
     for (int unsigned i = 0; i < DEPTH_COMMIT; i++) begin
       // Check if the page offset matches and whether the entry is valid, for the commit queue
-      if ((page_offset_i[11:3] == commit_queue_q[i].address[11:3]) && commit_queue_q[i].valid) begin
+      if (commit_queue_q[i].valid && load_matches_entry(
+              page_offset_i, commit_queue_q[i].address, commit_queue_q[i].cbo_op
+          )) begin
         page_offset_matches_o = 1'b1;
         break;
       end
@@ -245,14 +304,80 @@ module store_buffer
 
     for (int unsigned i = 0; i < DEPTH_SPEC; i++) begin
       // do the same for the speculative queue
-      if ((page_offset_i[11:3] == speculative_queue_q[i].address[11:3]) && speculative_queue_q[i].valid) begin
+      if (speculative_queue_q[i].valid && load_matches_entry(
+              page_offset_i, speculative_queue_q[i].address, speculative_queue_q[i].cbo_op
+          )) begin
         page_offset_matches_o = 1'b1;
         break;
       end
     end
     // or it matches with the entry we are currently putting into the queue
-    if ((page_offset_i[11:3] == paddr_i[11:3]) && valid_without_flush_i) begin
+    if (valid_without_flush_i && load_matches_entry(page_offset_i, paddr_i, cbo_op_i)) begin
       page_offset_matches_o = 1'b1;
+    end
+    // or with a store that was granted but not acknowledged yet
+    if (inflight_matches) begin
+      page_offset_matches_o = 1'b1;
+    end
+
+  end
+
+  // ------------------------------------
+  // In-flight store FIFO
+  // ------------------------------------
+  if (CVA6Cfg.NrStoreInFlight > 0) begin : gen_store_inflight
+    logic push, pop;
+
+    // Grant and rvalid can land on the same cycle for a zero-latency bus, and
+    // an acknowledge is only counted when something is tracked so that the
+    // counter cannot underflow.
+    assign push = ypb_store_req_o.preq && ypb_store_rsp_i.pgnt;
+    assign pop = ypb_store_rsp_i.rvalid && (inflight_cnt_q != '0);
+    assign inflight_full = (inflight_cnt_q == INFLIGHT_CNT_W'(DEPTH_INFLIGHT));
+
+    always_comb begin : inflight_checker
+      inflight_matches = 1'b0;
+      for (int unsigned i = 0; i < DEPTH_INFLIGHT; i++) begin
+        if (inflight_valid_q[i] && (inflight_offset_q[i] == page_offset_i[11:3])) begin
+          inflight_matches = 1'b1;
+        end
+      end
+    end
+
+    always_ff @(posedge clk_i or negedge rst_ni) begin : p_inflight
+      if (~rst_ni) begin
+        inflight_offset_q <= '{default: 0};
+        inflight_valid_q  <= '{default: 0};
+        inflight_cnt_q    <= '0;
+      end else begin
+        if (pop) begin
+          // oldest entry acknowledged: shift the queue down
+          for (int unsigned i = 0; i < DEPTH_INFLIGHT - 1; i++) begin
+            inflight_offset_q[i] <= inflight_offset_q[i+1];
+            inflight_valid_q[i]  <= inflight_valid_q[i+1];
+          end
+          inflight_valid_q[DEPTH_INFLIGHT-1] <= 1'b0;
+        end
+        if (push) begin
+          // append after the shift so a same-cycle push/pop keeps the order
+          for (int unsigned i = 0; i < DEPTH_INFLIGHT; i++) begin
+            if (INFLIGHT_CNT_W'(i) == (pop ? inflight_cnt_q - 1 : inflight_cnt_q)) begin
+              // the address handed to the bus, not the one being enqueued
+              inflight_offset_q[i] <= ypb_store_req_o.paddr[11:3];
+              inflight_valid_q[i]  <= 1'b1;
+            end
+          end
+        end
+        inflight_cnt_q <= inflight_cnt_q + INFLIGHT_CNT_W'(push) - INFLIGHT_CNT_W'(pop);
+      end
+    end
+  end else begin : gen_no_store_inflight
+    assign inflight_matches = 1'b0;
+    assign inflight_full = 1'b0;
+    always_comb begin
+      inflight_offset_q = '{default: 0};
+      inflight_valid_q  = '{default: 0};
+      inflight_cnt_q    = '0;
     end
   end
 
@@ -260,7 +385,9 @@ module store_buffer
   // registers
   always_ff @(posedge clk_i or negedge rst_ni) begin : p_spec
     if (~rst_ni) begin
-      speculative_queue_q         <= '{default: 0};
+      for (int unsigned i = 0; i < DEPTH_SPEC; i++) begin
+        speculative_queue_q[i] <= '0;
+      end
       speculative_read_pointer_q  <= '0;
       speculative_write_pointer_q <= '0;
       speculative_status_cnt_q    <= '0;
@@ -277,7 +404,9 @@ module store_buffer
   // registers
   always_ff @(posedge clk_i or negedge rst_ni) begin : p_commit
     if (~rst_ni) begin
-      commit_queue_q         <= '{default: 0};
+      for (int unsigned i = 0; i < DEPTH_COMMIT; i++) begin
+        commit_queue_q[i] <= '0;
+      end
       commit_read_pointer_q  <= '0;
       commit_write_pointer_q <= '0;
       commit_status_cnt_q    <= '0;
@@ -294,12 +423,6 @@ module store_buffer
   ///////////////////////////////////////////////////////
 
   //pragma translate_off
-  // assert that commit is never set when we are flushing this would be counter intuitive
-  // as flush and commit is decided in the same stage
-  commit_and_flush :
-  assert property (@(posedge clk_i) rst_ni && flush_i |-> !commit_i)
-  else `ASSERT_ERROR("[Commit Queue] You are trying to commit and flush in the same cycle");
-
   speculative_buffer_overflow :
   assert property (@(posedge clk_i) rst_ni && (speculative_status_cnt_q == DEPTH_SPEC) |-> !valid_i)
   else

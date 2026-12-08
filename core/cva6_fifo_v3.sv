@@ -1,5 +1,5 @@
 // Copyright 2018 ETH Zurich and University of Bologna.
-// Copyright 2024 - PlanV Technologies for additionnal contribution.
+// Copyright 2024 - PlanV Technologies for additional contribution.
 // Copyright and related rights are licensed under the Solderpad Hardware
 // License, Version 0.51 (the "License"); you may not use this file except in
 // compliance with the License. You may obtain a copy of the License at
@@ -76,11 +76,12 @@ module cva6_fifo_v3 #(
   // read and write queue logic
   always_comb begin : read_write_comb
     // default assignment
-    read_pointer_n  = read_pointer_q;
-    write_pointer_n = write_pointer_q;
-    status_cnt_n    = status_cnt_q;
-    if (FPGA_EN && FPGA_ALTERA) data_ft_n = data_ft_q;
-    if (FPGA_EN && FPGA_ALTERA) first_word_n = first_word_q;
+    read_pointer_n        = read_pointer_q;
+    write_pointer_n       = write_pointer_q;
+    status_cnt_n          = status_cnt_q;
+    data_ft_n             = (FPGA_EN && FPGA_ALTERA) ? data_ft_q : '0;
+    first_word_n          = (FPGA_EN && FPGA_ALTERA) ? first_word_q : '0;
+    fifo_ram_read_address = '0;
     if (FPGA_EN) begin
       fifo_ram_we            = '0;
       fifo_ram_write_address = '0;
@@ -103,7 +104,7 @@ module cva6_fifo_v3 #(
         fifo_ram_we = 1'b1;
         fifo_ram_write_address = write_pointer_q;
         fifo_ram_wdata = data_i;
-        if (FPGA_ALTERA) first_word_n = first_word_q && pop_i;
+        if (FPGA_ALTERA) first_word_n = (first_word_q && pop_i) || ((status_cnt_q == 'h1) && pop_i);
       end else begin
         // push the data onto the queue
         mem_n[write_pointer_q] = data_i;
@@ -120,7 +121,8 @@ module cva6_fifo_v3 #(
 
     if (pop_i && ~empty_o) begin
       data_ft_n = data_i;
-      if (FPGA_EN && FPGA_ALTERA) first_word_n = first_word_q && push_i;
+      if (FPGA_EN && FPGA_ALTERA)
+        first_word_n = (first_word_q && push_i) || ((status_cnt_q == 'h1) && push_i);
       // read from the queue is a default assignment
       // but increment the read pointer...
       if (read_pointer_n == FifoDepth[ADDR_DEPTH-1:0] - 1) read_pointer_n = '0;

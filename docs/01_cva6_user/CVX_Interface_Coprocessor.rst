@@ -57,7 +57,7 @@ The specification of the CV-X-IF bus protocol can be found at [CV-X-IF].
 CV-X-IF aims to:
 
 * Create interfaces to connect a coprocessor to the CVA6 to execute instructions.
-* Offload CVA6 illegal instrutions to the coprocessor to be executed.
+* Offload CVA6 illegal instructions to the coprocessor to be executed.
 * Get the results of offloaded instructions from the coprocessor so they are written back into the CVA6 register file.
 * Add standard RISC-V instructions unsupported by CVA6 or custom instructions and implement them in a coprocessor.
 * Kill offloaded instructions to allow speculative execution in the coprocessor. (Unsupported in CVA6 yet)
@@ -154,7 +154,7 @@ Here is *how* and *to what* CV-X-IF interfaces are connected to the CVA6.
         | to take a result from coprocessor for an accepted offloaded instruction.
    - Response
       + | Result response is directly connected to writeback bus of the CV-X-IF
-        | functionnal unit.
+        | functional unit.
       + | Valid signal of result interface is connected to valid signal of
         | writeback bus.
       + | Id signal of result interface is connected to scoreboard id of
@@ -186,7 +186,7 @@ CVA6 supports all coprocessors supporting the CV-X-IF specification with the exc
      is not big enough to have RVC and a custom compressed extension.
 * Stateful coprocessors.
    - CVA6 will commit on the Commit interface all its issue transactions. Speculation
-     informations are only kept in the CVA6 and speculation process is only done in CVA6.
+     information is only kept in the CVA6 and speculation process is only done in CVA6.
      The coprocessor shall be stateless otherwise it will not be able to revert its state if CVA6 kills an
      in-flight instruction (in case of mispredict or flush).
 
@@ -395,31 +395,18 @@ For example, 123 in decimal = 0x7B in hexadecimal = 0x123 in binary-coded decima
 
     Example:
 
-    .. code-block::
-
-        cd ~/cva6/verif/sim
-        export DV_SIMULATORS=veri-testharness
-        TRACE_FAST=1 python3 cva6.py --target cv64a6_imafdc_sv39 \
-          --iss=$DV_SIMULATORS --iss_yaml=cva6.yaml \
-          --asm_tests ../tests/custom/cv_xif/cvxif_bcd.S \
-          --linker=../tests/custom/common/test.ld \
-          --gcc_opts="-static -mcmodel=medany \
-            -fvisibility=hidden -nostdlib \
-            -nostartfiles -g ../tests/custom/common/syscalls.c \
-            ../tests/custom/common/crt.S -lgcc \
-            -I../tests/custom/env -I../tests/custom/common"
-
-    Check verilog build errors in verif/sim/out_*/veri-testharness_sim/cvxif_bcd.cv64a6_imafdc_sv39.log.iss.
-
-    Check instruction trace of the execution in verif/sim/out_*/veri-testharness_sim/cvxif_bcd.cv64a6_imafdc_sv39.log.
-
-    View the simulated waveform output using:
+    Add a ``cvxif_bcd`` entry to verif/tests/testlist_cvxif.yaml, copied from the ``cvxif_add_nop`` one, then compile it and run it on a target with the coprocessor (``CvxifEn``), for instance:
 
     .. code-block::
 
-        gtkwave verif/sim/out_*/veri-testharness_sim/cvxif_bcd.cv64a6_imafdc_sv39.vcd
+        ./cook.py sw-compile-testlist -t cv32a65x -c gcc-15 \
+          -l verif/tests/testlist_cvxif.yaml -n cvxif_bcd
+        ./cook.py vcs-uvm-comp -t cv32a65x --trace-mode fast
+        ./cook.py vcs-uvm-run -t cv32a65x -n cvxif_bcd --trace-mode fast
 
-    The signals in TOP.ariane_testharness.i_ariane.cvxif_req/resp should be useful.
+    The log, the instruction trace and the waveforms are written to build/cv32a65x/simulation/sim_rtl/cvxif_bcd/. See flows/README.md for the other simulators.
+
+    The signals in cvxif_req/cvxif_resp of the core should be useful.
 
 How to program a CV-X-IF coprocessor
 ------------------------------------

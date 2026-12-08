@@ -11,7 +11,7 @@
 // Author: Florian Zaruba, ETH Zurich
 // Date: 20.09.2018
 // Description: Buffers AMO requests
-// This unit buffers an atomic memory operations for the cache subsyste.
+// This unit buffers an atomic memory operation for the cache subsystem.
 // Furthermore it handles interfacing with the commit stage
 
 module amo_buffer #(
@@ -35,11 +35,13 @@ module amo_buffer #(
     // AMO response - DCACHE
     input ypb_amo_rsp_t ypb_amo_rsp_i,
     // Auxiliary signals
-    input logic amo_valid_commit_i,  // We have a vaild AMO in the commit stage
+    input logic amo_valid_commit_i,  // We have a valid AMO in the commit stage
     input logic no_st_pending_i  // there is currently no store pending anymore
 );
   logic flush_amo_buffer;
   logic amo_valid;
+  // the AMO at the head of the buffer was granted and waits for its response
+  logic amo_sent_d, amo_sent_q;
 
   typedef struct packed {
     ariane_pkg::amo_t        op;
@@ -55,13 +57,15 @@ module amo_buffer #(
   assign amo_data_in.paddr = paddr_i;
   assign amo_data_in.size = data_size_i;
 
-  // validate this request as soon as all stores have drained and the AMO is in the commit stage
+  // validate this request as soon as all stores have drained and the AMO is in the commit stage.
+  // The AMO stays in the buffer until its response: no younger, speculative AMO is accepted
+  // or sent meanwhile.
   assign ypb_amo_req_o.vreq = '0;
   assign ypb_amo_req_o.vaddr = '0;
-  assign ypb_amo_req_o.preq = no_st_pending_i & amo_valid_commit_i & amo_valid;
+  assign ypb_amo_req_o.preq = no_st_pending_i & amo_valid_commit_i & amo_valid & !amo_sent_q;
   assign ypb_amo_req_o.paddr = amo_data_out.paddr;
   assign ypb_amo_req_o.we = 1'b1;
-  assign ypb_amo_req_o.be = CVA6Cfg.XLEN == 64 ? ariane_pkg::be_gen(
+  assign ypb_amo_req_o.be = CVA6Cfg.IS_XLEN64 ? ariane_pkg::be_gen(
       amo_data_out.paddr[2:0], amo_data_out.size
   ) : ariane_pkg::be_gen_32(
       amo_data_out.paddr[1:0], amo_data_out.size
@@ -70,8 +74,12 @@ module amo_buffer #(
   assign ypb_amo_req_o.wdata = amo_data_out.data;
   assign ypb_amo_req_o.aid = '0;
   assign ypb_amo_req_o.atop = amo_data_out.op;
+  assign ypb_amo_req_o.cbo_op = ariane_pkg::CBO_NONE;
   assign ypb_amo_req_o.cacheable = config_pkg::is_inside_cacheable_regions(
       CVA6Cfg, {{64 - CVA6Cfg.PLEN{1'b0}}, amo_data_out.paddr}  //TO DO CHECK GRANULARITY
+  );
+  assign ypb_amo_req_o.bufferable = config_pkg::is_inside_bufferable_regions(
+      CVA6Cfg, {{64 - CVA6Cfg.PLEN{1'b0}}, amo_data_out.paddr}
   );
   assign ypb_amo_req_o.access_type = 1'b1;  //1 = data
   assign ypb_amo_req_o.rready = amo_valid_commit_i;
@@ -80,6 +88,17 @@ module amo_buffer #(
   // only flush if we are currently not committing the AMO, unless respons rvalid just arrived, in that case we do need to flush
   // e.g.: it is not speculative anymore
   assign flush_amo_buffer = flush_i & (!amo_valid_commit_i || ypb_amo_rsp_i.rvalid);
+
+  always_comb begin
+    amo_sent_d = amo_sent_q;
+    if (ypb_amo_req_o.preq && ypb_amo_rsp_i.pgnt) amo_sent_d = 1'b1;
+    if ((ypb_amo_rsp_i.rvalid && ypb_amo_req_o.rready) || flush_amo_buffer) amo_sent_d = 1'b0;
+  end
+
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) amo_sent_q <= 1'b0;
+    else amo_sent_q <= amo_sent_d;
+  end
 
   cva6_fifo_v3 #(
       .DEPTH  (1),
@@ -92,11 +111,19 @@ module amo_buffer #(
       .testmode_i(1'b0),
       .full_o    (amo_valid),
       .empty_o   (ready_o),
-      .usage_o   (),                   // left open
+      .usage_o   (),                                             // left open
       .data_i    (amo_data_in),
       .push_i    (valid_i),
       .data_o    (amo_data_out),
-      .pop_i     (ypb_amo_rsp_i.pgnt)
+      .pop_i     (ypb_amo_rsp_i.rvalid && ypb_amo_req_o.rready)
   );
+
+  //pragma translate_off
+  // An AMO in flight is the instruction at commit, which waits for its response:
+  // rready stays high and the AMO is not flushed until the response comes.
+  amo_sent_implies_commit_assert :
+  assert property (@(posedge clk_i) disable iff (!rst_ni) amo_sent_q |-> amo_valid_commit_i)
+  else $error("[amo_buffer] AMO in flight while the commit stage no longer waits for it");
+  //pragma translate_on
 
 endmodule

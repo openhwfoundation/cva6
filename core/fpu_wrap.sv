@@ -34,7 +34,8 @@ module fpu_wrap
     output logic       [CVA6Cfg.TRANS_ID_BITS-1:0] fpu_trans_id_o,
     output logic       [         CVA6Cfg.FLen-1:0] result_o,
     output logic                                   fpu_valid_o,
-    output exception_t                             fpu_exception_o
+    output exception_t                             fpu_exception_o,
+    output logic                                   fpu_early_valid_o
 );
 
   // this is a workaround
@@ -72,6 +73,15 @@ module fpu_wrap
           1'b1
         }
     };
+
+    // Division and square root unit. The C910 one (THMULTI) works on 64-bit
+    // operands and checks the NaN-boxing of a single-precision operand in their
+    // upper half, which fpnew fills with zeros when FLEN is 32: it would take
+    // every operand for a NaN. An FPU with single precision only uses the E906
+    // unit (TH32), which supports exactly that.
+    localparam fpnew_pkg::divsqrt_unit_t DIVSQRT_SEL =
+        (CVA6Cfg.RVF && !CVA6Cfg.RVD && !CVA6Cfg.XF16 && !CVA6Cfg.XF16ALT && !CVA6Cfg.XF8) ?
+        fpnew_pkg::TH32 : fpnew_pkg::THMULTI;
 
     // Implementation (number of registers etc)
     localparam fpnew_pkg::fpu_implementation_t FPU_IMPLEMENTATION = '{
@@ -140,7 +150,7 @@ module fpu_wrap
       fpu_dstfmt_d    = fpnew_pkg::FP32;
       fpu_ifmt_d      = fpnew_pkg::INT32;
       fpu_rm_d        = fpu_rm_i;
-      fpu_vec_op_d    = fu_data_i.fu == FPU_VEC;
+      fpu_vec_op_d    = CVA6Cfg.XFVec && (fu_data_i.fu == FPU_VEC);
       fpu_tag_d       = fu_data_i.trans_id;
       vec_replication = fpu_rm_i[0];  // replication bit is sent via rm field
       replicate_c     = 1'b0;
@@ -160,7 +170,8 @@ module fpu_wrap
         2'b01:   fpu_dstfmt_d = fpu_vec_op_d ? fpnew_pkg::FP16ALT : fpnew_pkg::FP64;
         // FP16 or FP16ALT (scalar)
         2'b10: begin
-          if (!fpu_vec_op_d && fpu_rm_i == 3'b101) fpu_dstfmt_d = fpnew_pkg::FP16ALT;
+          if (CVA6Cfg.XF16ALT && !fpu_vec_op_d && fpu_rm_i == 3'b101)
+            fpu_dstfmt_d = fpnew_pkg::FP16ALT;
           else fpu_dstfmt_d = fpnew_pkg::FP16;
         end
         // FP8
@@ -213,7 +224,7 @@ module fpu_wrap
         FCVT_F2I: begin
           fpu_op_d = fpnew_pkg::F2I;
           // Vectorial Ops encoded in R bit
-          if (fpu_vec_op_d) begin
+          if (CVA6Cfg.XFVec && fpu_vec_op_d) begin
             fpu_op_mod_d    = fpu_rm_i[0];
             vec_replication = 1'b0;  // no replication, R bit used for op
             unique case (fpu_fmt_i)
@@ -232,7 +243,7 @@ module fpu_wrap
         FCVT_I2F: begin
           fpu_op_d = fpnew_pkg::I2F;
           // Vectorial Ops encoded in R bit
-          if (fpu_vec_op_d) begin
+          if (CVA6Cfg.XFVec && fpu_vec_op_d) begin
             fpu_op_mod_d    = fpu_rm_i[0];
             vec_replication = 1'b0;  // no replication, R bit used for op
             unique case (fpu_fmt_i)
@@ -251,7 +262,7 @@ module fpu_wrap
         FCVT_F2F: begin
           fpu_op_d = fpnew_pkg::F2F;
           // Vectorial ops encoded in lowest two imm bits
-          if (fpu_vec_op_d) begin
+          if (CVA6Cfg.XFVec && fpu_vec_op_d) begin
             vec_replication = 1'b0;  // no replication for casts (not needed)
             unique case (operand_c_i[1:0])
               2'b00: fpu_srcfmt_d = fpnew_pkg::FP32;
@@ -265,8 +276,8 @@ module fpu_wrap
               3'b000:  fpu_srcfmt_d = fpnew_pkg::FP32;
               3'b001:  fpu_srcfmt_d = fpnew_pkg::FP64;
               3'b010:  fpu_srcfmt_d = fpnew_pkg::FP16;
-              3'b110:  fpu_srcfmt_d = fpnew_pkg::FP16ALT;
-              3'b011:  fpu_srcfmt_d = fpnew_pkg::FP8;
+              3'b110:  if (CVA6Cfg.XF16ALT) fpu_srcfmt_d = fpnew_pkg::FP16ALT;
+              3'b011:  if (CVA6Cfg.XF8) fpu_srcfmt_d = fpnew_pkg::FP8;
               default: ;  // Do nothing
             endcase
           end
@@ -403,20 +414,26 @@ module fpu_wrap
       if (fpu_vec_op_d && vec_replication) begin
         if (replicate_c) begin
           unique case (fpu_dstfmt_d)
-            fpnew_pkg::FP32: operand_c_d = CVA6Cfg.RVD ? {2{operand_c_i[31:0]}} : operand_c_i;
+            fpnew_pkg::FP32:
+            operand_c_d = CVA6Cfg.RVD ? CVA6Cfg.FLen'({2{operand_c_i[31:0]}}) : operand_c_i;
             fpnew_pkg::FP16, fpnew_pkg::FP16ALT:
-            operand_c_d = CVA6Cfg.RVD ? {4{operand_c_i[15:0]}} : {2{operand_c_i[15:0]}};
+            operand_c_d = CVA6Cfg.RVD ? CVA6Cfg.FLen'({4{operand_c_i[15:0]}}) :
+                                          CVA6Cfg.FLen'({2{operand_c_i[15:0]}});
             fpnew_pkg::FP8:
-            operand_c_d = CVA6Cfg.RVD ? {8{operand_c_i[7:0]}} : {4{operand_c_i[7:0]}};
+            operand_c_d = CVA6Cfg.RVD ? CVA6Cfg.FLen'({8{operand_c_i[7:0]}}) :
+                                          CVA6Cfg.FLen'({4{operand_c_i[7:0]}});
             default: ;  // Do nothing
           endcase  // fpu_dstfmt_d
         end else begin
           unique case (fpu_dstfmt_d)
-            fpnew_pkg::FP32: operand_b_d = CVA6Cfg.RVD ? {2{operand_b_i[31:0]}} : operand_b_i;
+            fpnew_pkg::FP32:
+            operand_b_d = CVA6Cfg.RVD ? CVA6Cfg.FLen'({2{operand_b_i[31:0]}}) : operand_b_i;
             fpnew_pkg::FP16, fpnew_pkg::FP16ALT:
-            operand_b_d = CVA6Cfg.RVD ? {4{operand_b_i[15:0]}} : {2{operand_b_i[15:0]}};
+            operand_b_d = CVA6Cfg.RVD ? CVA6Cfg.FLen'({4{operand_b_i[15:0]}}) :
+                                          CVA6Cfg.FLen'({2{operand_b_i[15:0]}});
             fpnew_pkg::FP8:
-            operand_b_d = CVA6Cfg.RVD ? {8{operand_b_i[7:0]}} : {4{operand_b_i[7:0]}};
+            operand_b_d = CVA6Cfg.RVD ? CVA6Cfg.FLen'({8{operand_b_i[7:0]}}) :
+                                          CVA6Cfg.FLen'({4{operand_b_i[7:0]}});
             default: ;  // Do nothing
           endcase  // fpu_dstfmt_d
         end
@@ -531,6 +548,7 @@ module fpu_wrap
     fpnew_top #(
         .Features      (FPU_FEATURES),
         .Implementation(FPU_IMPLEMENTATION),
+        .DivSqrtSel    (DIVSQRT_SEL),
         .TagType       (logic [CVA6Cfg.TRANS_ID_BITS-1:0])
     ) i_fpnew_bulk (
         .clk_i,
@@ -554,15 +572,19 @@ module fpu_wrap
         .out_valid_o   (fpu_out_valid),
         .out_ready_i   (fpu_out_ready),
         .busy_o        (  /* unused */),
-        .early_valid_o ()
+        .early_valid_o (fpu_early_valid_o)
     );
 
     // Pack status flag into exception cause, tval ignored in wb, exception is always invalid
-    assign fpu_exception_o.cause = {59'h0, fpu_status};
+    assign fpu_exception_o.cause = CVA6Cfg.XLEN'(fpu_status);
     assign fpu_exception_o.valid = 1'b0;
     assign fpu_exception_o.tval = '0;
+    assign fpu_exception_o.tval2 = '0;
+    assign fpu_exception_o.tinst = '0;
+    assign fpu_exception_o.gva = '0;
+    assign fpu_exception_o.timing = '0;
 
-    // Donwstream write port is dedicated to FPU and always ready
+    // Downstream write port is dedicated to FPU and always ready
     assign fpu_out_ready = 1'b1;
 
     // Downstream valid from unit

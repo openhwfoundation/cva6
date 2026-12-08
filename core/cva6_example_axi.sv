@@ -47,13 +47,13 @@ module cva6_example_axi
     localparam type hartid_t = `HARTID_T(CVA6Cfg),
     localparam type x_compressed_req_t = `X_COMPRESSED_REQ_T(CVA6Cfg, hartid_t),
     localparam type x_compressed_resp_t = `X_COMPRESSED_RESP_T(CVA6Cfg),
-    localparam type x_issue_req_t = `X_ISSUE_REQ_T(CVA6Cfg, hartit_t, id_t),
+    localparam type x_issue_req_t = `X_ISSUE_REQ_T(CVA6Cfg, hartid_t, id_t),
     localparam type x_issue_resp_t = `X_ISSUE_RESP_T(CVA6Cfg, writeregflags_t, readregflags_t),
     localparam type x_register_t = `X_REGISTER_T(CVA6Cfg, hartid_t, id_t, readregflags_t),
     localparam type x_commit_t = `X_COMMIT_T(CVA6Cfg, hartid_t, id_t),
     localparam type x_result_t = `X_RESULT_T(CVA6Cfg, hartid_t, id_t, writeregflags_t),
     localparam type cvxif_req_t =
-    `CVXIF_REQ_T(CVA6Cfg, x_compressed_req_t, x_issue_req_t, x_register_req_t, x_commit_t),
+    `CVXIF_REQ_T(CVA6Cfg, x_compressed_req_t, x_issue_req_t, x_register_t, x_commit_t),
     localparam type cvxif_resp_t =
     `CVXIF_RESP_T(CVA6Cfg, x_compressed_resp_t, x_issue_resp_t, x_result_t)
 ) (
@@ -82,15 +82,17 @@ module cva6_example_axi
     // noc request, can be AXI or OpenPiton - SUBSYSTEM
     output noc_req_t noc_req_o,
     // noc response, can be AXI or OpenPiton - SUBSYSTEM
-    input noc_resp_t noc_resp_i
+    input noc_resp_t noc_resp_i,
+    // DCLS Alarms on core outputs & common modules inputs - DCLS
+    output logic [3:0] dcls_alarm_o
 );
 
-  cva6 #(
+  cva6_top #(
       .CVA6Cfg      (CVA6Cfg),
       .rvfi_probes_t(rvfi_probes_t),
       .noc_req_t    (noc_req_t),
       .noc_resp_t   (noc_resp_t)
-  ) i_cva6 (
+  ) i_cva6_top (
       .clk_i(clk_i),
       .rst_ni(rst_ni),
       .boot_addr_i(boot_addr_i),
@@ -103,7 +105,8 @@ module cva6_example_axi
       .cvxif_req_o(cvxif_req_o),
       .cvxif_resp_i(cvxif_resp_i),
       .noc_req_o(noc_req_o),
-      .noc_resp_i(noc_resp_i)
+      .noc_resp_i(noc_resp_i),
+      .dcls_alarm_o
   );
 
 endmodule  // ariane
