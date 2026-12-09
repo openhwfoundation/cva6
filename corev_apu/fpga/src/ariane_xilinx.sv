@@ -202,9 +202,13 @@ module ariane_xilinx (
 function automatic config_pkg::cva6_cfg_t build_fpga_config(config_pkg::cva6_user_cfg_t CVA6UserCfg);
   config_pkg::cva6_user_cfg_t cfg = CVA6UserCfg;
   cfg.RVZiCond = bit'(0);
-  cfg.NrNonIdempotentRules = unsigned'(1);
-  cfg.NonIdempotentAddrBase = 1024'({64'b0});
-  cfg.NonIdempotentLength = 1024'({ariane_soc::DRAMBase});
+  // Everything below DRAM is non-idempotent (CLINT, PLIC, UART, SPI,
+  // Ethernet, GPIO...) except the debug module [0, 0x1000) and the bootrom
+  // [0x1_0000, 0x2_0000): the fetch is speculative, so these execute
+  // regions must stay idempotent (checked in cva6.sv).
+  cfg.NrNonIdempotentRules = unsigned'(2);
+  cfg.NonIdempotentAddrBase = 1024'({64'h2_0000, 64'h1000});
+  cfg.NonIdempotentLength = 1024'({ariane_soc::DRAMBase - 64'h2_0000, 64'hF000});
   return build_config_pkg::build_config(cfg);
 endfunction
 
