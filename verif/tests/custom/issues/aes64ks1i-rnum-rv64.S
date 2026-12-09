@@ -1,5 +1,5 @@
 # ------------------------------------------------------------------------------
-#   Copyright 2026 Thales France
+#   Copyright 2026 Thales DIS France SAS
 #
 # SPDX-License-Identifier: SHL-0.51
 #
