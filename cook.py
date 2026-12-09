@@ -23,6 +23,7 @@ if sys.version_info < PYTHON_MIN:
 
 # pylint: disable=wrong-import-position
 import importlib
+import os
 from pathlib import Path
 import pkgutil
 import typer
@@ -41,9 +42,19 @@ app = typer.Typer()
 REPO_DIR = Path(__file__).resolve().parent
 
 
+# Set by the shell completion scripts that Typer installs
+COMPLETING = any(
+    k.startswith("_") and k.endswith("_COMPLETE") and k != "_TYPER_COMPLETE"
+    for k in os.environ
+)
+
+
 def check_cwd():
     "Stop unless cook.py is run from the root of its own checkout"
     if Path.cwd().resolve() != REPO_DIR:
+        if COMPLETING:
+            # No candidates rather than an error printed over the prompt
+            sys.exit(0)
         print(
             f"cook.py must be run from the root of the repository it belongs to\n"
             f"  expected: {REPO_DIR}\n"
