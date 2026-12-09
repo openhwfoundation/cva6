@@ -75,3 +75,8 @@ testlist:
     iterations: 1
     <<: *common_test_config
     asm_tests: <path_var>/custom/zcmt/cm_jt_upper_target_rv64.S
+
+  - test: cm_jt_issue_port1_rv64
+    iterations: 1
+    <<: *common_test_config
+    asm_tests: <path_var>/custom/zcmt/cm_jt_issue_port1_rv64.S

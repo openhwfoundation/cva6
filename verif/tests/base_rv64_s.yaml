@@ -11,6 +11,8 @@
 #   Supervisor mode tests, for the cv64 targets with RVS.
 #     - xret-mprv-clear: MRET to S-mode and SRET to U-mode clear
 #       mstatus.MPRV, MRET to M-mode keeps it.
+#     - irq_csr_write_flush: an interrupt made pending and enabled by a
+#       write of mie or mip is taken before the next instruction runs.
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -23,3 +25,12 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/xret-mprv-clear-rv64.S
+
+  - test: irq_csr_write_flush
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/interrupt/irq_csr_write_flush.S
+  - test: irq_deleg_priority
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/interrupt/irq_deleg_priority.S

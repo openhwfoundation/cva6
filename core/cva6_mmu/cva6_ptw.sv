@@ -94,6 +94,7 @@ module cva6_ptw
 
   // input registers
   logic data_rvalid_q;
+  logic data_err_q;
   logic [CVA6Cfg.XLEN-1:0] data_rdata_q;
 
   pte_cva6_t pte;
@@ -143,6 +144,16 @@ module cva6_ptw
   // a VS-stage PTE address (G_INTERMED_STAGE), the access must be checked as an ordinary
   // implicit load, so HLVX must not apply here.
   assign hlvx_eff = hlvx_inst_i && !(CVA6Cfg.RVH && ptw_stage_q == G_INTERMED_STAGE);
+
+  // MXR makes execute-only pages readable for explicit loads only. The G-stage check
+  // of a VS-stage page-table read is an implicit load, so MXR does not apply there.
+  logic mxr_eff;
+  always_comb begin
+    mxr_eff = mxr_i;
+    if (CVA6Cfg.RVH) begin
+      if (ptw_stage_q == G_INTERMED_STAGE) mxr_eff = 1'b0;
+    end
+  end
 
   // is this an instruction page table walk?
   logic is_instr_ptw_q, is_instr_ptw_n;
@@ -466,6 +477,14 @@ module cva6_ptw
                       if (CVA6Cfg.RVH) gpte_d = pte;
                       ptw_lvl_n[HYP_EXT] = ptw_lvl_q[0];
                       gpaddr_n = gpaddr[ptw_lvl_q[0]];
+                      // Svnapot: for a 64 KiB NAPOT leaf, GPA[15:12] come from
+                      // GVA[15:12], not from PPN[3:0]
+                      if (CVA6Cfg.SvnapotEn) begin
+                        if (is_napot_64k) begin
+                          gpte_d.ppn[3:0] = vaddr_q[15:12];
+                          gpaddr_n[15:12] = vaddr_q[15:12];
+                        end
+                      end
                       ptw_pptr_n = {
                         hgatp_ppn_i[CVA6Cfg.PPNW-1:2],
                         gpaddr[ptw_lvl_q[0]][CVA6Cfg.GPLEN-1:CVA6Cfg.SV-(CVA6Cfg.VpnLen/CVA6Cfg.PtLevels)],
@@ -513,7 +532,7 @@ module cva6_ptw
                 // we can directly raise an error. This doesn't put a useless
                 // entry into the TLB.
                 if (
-                  (pte.a && ((pte.r && !hlvx_eff) || (pte.x && (mxr_i || hlvx_eff || (ptw_stage_q == S_STAGE && vmxr_i && ld_st_v_i && CVA6Cfg.RVH)))))
+                  (pte.a && ((pte.r && !hlvx_eff) || (pte.x && (mxr_eff || hlvx_eff || (ptw_stage_q == S_STAGE && vmxr_i && ld_st_v_i && CVA6Cfg.RVH)))))
                     // Request is a store: perform some additional checks
                     // If the request was a store and the page is not write-able, raise an error
                     // the same applies if the dirty flag is not set
@@ -614,7 +633,8 @@ module cva6_ptw
           end
 
           // Check if this access was actually allowed from a PMP perspective
-          if (!allow_access) begin
+          // and if the PTE read got a bus error
+          if (!allow_access || data_err_q) begin
             shared_tlb_update_o.valid = 1'b0;
             // we have to return the failed address in bad_addr
             ptw_pptr_n = ptw_pptr_q;
@@ -679,6 +699,7 @@ module cva6_ptw
       global_mapping_q  <= 1'b0;
       data_rdata_q      <= '0;
       data_rvalid_q     <= 1'b0;
+      data_err_q        <= 1'b0;
       grant_q           <= 1'b0;
       aborted_q         <= 1'b0;
       if (CVA6Cfg.RVH) begin
@@ -699,6 +720,7 @@ module cva6_ptw
       global_mapping_q  <= global_mapping_n;
       data_rdata_q      <= endian_data;
       data_rvalid_q     <= ypb_mmu_ptw_rsp_i.rvalid;
+      data_err_q        <= ypb_mmu_ptw_rsp_i.err;
       grant_q           <= ypb_mmu_ptw_rsp_i.pgnt;
       aborted_q         <= aborted_req_o;
 
