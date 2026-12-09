@@ -89,18 +89,18 @@ When contributing, please adhere to these rules:
 
 Note: The copyright owner of your work is legally your employer or university in most contexts.
 
-Here is a Solderpad 0.51 file header, wrapped to 100 characters according to lowRISC SystemVerilog coding style:
+Here is a Solderpad 2.1 file header, wrapped to 100 characters according to lowRISC SystemVerilog coding style:
 
 ```
 // Copyright [year] [name of copyright owner]
-//
 // SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
 //
-// Copyright and related rights are licensed under the Solderpad Hardware License, Version 0.51
+// Copyright and related rights are licensed under the Solderpad Hardware License, Version 2.1
 // (the "License"); you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at http://solderpad.org/licenses/SHL-0.51.
+// You may obtain a copy of the License at https://solderpad.org/licenses/SHL-2.1/.
+//
 // Unless required by applicable law or agreed to in writing, software, hardware and materials
-// distributed under this License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+// distributed under this License are distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
 // CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language
 // governing permissions and limitations under the License.
 //
