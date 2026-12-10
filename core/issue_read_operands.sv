@@ -383,6 +383,7 @@ module issue_read_operands
             fus_busy[1].alu = 1'b1;
             fus_busy[1].ctrl_flow = 1'b1;
             fus_busy[1].csr = 1'b1;
+            fus_busy[1].aes = 1'b1;
             // The store buffer cannot be partially flushed yet
             fus_busy[1].store = 1'b1;
           end else begin
@@ -391,6 +392,7 @@ module issue_read_operands
               fus_busy[1].alu = 1'b1;
               fus_busy[1].ctrl_flow = 1'b1;
               fus_busy[1].csr = 1'b1;
+              fus_busy[1].aes = 1'b1;
             end else begin
               // Control hazard
               fus_busy[1] = '1;
@@ -404,7 +406,15 @@ module issue_read_operands
             fus_busy[1].alu = 1'b1;
             fus_busy[1].ctrl_flow = 1'b1;
             fus_busy[1].csr = 1'b1;
+            fus_busy[1].aes = 1'b1;
           end
+        end
+        AES: begin
+          // AES shares one_cycle_data and the FLU result with the ALU, branch unit and CSR
+          fus_busy[1].alu = 1'b1;
+          fus_busy[1].ctrl_flow = 1'b1;
+          fus_busy[1].csr = 1'b1;
+          fus_busy[1].aes = 1'b1;
         end
         CSR: begin
           // Control hazard
