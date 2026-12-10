@@ -143,7 +143,7 @@ module issue_read_operands
   localparam OPERANDS_PER_INSTR = CVA6Cfg.NrRgprPorts / CVA6Cfg.NrIssuePorts;
 
   typedef struct packed {
-    logic none, load, store, alu, alu2, ctrl_flow, mult, csr, fpu, fpu_vec, cvxif, aes;
+    logic none, load, store, alu, alu2, ctrl_flow, mult, csr, fpu, fpu_vec, cvxif;
   } fus_busy_t;
 
   logic [CVA6Cfg.NrIssuePorts-1:0] stall_raw, stall_rs1, stall_rs2, stall_rs3;
@@ -337,7 +337,6 @@ module issue_read_operands
     // Since we can not have two CVXIF instruction on 1st issue port, CVXIF is always ready for the pending instruction.
     if (!flu_ready_i) begin
       fus_busy[0].alu = 1'b1;
-      fus_busy[0].aes = 1'b1;
       fus_busy[0].ctrl_flow = 1'b1;
       fus_busy[0].csr = 1'b1;
       fus_busy[0].mult = 1'b1;
@@ -347,7 +346,6 @@ module issue_read_operands
     // otherwise we will get contentions on the fixed latency bus
     if (|mult_valid_q) begin
       fus_busy[0].alu = 1'b1;
-      fus_busy[0].aes = 1'b1;
       fus_busy[0].ctrl_flow = 1'b1;
       fus_busy[0].csr = 1'b1;
     end
@@ -383,7 +381,6 @@ module issue_read_operands
             fus_busy[1].alu = 1'b1;
             fus_busy[1].ctrl_flow = 1'b1;
             fus_busy[1].csr = 1'b1;
-            fus_busy[1].aes = 1'b1;
             // The store buffer cannot be partially flushed yet
             fus_busy[1].store = 1'b1;
           end else begin
@@ -392,29 +389,21 @@ module issue_read_operands
               fus_busy[1].alu = 1'b1;
               fus_busy[1].ctrl_flow = 1'b1;
               fus_busy[1].csr = 1'b1;
-              fus_busy[1].aes = 1'b1;
             end else begin
               // Control hazard
               fus_busy[1] = '1;
             end
           end
         end
-        ALU: begin
-          if (use_alu2[0]) begin
+        // AES shares one_cycle_data and the FLU result with the ALU, branch unit and CSR
+        ALU, AES: begin
+          if (issue_instr_i[0].fu == ALU && use_alu2[0]) begin
             fus_busy[1].alu2 = 1'b1;
           end else begin
             fus_busy[1].alu = 1'b1;
             fus_busy[1].ctrl_flow = 1'b1;
             fus_busy[1].csr = 1'b1;
-            fus_busy[1].aes = 1'b1;
           end
-        end
-        AES: begin
-          // AES shares one_cycle_data and the FLU result with the ALU, branch unit and CSR
-          fus_busy[1].alu = 1'b1;
-          fus_busy[1].ctrl_flow = 1'b1;
-          fus_busy[1].csr = 1'b1;
-          fus_busy[1].aes = 1'b1;
         end
         CSR: begin
           // Control hazard
@@ -462,7 +451,8 @@ module issue_read_operands
         LOAD: fu_busy[i] = fus_busy[i].load;
         STORE: fu_busy[i] = fus_busy[i].store;
         CVXIF: fu_busy[i] = fus_busy[i].cvxif;
-        AES: fu_busy[i] = fus_busy[i].aes;
+        // AES uses the same path as the ALU (never the second ALU)
+        AES: fu_busy[i] = fus_busy[i].alu;
         default:
         if (CVA6Cfg.FpPresent) begin
           unique case (issue_instr_i[i].fu)
