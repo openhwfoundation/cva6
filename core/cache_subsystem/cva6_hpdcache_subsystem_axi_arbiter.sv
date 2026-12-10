@@ -145,7 +145,7 @@ module cva6_hpdcache_subsystem_axi_arbiter
       .mem_req_read_valid_o(mem_req_read_valid_arb),
       .mem_req_read_o      (mem_req_read_arb),
 
-      .gnt_index_o         (mem_req_read_index)
+      .gnt_index_o(mem_req_read_index)
   );
 
 
