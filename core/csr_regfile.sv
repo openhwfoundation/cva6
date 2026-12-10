@@ -2667,6 +2667,12 @@ CVA6Cfg.NrCommitPorts
       csr_we   = 1'b0;
       csr_read = 1'b0;
     end
+    if (CVA6Cfg.RVH) begin
+      if (virtual_privilege_violation) begin
+        csr_we   = 1'b0;
+        csr_read = 1'b0;
+      end
+    end
   end
 
   assign irq_ctrl_o.mie = mie_q;

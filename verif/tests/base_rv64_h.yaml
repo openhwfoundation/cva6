@@ -36,6 +36,8 @@
 #     - vu-wfi-tw: WFI with mstatus.TW=1 is illegal (cause 2) in VU-mode,
 #       VS-mode and U-mode, and a virtual instruction (cause 22) in VU-mode
 #       with TW=0 and VS-mode with VTW=1.
+#     - virtual-instr-csr-no-write: a VS-mode CSR access that raises a
+#       virtual-instruction exception does not write the CSR.
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -157,3 +159,8 @@ testlist:
     iterations: 1
     <<: *p_test_config
     asm_tests: <path_var>/custom/issues/vu-wfi-tw-rv64.S
+
+  - test: virtual-instr-csr-no-write
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/virtual-instr-csr-no-write-rv64.S
