@@ -535,3 +535,11 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/interrupt/irq_deleg_priority.S
+
+  - test: rv32_vm_shared_tlb_lookup_on_write
+    iterations: 1
+    march: rv32im_zicsr
+    mabi: ilp32
+    path_var: TESTS_PATH
+    gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles"
+    asm_tests: <path_var>/custom/sv32/vm_shared_tlb_lookup_on_write.S
