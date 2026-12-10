@@ -243,7 +243,11 @@ module cva6_ptw
   endgenerate
 
   always_comb begin : tlb_update
-    shared_tlb_update_o.is_napot_64k = is_napot_64k;
+    // Under two-stage translation the entry is tagged with the GVA: a G-stage
+    // NAPOT leaf covers a GPA range, so the entry must not cover a GVA range
+    shared_tlb_update_o.is_napot_64k = is_napot_64k &&
+        !(CVA6Cfg.RVH && (is_instr_ptw_q ? (enable_g_translation_i && enable_translation_i)
+                                         : (en_ld_st_g_translation_i && en_ld_st_translation_i)));
     // update the correct page table level
     for (int unsigned y = 0; y < HYP_EXT + 1; y++) begin
       for (int unsigned x = 0; x < CVA6Cfg.PtLevels - 1; x++) begin
