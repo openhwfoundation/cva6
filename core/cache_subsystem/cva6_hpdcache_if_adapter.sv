@@ -315,19 +315,14 @@ else if (IsZcmtPort == 1'b1) begin : zcmt_port_gen
          //  {{{
     else begin : store_amo_gen
       //  STORE/AMO request
-      logic amo_is_word, amo_is_word_hi;
-      logic                           [63:0] amo_data;
-      logic                           [ 7:0] amo_data_be;
-      logic                           [ 1:0] amo_data_size;
-      logic                           [ 1:0] store_data_size;
+      logic                           [1:0] store_data_size;
 
-      hpdcache_pkg::hpdcache_req_op_t        amo_op;
-      logic                           [31:0] amo_resp_word;
-      logic                                  amo_pending_q;
+      hpdcache_pkg::hpdcache_req_op_t       amo_op;
+      logic                                 amo_pending_q;
 
-      hpdcache_req_t                         hpdcache_req_amo;
-      hpdcache_req_t                         hpdcache_req_store;
-      hpdcache_req_t                         hpdcache_req_flush;
+      hpdcache_req_t                        hpdcache_req_amo;
+      hpdcache_req_t                        hpdcache_req_store;
+      hpdcache_req_t                        hpdcache_req_flush;
 
       flush_fsm_t flush_fsm_q, flush_fsm_d;
 
@@ -419,22 +414,13 @@ else if (IsZcmtPort == 1'b1) begin : zcmt_port_gen
 
       //  Request forwarding
       //  {{{
-      assign amo_data_size = ypb_amo_req_i.size;
-      assign amo_is_word = (amo_data_size == 2'b10);
-      assign amo_is_word_hi = ypb_amo_req_i.paddr[2];
-      if (CVA6Cfg.IS_XLEN64) begin : amo_data_64_gen
-        assign amo_data = amo_is_word ? {2{ypb_amo_req_i.wdata[0+:32]}} : ypb_amo_req_i.wdata;
-        assign amo_data_be = amo_is_word_hi ? 8'hf0 : amo_is_word ? 8'h0f : 8'hff;
-      end else begin : amo_data_32_gen
-        assign amo_data    = {32'b0, ypb_amo_req_i.wdata};
-        assign amo_data_be = 8'h0f;
-      end
-
+      //  The AMO operand comes on the byte lanes of be, like store data: the
+      //  HPDcache picks the word of a 32-bit AMO with addr[2].
       assign hpdcache_req_amo = '{
               addr_offset: get_paddr_index(ypb_amo_req_i.paddr),
-              wdata: amo_data,
+              wdata: ypb_amo_req_i.wdata,
               op: amo_op,
-              be: amo_data_be,
+              be: ypb_amo_req_i.be,
               size: ypb_amo_req_i.size,
               sid: hpdcache_req_sid_i,
               tid: '1,
@@ -510,14 +496,6 @@ else if (IsZcmtPort == 1'b1) begin : zcmt_port_gen
 
       //  Response forwarding
       //  {{{
-      if (CVA6Cfg.IS_XLEN64) begin : amo_resp_64_gen
-        assign amo_resp_word = amo_is_word_hi
-                             ? hpdcache_rsp_i.rdata[0][32 +: 32]
-                             : hpdcache_rsp_i.rdata[0][0  +: 32];
-      end else begin : amo_resp_32_gen
-        assign amo_resp_word = hpdcache_rsp_i.rdata[0];
-      end
-
       logic ypb_store_valid;
       logic ypb_amo_valid;
 
@@ -539,8 +517,9 @@ else if (IsZcmtPort == 1'b1) begin : zcmt_port_gen
       assign ypb_amo_rsp_o.rvalid = ypb_amo_valid;
       assign ypb_amo_rsp_o.rid = '0;
       assign ypb_amo_rsp_o.err = '0;
-      assign ypb_amo_rsp_o.rdata = amo_is_word ? {{32{amo_resp_word[31]}}, amo_resp_word}
-                                                        : hpdcache_rsp_i.rdata[0];
+      //  Like a load, the old value comes back on the byte lanes of be; the SC
+      //  status is in both halves (hpdcache_uncached): the core selects the word.
+      assign ypb_amo_rsp_o.rdata = hpdcache_rsp_i.rdata;
       assign ypb_amo_rsp_o.vgnt = '0;
 
       //  }}}
