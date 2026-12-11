@@ -7,7 +7,8 @@
 # STORE_ACCESS (7) for a store. The denied PTE must not be read either:
 # after a walk to VA_PROBE, whose PTE sits in a PMP region with no
 # permission and in a D-cache line nothing else touches, an M-mode load of
-# that PTE must miss in the D-cache (HPM event 2, L1 D-cache misses).
+# that PTE must miss in the D-cache (HPM event 2, L1 D-cache misses). This
+# check is skipped on a core without HPM counters.
 #
 # The code runs in S-mode from a 1 GiB identity gigapage. The root PTEs that
 # map VA_TGT and VA_PROBE sit in PMP regions with no permission, and a third
@@ -141,12 +142,16 @@ check_probe:
     bne  t0, t2, trap_bad
     la   t2, fault_probe
     bne  t1, t2, trap_bad
-    # the PTE line must not be in the D-cache
+    # the PTE line must not be in the D-cache. A core without HPM counters
+    # (PerfCounterEn = 0) reads mhpmevent3 as 0: skip this check there.
+    csrr t2, mhpmevent3
+    beqz t2, 1f
     la   t2, pgtb_l2
     csrr t0, mhpmcounter3
     ld   t2, VA_PROBE_L2_OFFSET(t2)
     csrr t2, mhpmcounter3
     beq  t0, t2, trap_bad
+1:
     addi t1, t1, 4
     csrw mepc, t1
     mret
