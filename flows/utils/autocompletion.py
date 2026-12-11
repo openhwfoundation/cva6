@@ -95,75 +95,73 @@ else:
     ToolchainOption = Enum("ToolchainOption", [])
 
 
+# Shell completion callbacks. Anything they print to stdout is read by the
+# shell as a candidate, so they never print: an empty list is the only way
+# to say "nothing to offer".
+
+
 def autocompletion_target():
-    target_list = []
     target_path = Path.cwd() / "config" / "target"
-    if not target_path.exists():
-        return target_list
-    for elmt in target_path.iterdir():
-        if elmt.is_dir():
-            target_list += [elmt.name]
-    return target_list
+    if not target_path.is_dir():
+        return []
+    return sorted(d.name for d in target_path.iterdir() if d.is_dir())
 
 
 def autocompletion_testname_compiled(ctx: typer.Context):
-    testname_list = []
-    target = ctx.params["target"]
+    target = ctx.params.get("target")
+    if not target:
+        return []
     target_build_path = Path.cwd() / "build" / target / "compile"
-    if not (target and target_build_path.exists()):
-        print("Missing target or any compiled test found")
-        return testname_list
-    for d in target_build_path.iterdir():
-        if d.is_dir():
-            testname_list += [d.name]
-    return testname_list
+    if not target_build_path.is_dir():
+        return []
+    return sorted(d.name for d in target_build_path.iterdir() if d.is_dir())
 
 
 def autocompletion_testlist(ctx: typer.Context):
-    testlist_list = []
     testlist_path_list = [Path.cwd() / "verif" / "tests"]
-    target = ctx.params["target"]
+    target = ctx.params.get("target")
     if target:
         testlist_path_list += [Path.cwd() / "config" / "target" / target / "verif"]
+    testlist_list = []
     for path in testlist_path_list:
-        if path.exists():
-            for file in path.iterdir():
-                if file.is_file() and (
-                    file.name.endswith(".yaml") or file.name.endswith(".yml")
-                ):
-                    testlist_list += [str(file.relative_to(Path.cwd()))]
+        if path.is_dir():
+            testlist_list += sorted(
+                str(file.relative_to(Path.cwd()))
+                for file in path.iterdir()
+                if file.is_file() and file.suffix in (".yaml", ".yml")
+            )
     return testlist_list
 
 
 def autocompletion_testname_in_testlist(ctx: typer.Context):
-    testname_list = []
-    testlist = ctx.params["testlist"]
-    if testlist:
-        testlist_path = Path.cwd() / testlist
-    else:
-        print("Missing testlist")
-        return testname_list
-    if not testlist_path.exists():
-        print(f"Missing {testlist_path}")
-        return testname_list
-    with testlist_path.open("r") as f:
-        data = yaml.safe_load(f)
-    for v in data["testlist"]:
-        testname_list += [v["test"]]
-    return testname_list
+    testlist = ctx.params.get("testlist")
+    if not testlist:
+        return []
+    testlist_path = Path.cwd() / testlist
+    if not testlist_path.is_file():
+        return []
+    try:
+        with testlist_path.open("r") as f:
+            data = yaml.safe_load(f)
+        return [v["test"] for v in data["testlist"]]
+    except (yaml.YAMLError, KeyError, TypeError):
+        return []
 
 
 def autocompletion_param_config(ctx: typer.Context):
+    # Same file as hwconfig-forge reads (target_dir() in target_config.py,
+    # not imported here as that module imports this one)
+    target = ctx.params.get("target")
+    if not target:
+        return []
+    target_cfg = Path.cwd() / "config" / "target" / target / "rtl_cfg_pkg.sv"
+    if not target_cfg.is_file():
+        return []
+    pattern = re.compile(r"^\s*(\w+)\s*:.*$")
     param_list = []
-    target = ctx.params["target"]
-    target_cfg = Path.cwd() / "core" / "include" / f"{target}_config_pkg.sv"
-    if not (target and target_cfg.exists()):
-        print(f"Missing core/include/{target}_config_pkg.sv")
-        return param_list
-    pattern = re.compile(r"^\s*(\w*)\s*:.*$")
-    with (target_cfg).open("r") as f:
+    with target_cfg.open("r") as f:
         for line in f:
             match = pattern.search(line)
             if match:
-                param_list += [match.group(1).strip()]
+                param_list += [match.group(1)]
     return param_list
