@@ -1934,9 +1934,12 @@ CVA6Cfg.NrCommitPorts
         riscv::CSR_MCYCLEH:
         if (CVA6Cfg.IS_XLEN32) cycle_d[63:32] = csr_wdata;
         else update_access_exception = 1'b1;
-        riscv::CSR_MINSTRET: instret_d[CVA6Cfg.XLEN-1:0] = csr_wdata;
+        // the write is done instead of the increment, the other half keeps its value
+        riscv::CSR_MINSTRET:
+        if (CVA6Cfg.IS_XLEN32) instret_d = {instret_q[63:32], csr_wdata[31:0]};
+        else instret_d[CVA6Cfg.XLEN-1:0] = csr_wdata;
         riscv::CSR_MINSTRETH:
-        if (CVA6Cfg.IS_XLEN32) instret_d[63:32] = csr_wdata;
+        if (CVA6Cfg.IS_XLEN32) instret_d = {csr_wdata[31:0], instret_q[31:0]};
         else update_access_exception = 1'b1;
         //Event Selector
         riscv::CSR_MHPM_EVENT_3,
@@ -2476,7 +2479,9 @@ CVA6Cfg.NrCommitPorts
           end else begin
             dpc_d = {
               {CVA6Cfg.XLEN - CVA6Cfg.VLEN{commit_instr_i.pc[CVA6Cfg.VLEN-1]}},
-              commit_instr_i.pc + (commit_instr_i.is_compressed ? 'h2 : 'h4)
+              commit_instr_i.pc + CVA6Cfg.VLEN'(ariane_pkg::instr_bytes(
+                CVA6Cfg, 32'(commit_instr_i.fragsize_m1)
+              ))
             };
           end
           debug_mode_d   = 1'b1;
@@ -2671,6 +2676,14 @@ CVA6Cfg.NrCommitPorts
     if (privilege_violation) begin
       csr_we   = 1'b0;
       csr_read = 1'b0;
+    end
+    // A virtual-instruction exception must not update the CSR. Keep csr_read, so that a CSR
+    // that does not exist still raises an illegal instruction, and keep the write to a
+    // read-only CSR (address bits 11:10 = 11), which raises an illegal instruction too.
+    if (CVA6Cfg.RVH) begin
+      if (virtual_privilege_violation && csr_addr_i[11:10] != 2'b11) begin
+        csr_we = 1'b0;
+      end
     end
   end
 
