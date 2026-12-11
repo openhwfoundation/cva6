@@ -14,6 +14,8 @@
 #       G-stage 64 KiB NAPOT range invalidates its translation.
 #     - vs-napot-gstage: the G stage translates the guest physical address
 #       of each page of a VS-stage 64 KiB NAPOT range.
+#     - g-napot-vs-4k: a VS-stage 4 KiB leaf through a G-stage 64 KiB NAPOT
+#       leaf covers only its own GVA page.
 # ------------------------------------------------------------------------------
 
 p_test_config: &p_test_config
@@ -31,3 +33,8 @@ testlist:
     iterations: 1
     <<: *p_test_config
     asm_tests: <path_var>/custom/hlvx_gstage/vs_napot_gstage.S
+
+  - test: rv64h-p-g-napot-vs-4k
+    iterations: 1
+    <<: *p_test_config
+    asm_tests: <path_var>/custom/hlvx_gstage/g_napot_vs_4k.S

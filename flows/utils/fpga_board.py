@@ -345,8 +345,24 @@ def ip_dcp(repo_dir, ip_name):
     Produced by the IP synthesis run, which is the last step of the
     generation and the one a design build actually consumes
     (`ERROR: [Runs 36-527] DCP does not exist` otherwise).
+
+    Vivado 2020.2 and later write it to `<ip>.gen/`, older releases
+    (2018.2) to `<ip>.srcs/`: both are checked
     """
-    return _ip_sources(repo_dir, ip_name) / f"{ip_name}.dcp"
+    gen_dcp = (
+        ip_dir(repo_dir, ip_name)
+        / f"{ip_name}.gen"
+        / "sources_1"
+        / "ip"
+        / ip_name
+        / f"{ip_name}.dcp"
+    )
+    srcs_dcp = _ip_sources(repo_dir, ip_name) / f"{ip_name}.dcp"
+    if gen_dcp.exists():
+        return gen_dcp
+    if srcs_dcp.exists():
+        return srcs_dcp
+    return gen_dcp
 
 
 def ip_is_generated(repo_dir, ip_name):

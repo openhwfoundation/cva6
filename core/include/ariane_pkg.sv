@@ -164,7 +164,6 @@ package ariane_pkg;
 
   // leave as is (fails with >8 entries and wider fetch width)
   localparam int unsigned FETCH_FIFO_DEPTH = 4;
-  localparam int unsigned FETCH_ADDR_FIFO_DEPTH = 2;
 
   typedef enum logic [2:0] {
     NoCF,    // No control flow prediction
@@ -890,6 +889,26 @@ package ariane_pkg;
     end
     return gppn;
   endfunction : make_gppn
+
+  // ----------------------
+  // Instruction size
+  // ----------------------
+  // Size of the instruction starting with this fragment, as its number of
+  // MIN_INSTR_WIDTH fragments minus one. The frontend and the PC arithmetic
+  // of the backend both use it, so they agree on where an instruction ends.
+  // Only the 16-bit (C) and 32-bit lengths are implemented: any other length
+  // encoding is sized as 32 bits, and the decoder rejects its opcode as
+  // illegal, so no length-specific exception is needed.
+  function automatic int unsigned instr_fragsize_m1(config_pkg::cva6_cfg_t Cfg,
+                                                    logic [15:0] first_frag);
+    if (!Cfg.RVC) return 0;
+    return (first_frag[1:0] != 2'b11) ? 0 : 1;
+  endfunction
+
+  // Size in bytes of an instruction of fragsize_m1 + 1 fragments
+  function automatic int unsigned instr_bytes(config_pkg::cva6_cfg_t Cfg, int unsigned fragsize_m1);
+    return (fragsize_m1 + 1) * (Cfg.MIN_INSTR_WIDTH / 8);
+  endfunction
 
   // ----------------------
   // Helper functions
