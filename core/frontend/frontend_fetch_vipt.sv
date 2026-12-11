@@ -47,6 +47,8 @@
 // A fault is held while rsp_ready_i is low instead, so that the page table
 // is not walked again.
 
+`include "utils_macros.svh"
+
 module frontend_fetch_vipt
   import ariane_pkg::*;
 #(
@@ -659,5 +661,18 @@ module frontend_fetch_vipt
         (CVA6Cfg.MmuPresent || tag_fault_pending) ? fault_vaddr : inflight_vaddr_q
       };
   end
+
+  //pragma translate_off
+  // A non-idempotent region is never an execute region (checked in cva6.sv),
+  // and the access check aborts the fetch: a fetch never reads such a region
+  logic paddr_is_nonidempotent;
+  assign paddr_is_nonidempotent = config_pkg::is_inside_nonidempotent_regions(
+      CVA6Cfg, {{64 - CVA6Cfg.PLEN{1'b0}}, ypb_fetch_req_o.paddr}
+  );
+  ni_fetch_never_sent :
+  assert property (@(posedge clk_i) disable iff (~rst_ni)
+        !(CVA6Cfg.NonIdemPotenceEn && ypb_fetch_req_o.preq && paddr_is_nonidempotent))
+  else `ASSERT_ERROR("[frontend] instruction fetch sent to a non-idempotent region");
+  //pragma translate_on
 
 endmodule
