@@ -11,9 +11,11 @@ module dcls_common #(
     parameter config_pkg::cva6_cfg_t CVA6Cfg = config_pkg::cva6_cfg_empty,
     parameter type dcls_common_modules_data_t = logic,
     parameter type dcls_common_modules_ctrl_t = logic,
-    parameter type bht_inputs_t = logic,
     parameter type regfile_inputs_t = logic,
-    parameter type bht_update_t = logic,
+    parameter type branchpredict_sbe_t = logic,
+    parameter type bp_resolve_t = logic,
+    parameter type bp_inputs_t = logic,
+    parameter type bp_outputs_t = logic,
     parameter int unsigned DCLS_DELAY = 1
 ) (
     input logic clk_i,
@@ -46,21 +48,23 @@ module dcls_common #(
     assign to_main_o.regfile_rdata = '0;
     assign to_shadow_o.regfile_rdata = '0;
   end
-  if (CVA6Cfg.DclsCommonBHT) begin : gen_dcls_common_bht
-    dcls_common_bht #(
-        .CVA6Cfg     (CVA6Cfg),
-        .bht_inputs_t(bht_inputs_t),
-        .bht_update_t(bht_update_t),
-        .DCLS_DELAY  (DCLS_DELAY)
-    ) i_dcls_common_bht (
+  if (CVA6Cfg.DclsCommonBP) begin : gen_dcls_common_bp
+    dcls_common_bp #(
+        .CVA6Cfg            (CVA6Cfg),
+        .branchpredict_sbe_t(branchpredict_sbe_t),
+        .bp_resolve_t       (bp_resolve_t),
+        .bp_inputs_t        (bp_inputs_t),
+        .bp_outputs_t       (bp_outputs_t),
+        .DCLS_DELAY         (DCLS_DELAY)
+    ) i_dcls_common_bp (
         .clk_i,
         .rst_ni,
-        .from_main_i(from_main_i.bht_inputs),
-        .to_main_o  (to_main_o.bht_prediction),
-        .to_shadow_o(to_shadow_o.bht_prediction)
+        .from_main_i(from_main_i.bp_inputs),
+        .to_main_o  (to_main_o.bp_outputs),
+        .to_shadow_o(to_shadow_o.bp_outputs)
     );
-  end else begin : gen_dcls_no_common_bht
-    assign to_main_o.bht_prediction   = '0;
-    assign to_shadow_o.bht_prediction = '0;
+  end else begin : gen_dcls_no_common_bp
+    assign to_main_o.bp_outputs   = '0;
+    assign to_shadow_o.bp_outputs = '0;
   end
 endmodule

@@ -62,8 +62,9 @@ package cva6_config_pkg;
       RVU: bit'(0),
       SoftwareInterruptEn: bit'(0),
       HaltAddress: 64'h800,
-      ExceptionAddress: 64'h808,
+      ExceptionAddress: 64'h810,
       RASDepth: unsigned'(2),
+      InstrQueueTargetEntries: unsigned'(2),
       BTBEntries: unsigned'(32),
       BPType: config_pkg::PH_BHT,
       BHTEntries: unsigned'(128),
@@ -135,7 +136,7 @@ package cva6_config_pkg;
       DclsEn: bit'(0),
       DclsDelay : unsigned'(1),
       DclsCommonRegfile: bit'(0),
-      DclsCommonBHT: bit'(0)
+      DclsCommonBP: bit'(0)
   };
 
 endpackage
