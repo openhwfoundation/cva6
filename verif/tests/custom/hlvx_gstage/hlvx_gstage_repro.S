@@ -52,7 +52,8 @@
 #   GVA_BNX : X=0 at both stages; the VS-stage fault has priority
 #   probe 7 : hlv.d   t1, (GVA_BNX)  -- readable, fills the DTLB
 #   probe 8 : hlvx.hu t2, (GVA_BNX)  -- load page fault (13)
-# Both faults must report mtval = the GVA and mstatus.GVA = 1.
+# Both faults must report mstatus.GVA = 1. mtval is not checked: base_rv64_h
+# also runs on targets without TvalEn.
 # tohost = 4, 6 or 8 (TESTNUM) means that probe did not trap.
 #
 
@@ -321,9 +322,7 @@ mtvec_handler:
   mv   TESTNUM, t5                   /* anything else: report the cause */
   j    fail
 2:
-  bne  t5, a2, 1b                    /* cause a2, mtval a0, mstatus.GVA */
-  csrr t6, mtval
-  bne  t6, a0, 1b
+  bne  t5, a2, 1b                    /* cause a2 and mstatus.GVA */
   csrr t6, mstatus
   srli t6, t6, 38
   andi t6, t6, 1
