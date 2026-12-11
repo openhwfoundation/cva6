@@ -158,3 +158,43 @@ testlist:
       -I<path_var>/custom/env
       -I<path_var>/custom/common
       -Tconfig/gen_from_riscv_config/linker/link.ld
+
+  - test: mtinst-zero-virtual-instruction-rv64
+    <<: *common_test_config
+    description: >
+      Check that a virtual-instruction exception writes zero to mtinst
+      in a normal non-SPIKE_TANDEM build.
+    iterations: 1
+    asm_tests: <path_var>/custom/issues/mtinst-zero-virtual-instruction-rv64.S
+    gcc_opts: >-
+      -static
+      -misa-spec=2.2
+      -mcmodel=medany
+      -fvisibility=hidden
+      -nostdlib
+      -nostartfiles
+      <path_var>/custom/common/crt.S
+      -I<path_var>/custom/env
+      -I<path_var>/custom/common
+      -Tconfig/gen_from_riscv_config/linker/link.ld
+      -lgcc
+
+  - test: mtinst-zero-interrupt-rv64
+    <<: *common_test_config
+    description: >
+      Check that an interrupt always writes zero to mtinst
+      in a normal non-SPIKE_TANDEM build.
+    iterations: 1
+    asm_tests: <path_var>/custom/issues/mtinst-zero-interrupt-rv64.S
+    gcc_opts: >-
+      -static
+      -misa-spec=2.2
+      -mcmodel=medany
+      -fvisibility=hidden
+      -nostdlib
+      -nostartfiles
+      <path_var>/custom/common/crt.S
+      -I<path_var>/custom/env
+      -I<path_var>/custom/common
+      -Tconfig/gen_from_riscv_config/linker/link.ld
+      -lgcc
