@@ -2469,7 +2469,9 @@ CVA6Cfg.NrCommitPorts
           end else begin
             dpc_d = {
               {CVA6Cfg.XLEN - CVA6Cfg.VLEN{commit_instr_i.pc[CVA6Cfg.VLEN-1]}},
-              commit_instr_i.pc + (commit_instr_i.is_compressed ? 'h2 : 'h4)
+              commit_instr_i.pc + CVA6Cfg.VLEN'(ariane_pkg::instr_bytes(
+                CVA6Cfg, 32'(commit_instr_i.fragsize_m1)
+              ))
             };
           end
           debug_mode_d   = 1'b1;
@@ -2665,6 +2667,14 @@ CVA6Cfg.NrCommitPorts
       csr_we   = 1'b0;
       csr_read = 1'b0;
     end
+    // A virtual-instruction exception must not update the CSR. Keep csr_read, so that a CSR
+    // that does not exist still raises an illegal instruction, and keep the write to a
+    // read-only CSR (address bits 11:10 = 11), which raises an illegal instruction too.
+    if (CVA6Cfg.RVH) begin
+      if (virtual_privilege_violation && csr_addr_i[11:10] != 2'b11) begin
+        csr_we = 1'b0;
+      end
+    end
   end
 
   assign irq_ctrl_o.mie = mie_q;
@@ -2829,8 +2839,10 @@ CVA6Cfg.NrCommitPorts
       csr_exception_o.valid = 1'b1;
     end
 
+    // an access that is illegal in HS-mode (e.g. a write to a read-only CSR) stays illegal when V=1
     if (CVA6Cfg.RVH) begin
-      if (virtual_update_access_exception || virtual_read_access_exception || virtual_privilege_violation) begin
+      if ((virtual_update_access_exception || virtual_read_access_exception || virtual_privilege_violation) &&
+          !(update_access_exception || read_access_exception)) begin
         csr_exception_o.cause = riscv::VIRTUAL_INSTRUCTION;
         csr_exception_o.valid = 1'b1;
       end

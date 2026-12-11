@@ -394,6 +394,9 @@ module cva6_mmu
     final_fetch_ppn = '0;
     // MMU disabled: just pass through
     fetch_arsp_o.fetch_valid = fetch_areq_i.fetch_req;
+    // The ITLB takes an entry at the end of this cycle: a fetch of its
+    // address hits in the next cycle
+    fetch_arsp_o.fetch_valid_next = update_itlb.valid;
     fetch_arsp_o.fetch_paddr  = CVA6Cfg.PLEN'(fetch_areq_i.fetch_vaddr[((CVA6Cfg.PLEN > CVA6Cfg.VLEN) ? CVA6Cfg.VLEN -1: CVA6Cfg.PLEN -1 ):0]);
     // two potential exception sources:
     // 1. HPTW threw an exception -> signal with a page fault exception
