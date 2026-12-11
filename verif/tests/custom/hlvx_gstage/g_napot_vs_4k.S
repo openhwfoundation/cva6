@@ -18,8 +18,8 @@
 # 64 KiB NAPOT leaf to napot_region.
 #
 #   1. hlv.d GVA_N reads 0 (page 0 of napot_region).
-#   2. hlv.d GVA_N + 0x2000 raises a load page fault (mcause 13) with
-#      mtval = GVA_N + 0x2000.
+#   2. hlv.d GVA_N + 0x2000 raises a load page fault (mcause 13). mtval is
+#      not checked: base_rv64_h_svnapot also runs on targets without TvalEn.
 #
 # tohost = 2 * TESTNUM + 1 on failure; on an unexpected trap TESTNUM = mcause.
 #
@@ -146,8 +146,6 @@ mtvec_handler:
   bne  a5, t6, 2f
   li   t6, 13
   bne  t5, t6, 2f
-  csrr t6, mtval
-  bne  t6, a0, 2f
   li   a5, 2
   csrr t6, mepc
   addi t6, t6, 4
