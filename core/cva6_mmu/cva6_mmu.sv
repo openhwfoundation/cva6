@@ -146,6 +146,7 @@ module cva6_mmu
   logic hlvx_inst_n, hlvx_inst_q;
   logic g_load_exec_as_read_ok;
   logic g_load_access_ok;
+  logic hlvx_x_err;  // HLVX on a DTLB hit whose VS-stage leaf is not executable
   logic ptw_active;  // PTW is currently walking a page table
   logic walking_instr;  // PTW is walking because of an ITLB miss
   logic ptw_error;  // PTW threw an exception
@@ -393,6 +394,9 @@ module cva6_mmu
     final_fetch_ppn = '0;
     // MMU disabled: just pass through
     fetch_arsp_o.fetch_valid = fetch_areq_i.fetch_req;
+    // The ITLB takes an entry at the end of this cycle: a fetch of its
+    // address hits in the next cycle
+    fetch_arsp_o.fetch_valid_next = update_itlb.valid;
     fetch_arsp_o.fetch_paddr  = CVA6Cfg.PLEN'(fetch_areq_i.fetch_vaddr[((CVA6Cfg.PLEN > CVA6Cfg.VLEN) ? CVA6Cfg.VLEN -1: CVA6Cfg.PLEN -1 ):0]);
     // two potential exception sources:
     // 1. HPTW threw an exception -> signal with a page fault exception
@@ -579,6 +583,7 @@ module cva6_mmu
               ((ld_st_priv_lvl_i == riscv::PRIV_LVL_S && (ld_st_v_i ? !vs_sum_i : !sum_i ) && dtlb_pte_q.u) || // SUM is not set and we are trying to access a user page in supervisor mode
     (ld_st_priv_lvl_i == riscv::PRIV_LVL_U && !dtlb_pte_q.u));
 
+    hlvx_x_err = 1'b0;
     if (CVA6Cfg.RVH) begin
       lsu_tinst_n = lsu_tinst_i;
       hs_ld_st_inst_n = hs_ld_st_inst_i;
@@ -595,8 +600,11 @@ module cva6_mmu
       d_g_st_access_err = en_ld_st_g_translation_i && (
                           !dtlb_gpte_q.u ||
                           !dtlb_gpte_q.a ||
-                          (!lsu_is_store_q && !g_load_access_ok)
+                          (!lsu_is_store_q && !g_load_access_ok) ||
+                          (hlvx_inst_q && !dtlb_gpte_q.x)
       );
+      // HLVX needs execute permission at both stages, also on a DTLB hit
+      hlvx_x_err = en_ld_st_translation_i && hlvx_inst_q && !dtlb_pte_q.x;
       dtlb_gpte_n = dtlb_g_content;
     end
 
@@ -677,7 +685,7 @@ module cva6_mmu
           end
           // this is a load
         end else begin
-          if (CVA6Cfg.RVH && !(daccess_err || canonical_addr_check) && d_g_st_access_err) begin
+          if (CVA6Cfg.RVH && !(daccess_err || canonical_addr_check || hlvx_x_err) && d_g_st_access_err) begin
             lsu_exception_o.cause = riscv::LOAD_GUEST_PAGE_FAULT;
             lsu_exception_o.valid = 1'b1;
             if (CVA6Cfg.TvalEn)
@@ -690,7 +698,7 @@ module cva6_mmu
               lsu_exception_o.gva = ld_st_v_i;
             end
             // check for sufficient access privileges - throw a page fault if necessary
-          end else if (daccess_err || canonical_addr_check) begin
+          end else if (daccess_err || canonical_addr_check || hlvx_x_err) begin
             lsu_exception_o.cause = riscv::LOAD_PAGE_FAULT;
             lsu_exception_o.valid = 1'b1;
             if (CVA6Cfg.TvalEn)

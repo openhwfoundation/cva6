@@ -128,6 +128,7 @@ module id_stage #(
 
   logic              [CVA6Cfg.NrIssuePorts-1:0]       is_control_flow_instr;
   scoreboard_entry_t [CVA6Cfg.NrIssuePorts-1:0]       decoded_instruction;
+  scoreboard_entry_t [CVA6Cfg.NrIssuePorts-1:0]       decoder_instruction;
   logic              [CVA6Cfg.NrIssuePorts-1:0]       decoded_instruction_valid;
   logic              [CVA6Cfg.NrIssuePorts-1:0][31:0] orig_instr;
 
@@ -394,10 +395,17 @@ module id_stage #(
         .mcbcfe_i,
         .scbcfe_i,
         .hcbcfe_i,
-        .instruction_o             (decoded_instruction[i]),
+        .instruction_o             (decoder_instruction[i]),
         .orig_instr_o              (orig_instr[i]),
         .is_control_flow_instr_o   (is_control_flow_instr[i])
     );
+
+    // The size in memory comes from the frontend: a compressed instruction
+    // the decoders expanded, e.g. through CVXIF, still occupies its fragments
+    always_comb begin
+      decoded_instruction[i] = decoder_instruction[i];
+      decoded_instruction[i].fragsize_m1 = fetch_entry_i[i].fragsize_m1;
+    end
   end
 
   // ------------------
