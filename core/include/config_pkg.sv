@@ -155,7 +155,9 @@ package config_pkg;
     bit [63:0]                   PMPEntryReadOnly;
     // PMP NA4 and NAPOT mode enable
     bit                          PMPNapotEn;
-    // PMA non idempotent rules number
+    // Number of PMA non-idempotent regions. A load from one waits to be
+    // non-speculative. The fetch is speculative: no execute region may
+    // overlap a non-idempotent one.
     int unsigned                 NrNonIdempotentRules;
     // PMA NonIdempotent region base address
     logic [NrMaxRules-1:0][63:0] NonIdempotentAddrBase;
@@ -252,6 +254,9 @@ package config_pkg;
     int unsigned                 MaxOutstandingStores;
     // Return address stack depth
     int unsigned                 RASDepth;
+    // Targets of the predicted taken instructions held by the instruction
+    // queue: from 1 to the depth of the queue
+    int unsigned                 InstrQueueTargetEntries;
     // Branch target buffer entries
     int unsigned                 BTBEntries;
     // Branch predictor type
@@ -282,7 +287,10 @@ package config_pkg;
     // Number of cycles o
     int unsigned                 DclsDelay;
     bit                          DclsCommonRegfile;
-    bit                          DclsCommonBHT;
+    // With DclsEn, one branch predictor of the frontend (BHT, BTB, RAS) is
+    // shared by the two cores: the main core drives it, the shadow core
+    // receives its outputs DclsDelay cycles later.
+    bit                          DclsCommonBP;
   } cva6_user_cfg_t;
 
   typedef struct packed {
@@ -315,7 +323,6 @@ package config_pkg;
     int unsigned AxiDataWidth;
     int unsigned AxiIdWidth;
     int unsigned AxiUserWidth;
-    int unsigned NrFetchBufEntries;
     int unsigned MEM_TID_WIDTH;
     int unsigned NrLoadBufEntries;
     bit          RVF;
@@ -364,8 +371,12 @@ package config_pkg;
     logic [63:0] ExceptionAddress;
     int unsigned RASDepth;
     int unsigned BTBEntries;
+    // BTB entries sharing a row, selected by the PC bits below the row index
+    int unsigned BTBElmtPerFetchAddr;
     bp_type_t    BPType;
     int unsigned BHTEntries;
+    // BHT entries sharing a row, selected by the PC bits below the row index
+    int unsigned BHTElmtPerFetchAddr;
     int unsigned BHTHist;
     int unsigned InstrTlbEntries;
     int unsigned DataTlbEntries;
@@ -413,7 +424,10 @@ package config_pkg;
     logic [NrMaxRules-1:0][63:0] BufferableRegionLength;
     int unsigned MaxOutstandingStores;
     bit DebugEn;
-    bit NonIdemPotenceEn;  // Currently only used by V extension (Ara)
+    // A non-idempotent region is defined: a load from one waits to be
+    // non-speculative. The fetch does not check it: every execute region
+    // must be idempotent.
+    bit NonIdemPotenceEn;
     bit AxiBurstWriteEn;
 
     int unsigned ICACHE_SET_ASSOC;
@@ -446,11 +460,35 @@ package config_pkg;
     bit          FETCH_USER_EN;
     bit          AXI_USER_EN;
 
+    // The fetch port is virtually indexed (YPB P2P-VIPT, index then tag
+    // phase); else physical, one request phase, responses in order
+    bit          FetchVipt;
     int unsigned FETCH_WIDTH;
     int unsigned FETCH_BE_WIDTH;
     int unsigned FETCH_ALIGN_BITS;
     int unsigned INSTR_PER_FETCH;
     int unsigned LOG2_INSTR_PER_FETCH;
+    int unsigned MAX_INSTR_WIDTH;
+    int unsigned MIN_INSTR_WIDTH;
+    // Width of the instruction size carried down the pipeline, encoded as its
+    // number of MIN_INSTR_WIDTH fragments minus one. Never zero: without C a
+    // single bit, constant 0, that synthesis removes.
+    int unsigned INSTR_FRAGSIZE_BITS;
+    // Upper bound of the instructions a fetch block can hold
+    int unsigned MAX_INSTR_PER_FETCH;
+    // Instructions instr_realign extracts per cycle, and BHT/BTB entries read
+    int unsigned NrInstrRealignPort;
+    // Fetch blocks the realigner holds at most
+    int unsigned INSTR_REALIGN_BLOCKS;
+    // Block slots of the realigner and of the row store of the branch
+    // predictor, indexed by the block address: the power of two at or above
+    // INSTR_REALIGN_BLOCKS
+    int unsigned INSTR_REALIGN_SLOTS;
+    int unsigned INSTR_QUEUE_FIFO_DEPTH;
+    int unsigned InstrQueueTargetEntries;
+    // Instructions pushed into the instruction queue per cycle, at most
+    // NrInstrRealignPort: the realigner may present more than the queue takes
+    int unsigned NrInstrQueuePushPort;
 
     int unsigned ModeW;
     int unsigned ASIDW;
@@ -492,7 +530,7 @@ package config_pkg;
     bit DclsEn;
     int unsigned DclsDelay;
     bit DclsCommonRegfile;
-    bit DclsCommonBHT;
+    bit DclsCommonBP;
     bit DclsCommonModules;
   } cva6_cfg_t;
 
@@ -540,6 +578,19 @@ package config_pkg;
     end
     return |pass;
   endfunction : is_inside_nonidempotent_regions
+
+  // The region [base, base+len) overlaps a non-idempotent region.
+  function automatic logic is_region_overlapping_nonidempotent_regions(
+      cva6_cfg_t Cfg, logic [63:0] base, logic [63:0] len);
+    automatic logic [NrMaxRules-1:0] pass;
+    pass = '0;
+    for (int unsigned k = 0; k < Cfg.NrNonIdempotentRules; k++) begin
+      pass[k] = (len != 0) && (Cfg.NonIdempotentLength[k] != 0) &&
+          (65'(base) < 65'(Cfg.NonIdempotentAddrBase[k]) + Cfg.NonIdempotentLength[k]) &&
+          (65'(Cfg.NonIdempotentAddrBase[k]) < 65'(base) + len);
+    end
+    return |pass;
+  endfunction : is_region_overlapping_nonidempotent_regions
 
   function automatic logic is_inside_execute_regions(cva6_cfg_t Cfg, logic [63:0] address);
     // if we don't specify any region we assume everything is accessible
