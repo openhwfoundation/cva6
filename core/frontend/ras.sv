@@ -23,8 +23,8 @@
 // flushed. The speculative tags are cleared when a resolved branch is
 // correctly predicted, which turns the entries architectural.
 //
-// Because the rewind has to move the index back up as well as down, the 
-// storage is a circular buffer indexed by a pointer rather than a stack 
+// Because the rewind has to move the index back up as well as down, the
+// storage is a circular buffer indexed by a pointer rather than a stack
 // register (a pop no longer destroys the entry it removes).
 module ras #(
     parameter config_pkg::cva6_cfg_t CVA6Cfg = config_pkg::cva6_cfg_empty,
@@ -34,15 +34,15 @@ module ras #(
     input logic clk_i,
     // Asynchronous reset active low - SUBSYSTEM
     input logic rst_ni,
-    // Branch prediction flush request - zero
+    // Branch prediction flush request - CONTROLLER
     input logic flush_bp_i,
-    // Pipeline flush - CONTROLLER
+    // Pipeline flush or misprediction - FRONTEND
     input logic flush_i,
     // The update presented this cycle is issued under an unresolved branch - FRONTEND
     input logic speculative_i,
-    // A branch resolved and was correctly predicted - EXECUTE
+    // The speculation ended without misprediction - FRONTEND
     input logic predict_i,
-    // A branch resolved and was mispredicted - EXECUTE
+    // A branch resolved and was mispredicted - FRONTEND
     input logic mispredict_i,
     // Push address in RAS - FRONTEND
     input logic push_i,
@@ -50,7 +50,7 @@ module ras #(
     input logic pop_i,
     // Data to be pushed - FRONTEND
     input logic [CVA6Cfg.VLEN-1:0] addr_i,
-    // Popped data - FRONTEND
+    // Top entry of the stack, the predicted return address - FRONTEND
     output ras_t addr_o
 );
 
