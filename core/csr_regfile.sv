@@ -1570,7 +1570,8 @@ CVA6Cfg.NrCommitPorts
           if (CVA6Cfg.RVH) begin
             mask = ariane_pkg::HSTATUS_WRITE_MASK[CVA6Cfg.XLEN-1:0];
             hstatus_d = (hstatus_q & ~{{64-CVA6Cfg.XLEN{1'b0}}, mask}) | {{64-CVA6Cfg.XLEN{1'b0}}, (csr_wdata & mask)};
-            hstatus_d.vsbe = CVA6Cfg.BigEndianEn && hstatus_d.vsbe;
+            // VS-mode uses the byte order selected by MBE, so VSBE reads as MBE.
+            hstatus_d.vsbe = CVA6Cfg.BigEndianEn && mstatus_q.mbe;
             // this instruction has side-effects
             flush_o = 1'b1;
           end else begin
@@ -1757,8 +1758,11 @@ CVA6Cfg.NrCommitPorts
           mstatus_d.mbe   = CVA6Cfg.BigEndianEn && mstatus_d.mbe;
           mstatus_d.sbe   = CVA6Cfg.BigEndianEn && CVA6Cfg.RVS && mstatus_d.mbe;
           mstatus_d.ube   = CVA6Cfg.BigEndianEn && CVA6Cfg.RVU && mstatus_d.mbe;
+          if (CVA6Cfg.RVH) begin
+            hstatus_d.vsbe = mstatus_d.mbe;
+          end
           // this register has side-effects on other registers, flush the pipeline
-          flush_o         = 1'b1;
+          flush_o = 1'b1;
         end
         riscv::CSR_MSTATUSH: begin
           if (CVA6Cfg.IS_XLEN32) begin
@@ -1766,6 +1770,9 @@ CVA6Cfg.NrCommitPorts
             mstatus_d.mbe = CVA6Cfg.BigEndianEn && ((csr_wdata & CVA6Cfg.XLEN'(riscv::MSTATUSH_MBE)) != 0);
             mstatus_d.sbe = CVA6Cfg.BigEndianEn && CVA6Cfg.RVS && mstatus_d.mbe;
             mstatus_d.ube = CVA6Cfg.BigEndianEn && CVA6Cfg.RVU && mstatus_d.mbe;
+            if (CVA6Cfg.RVH) begin
+              hstatus_d.vsbe = mstatus_d.mbe;
+            end
             // this register has side-effects on other registers, flush the pipeline
             flush_o = 1'b1;
           end else begin
