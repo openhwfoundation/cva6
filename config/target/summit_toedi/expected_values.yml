@@ -7,7 +7,7 @@
 #
 # Original Author: Yannick Casamatta (yannick.casamatta@thalesgroup.com)
 
-coremark_cycle: 364076
-dhrystone_cycle: 25280
-yosys_cells: 132258
-yosys_registers: 14802
+coremark_cycle: 360916
+dhrystone_cycle: 24959
+yosys_cells: 132959
+yosys_registers: 14315
