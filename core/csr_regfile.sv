@@ -2667,6 +2667,14 @@ CVA6Cfg.NrCommitPorts
       csr_we   = 1'b0;
       csr_read = 1'b0;
     end
+    // A virtual-instruction exception must not update the CSR. Keep csr_read, so that a CSR
+    // that does not exist still raises an illegal instruction, and keep the write to a
+    // read-only CSR (address bits 11:10 = 11), which raises an illegal instruction too.
+    if (CVA6Cfg.RVH) begin
+      if (virtual_privilege_violation && csr_addr_i[11:10] != 2'b11) begin
+        csr_we = 1'b0;
+      end
+    end
   end
 
   assign irq_ctrl_o.mie = mie_q;
