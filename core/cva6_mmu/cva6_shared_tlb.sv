@@ -292,6 +292,9 @@ module cva6_shared_tlb #(
       pte_rd_addr = flush_idx_q;
     end else if ((flush_state_q != IDLE) || flush_i || flush_vvma_i || flush_gvma_i) begin
       //minimal approach holding lookup quiet during flush
+    end else if (|tag_wr_en) begin
+      // The walker writes the SRAMs in this cycle, so they return the written
+      // set: hold the lookup, the TLB miss is presented again next cycle.
       // if we got an ITLB miss
     end else if ((|v_st_enbl[1][HYP_EXT:0]) & itlb_access_i & ~itlb_hit_i & ~dtlb_access_i) begin
       tag_rd_en           = '1;

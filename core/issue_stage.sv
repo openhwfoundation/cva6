@@ -63,8 +63,8 @@ module issue_stage
     output logic [CVA6Cfg.VLEN-1:0] pc_o,
     // Is zcmt instruction - EX_STAGE
     output logic is_zcmt_o,
-    // Is compressed instruction - EX_STAGE
-    output logic is_compressed_instr_o,
+    // Size of the instruction in memory, in fragments minus one - EX_STAGE
+    output logic [CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] instr_fragsize_m1_o,
     // Transformed trap instruction - EX_STAGE
     output logic [CVA6Cfg.NrIssuePorts-1:0][31:0] tinst_o,
     // Fixed Latency Unit is ready - EX_STAGE
@@ -266,7 +266,7 @@ module issue_stage
       .rs2_forwarding_o        (rs2_forwarding_o),
       .pc_o,
       .is_zcmt_o,
-      .is_compressed_instr_o,
+      .instr_fragsize_m1_o,
       .flu_ready_i             (flu_ready_i),
       .alu_valid_o             (alu_valid_o),
       .aes_valid_o             (aes_valid_o),

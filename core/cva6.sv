@@ -32,7 +32,6 @@ module cva6
 
     // DCLS
     parameter type regfile_inputs_t = logic,
-    parameter type bht_inputs_t = logic,
     parameter type dcls_common_modules_ctrl_t = logic,
     parameter type dcls_common_modules_data_t = logic,
 
@@ -145,6 +144,12 @@ module cva6
                   "BTBEntries must be 0 or a power of two")
   `CVA6_CFG_CHECK(bht_entries, (CVA6Cfg.BHTEntries & (CVA6Cfg.BHTEntries - 1)) == 0,
                   "BHTEntries must be 0 or a power of two")
+  `CVA6_CFG_CHECK(btb_rows,
+                  CVA6Cfg.BTBEntries == 0 || CVA6Cfg.BTBEntries >= CVA6Cfg.INSTR_PER_FETCH,
+                  "BTBEntries must be 0 or at least INSTR_PER_FETCH (one row per fetch group)")
+  `CVA6_CFG_CHECK(bht_rows,
+                  CVA6Cfg.BHTEntries == 0 || CVA6Cfg.BHTEntries >= CVA6Cfg.INSTR_PER_FETCH,
+                  "BHTEntries must be 0 or at least INSTR_PER_FETCH (one row per fetch group)")
   `CVA6_CFG_CHECK(nr_nonidempotent_rules, CVA6Cfg.NrNonIdempotentRules <= config_pkg::NrMaxRules,
                   "NrNonIdempotentRules must be at most NrMaxRules")
   `CVA6_CFG_CHECK(nr_execute_region_rules, CVA6Cfg.NrExecuteRegionRules <= config_pkg::NrMaxRules,
@@ -165,9 +170,37 @@ module cva6
                     CVA6Cfg.CacheWritePolicy != config_pkg::CACHE_WB || Bufferable,
                     "A write-back only data cache needs every cacheable region bufferable")
   end
+  // The fetch is speculative: it may read ahead of any instruction that
+  // traps, and cannot keep out of a non-idempotent region. Every execute
+  // region must be idempotent; with no execute region, everything is
+  // executable and no region may be non-idempotent.
+  if (CVA6Cfg.NonIdemPotenceEn) begin : gen_execute_idempotent
+    `CVA6_CFG_CHECK(
+        execute_all_idempotent, CVA6Cfg.NrExecuteRegionRules != 0,
+        "Without execute regions, everything is executable: no region may be non-idempotent")
+    for (genvar k = 0; k < CVA6Cfg.NrExecuteRegionRules; k++) begin : gen_execute_region
+      `CVA6_CFG_CHECK(execute_idempotent, !config_pkg::is_region_overlapping_nonidempotent_regions(
+                      CVA6Cfg, CVA6Cfg.ExecuteRegionAddrBase[k], CVA6Cfg.ExecuteRegionLength[k]),
+                      "An execute region overlaps a non-idempotent region")
+    end
+  end
   `CVA6_CFG_CHECK(nr_pmp_entries, CVA6Cfg.NrPMPEntries <= 64, "NrPMPEntries must be at most 64")
   `CVA6_CFG_CHECK(fetch_width, CVA6Cfg.FETCH_WIDTH == 32 || CVA6Cfg.FETCH_WIDTH == 64,
                   "The fetch width must be 32 or 64 bits")
+  `CVA6_CFG_CHECK(
+      realign_slots,
+      CVA6Cfg.INSTR_REALIGN_SLOTS >= CVA6Cfg.INSTR_REALIGN_BLOCKS && (CVA6Cfg.INSTR_REALIGN_SLOTS & (CVA6Cfg.INSTR_REALIGN_SLOTS - 1)) == 0,
+      "The realigner slots must be a power of two holding INSTR_REALIGN_BLOCKS blocks")
+  `CVA6_CFG_CHECK(
+      instr_queue_push_ports,
+      CVA6Cfg.NrInstrQueuePushPort >= 1 && CVA6Cfg.NrInstrQueuePushPort <= CVA6Cfg.NrInstrRealignPort,
+      "NrInstrQueuePushPort must be between 1 and NrInstrRealignPort")
+  // One target per predicted taken instruction in the queue: entries beyond
+  // the depth of the queue are never used
+  `CVA6_CFG_CHECK(
+      instr_queue_target_entries,
+      CVA6Cfg.InstrQueueTargetEntries >= 1 && CVA6Cfg.InstrQueueTargetEntries <= CVA6Cfg.INSTR_QUEUE_FIFO_DEPTH,
+      "InstrQueueTargetEntries must be between 1 and the depth of the instruction queue")
   // Disabling MIP.MSIP and MIE.MSIE is only supported with M-mode alone.
   `CVA6_CFG_CHECK(rvs_software_interrupt, !CVA6Cfg.RVS || CVA6Cfg.SoftwareInterruptEn,
                   "Supervisor mode (RVS) needs SoftwareInterruptEn")
@@ -178,6 +211,9 @@ module cva6
   // Zcmp reuses the opcodes of Zcd, present whenever C and D are.
   `CVA6_CFG_CHECK(zcmp_zcd, !(CVA6Cfg.RVZCMP && CVA6Cfg.RVC && CVA6Cfg.RVD),
                   "Zcmp (RVZCMP) is not supported with C and D (Zcd)")
+  // Zcmt also reuses the opcodes of Zcd, present whenever C and D are.
+  `CVA6_CFG_CHECK(zcmt_zcd, !(CVA6Cfg.RVZCMT && CVA6Cfg.RVC && CVA6Cfg.RVD),
+                  "Zcmt (RVZCMT) is not supported with C and D (Zcd)")
   // AMOs are computed in the byte order of the memory subsystem, not mstatus.MBE.
   `CVA6_CFG_CHECK(big_endian_amo, !(CVA6Cfg.BigEndianEn && CVA6Cfg.RVA),
                   "Big endian with atomic memory operations (RVA) is not supported")
@@ -243,7 +279,6 @@ module cva6
       .cvxif_req_t               (cvxif_req_t),
       .cvxif_resp_t              (cvxif_resp_t),
       .regfile_inputs_t          (regfile_inputs_t),
-      .bht_inputs_t              (bht_inputs_t),
       .dcls_common_modules_ctrl_t(dcls_common_modules_ctrl_t),
       .dcls_common_modules_data_t(dcls_common_modules_data_t)
       //

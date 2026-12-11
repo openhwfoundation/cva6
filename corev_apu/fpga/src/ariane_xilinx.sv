@@ -202,9 +202,13 @@ module ariane_xilinx (
 function automatic config_pkg::cva6_cfg_t build_fpga_config(config_pkg::cva6_user_cfg_t CVA6UserCfg);
   config_pkg::cva6_user_cfg_t cfg = CVA6UserCfg;
   cfg.RVZiCond = bit'(0);
-  cfg.NrNonIdempotentRules = unsigned'(1);
-  cfg.NonIdempotentAddrBase = 1024'({64'b0});
-  cfg.NonIdempotentLength = 1024'({ariane_soc::DRAMBase});
+  // Everything below DRAM is non-idempotent (CLINT, PLIC, UART, SPI,
+  // Ethernet, GPIO...) except the debug module [0, 0x1000) and the bootrom
+  // [0x1_0000, 0x2_0000): the fetch is speculative, so these execute
+  // regions must stay idempotent (checked in cva6.sv).
+  cfg.NrNonIdempotentRules = unsigned'(2);
+  cfg.NonIdempotentAddrBase = 1024'({64'h2_0000, 64'h1000});
+  cfg.NonIdempotentLength = 1024'({ariane_soc::DRAMBase - 64'h2_0000, 64'hF000});
   return build_config_pkg::build_config(cfg);
 endfunction
 
@@ -387,10 +391,11 @@ axi_xbar_intf #(
 // ---------------
 // Debug Module
 // ---------------
+logic dmi_rst_n; // DTM reset: synchronous clear for the DM response queue
 dmi_jtag i_dmi_jtag (
     .clk_i                ( clk                  ),
     .rst_ni               ( rst_n                ),
-    .dmi_rst_no           (                      ), // keep open
+    .dmi_rst_no           ( dmi_rst_n            ),
     .testmode_i           ( test_en              ),
     .dmi_req_valid_o      ( debug_req_valid      ),
     .dmi_req_ready_i      ( debug_req_ready      ),
@@ -435,6 +440,10 @@ dm_top #(
     .clk_i            ( clk               ),
     .rst_ni           ( rst_n             ), // PoR
     .testmode_i       ( test_en           ),
+    .next_dm_addr_i   ( '0                ), // no next debug module
+    .ndmreset_ack_i   ( ndmreset          ),
+    .master_r_err_i   ( '0                ),
+    .master_r_other_err_i ( '0            ),
     .ndmreset_o       ( ndmreset          ),
     .dmactive_o       ( dmactive          ), // active debug session
     .debug_req_o      ( debug_req_irq     ),
@@ -454,7 +463,7 @@ dm_top #(
     .master_gnt_i     ( dm_master_gnt     ),
     .master_r_valid_i ( dm_master_r_valid ),
     .master_r_rdata_i ( dm_master_r_rdata ),
-    .dmi_rst_ni       ( rst_n             ),
+    .dmi_rst_ni       ( dmi_rst_n         ),
     .dmi_req_valid_i  ( debug_req_valid   ),
     .dmi_req_ready_o  ( debug_req_ready   ),
     .dmi_req_i        ( debug_req         ),
@@ -1373,10 +1382,14 @@ assign clk_200MHz_ref = ddr_clock_out;
 `endif
 
 `ifdef KINTEX7
-fan_ctrl i_fan_ctrl (
+logic [11:0] device_temp; 
+fan_ctrl_temp #(
+  .CLK_FREQ_HZ (50_000_000)
+)
+i_fan_ctrl (
     .clk_i         ( clk        ),
     .rst_ni        ( ndmreset_n ),
-    .pwm_setting_i ( '1         ),
+    .temp_code_i   (device_temp),
     .fan_pwm_o     ( fan_pwm    )
 );
 
@@ -1446,7 +1459,7 @@ xlnx_mig_7_ddr3 i_ddr (
     .s_axi_rlast,
     .s_axi_rvalid,
     .init_calib_complete (            ), // keep open
-    .device_temp         (            ), // keep open
+    .device_temp         ( device_temp ), 
     .sys_rst             ( cpu_resetn )
 );
 `elsif VC707

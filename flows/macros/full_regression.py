@@ -38,6 +38,8 @@ does; they are always run, even when jobs failed.
 import contextlib
 import os
 import random
+import re
+import select
 import socket
 import subprocess
 import tempfile
@@ -184,10 +186,12 @@ TARGETS = [
 #   base_rv32_ma_fetch, base_rv64_ma_fetch  every target built with GCC (the
 #                  test does not build with LLVM)
 #   base_csr       every target without RVH (base_rv64_h holds the RVH variant)
+#   base_rv64_aes_issue  superscalar RV64 with ZKN
 #   base_zicbom    RVZiCbom, RVS and RVU
 #   base_zicbom_h  RVZiCbom and RVH
 #   base_rv64_s    RVS on RV64
 #   base_rv64_h    RVH
+#   base_rv64_zkn  ZKN on RV64
 #   base_rv64_h_pmp  RVH and PMP entries
 #   base_rv64_h_hpm  RVH and PerfCounterEn (the test reads the DTLB miss counter)
 #   base_rv32_hpm  RV32 Zihpm and PerfCounterEn (the test reads the user HPM shadows)
@@ -230,6 +234,7 @@ TESTLISTS = {
         "base_zicbom",
         "dcache_wt",
         "base_le",
+        "base_rv64_zkn",
     ],
     "fpga_linux_cv32a6": [
         "base_rv32_p",
@@ -366,6 +371,7 @@ TESTLISTS = {
         "base_rv64_ma_fetch",
         "base_rv64_fp_p",
         "base_rv64_v",
+        "base_rv64_aes_issue",
         "base_pmp",
         "base_rv64_pmp",
         "base_rv64_pmp_tval",
@@ -377,6 +383,7 @@ TESTLISTS = {
         "base_le",
         "base_zicbom",
         "dcache_wb",
+        "base_rv64_zkn",
     ],
     "summit_titlis": [
         "base_rv32_p",
@@ -604,6 +611,7 @@ TESTLISTS = {
         "base_le",
         "dcache_ecc",
         "testlist_sdtrig",
+        "base_rv64_zkn",
     ],
     "summit_barredesecrins": [
         "base_rv64_p",
@@ -629,6 +637,7 @@ TESTLISTS = {
         "base_rv64_be_mmu",
         "base_obi",
         "testlist_sdtrig",
+        "base_rv64_zkn",
     ],
 }
 
@@ -740,6 +749,10 @@ SYNTH = "synth"
 VIVADO = "vivado"
 QUARTUS = "quartus"
 
+# Longest wait, in seconds, for a board held by another run
+# (overridden by $BENCH_LOCK_TIMEOUT)
+BENCH_LOCK_TIMEOUT = 1800
+
 # Time given to the SSH tunnel to the bench to come up
 BENCH_TUNNEL_TIMEOUT = 30
 
@@ -759,14 +772,90 @@ def board_pool(board, target):
     while two targets on one board still wait for each other.
 
     It serialises the jobs of one run only: two pipelines on the same
-    board are kept apart by the resource_group of the CI job.
+    board are kept apart by the lock bench_lock().
     """
     cable = bench(target, "HW_TARGET")
     return f"board:{board.value}:{cable}" if cable else f"board:{board.value}"
 
 
 @contextlib.contextmanager
-def bench_tunnel(target):
+def bench_lock(bench_ssh, pool):
+    """
+    Exclusive use of the board of 'pool' while the 'with' block runs, held
+    on the bench PC: an SSH session runs flock on a lock file of the bench
+    named after the board and keeps it until the block ends.
+
+    Every run reaching the bench takes the same lock, whatever the machine
+    it runs on, so two runs never program or boot a board at the same time:
+    the second one waits, at most '$BENCH_LOCK_TIMEOUT' seconds. The bench
+    releases the lock when the session ends, also when the job is killed.
+
+    The lock files are in '$BENCH_LOCK_DIR' of the bench (default /tmp). To
+    hold a board by hand, keep this open while working on it:
+
+        ssh user@bench-pc 'flock /tmp/cva6-board-<board>-<cable>.lock -c "echo LOCKED; cat"'
+    """
+    lock_dir = os.environ.get("BENCH_LOCK_DIR", "/tmp")
+    path = f"{lock_dir}/cva6-{re.sub(r'[^A-Za-z0-9._-]','-',pool)}.lock"
+    timeout = int(os.environ.get("BENCH_LOCK_TIMEOUT", BENCH_LOCK_TIMEOUT))
+    with tempfile.TemporaryFile(mode="w+") as errors:
+        proc = subprocess.Popen(
+            [
+                "ssh",
+                "-T",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ServerAliveInterval=30",
+                "-o",
+                "StrictHostKeyChecking=accept-new",
+                bench_ssh,
+                f"flock -w {timeout} {path} -c 'echo LOCKED; cat'",
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=errors,
+            text=True,
+        )
+        try:
+            waiting = False
+            while True:
+                ready, _, _ = select.select([proc.stdout], [], [], 5)
+                if not ready:
+                    if not waiting:
+                        print(f"INFO: cook {pool} busy, waiting for it", flush=True)
+                        waiting = True
+                    continue
+                line = proc.stdout.readline()
+                if line.strip() == "LOCKED":
+                    break
+                if not line:
+                    proc.wait()
+                    errors.seek(0)
+                    raise JobFailure(
+                        f"{pool} not obtained on the {bench_ssh} (busy for more "
+                        f"than {timeout}s, or SSH failed) {errors.read().strip()}"
+                    )
+            yield
+        finally:
+            # End of stdin: cat returns, flock releases the board
+            with contextlib.suppress(OSError):
+                proc.stdin.close()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+
+def _port_in_use(port):
+    "Whether something listens on the local TCP 'port'"
+    with socket.socket() as sock:
+        return sock.connect_ex(("127.0.0.1", port)) == 0
+
+
+@contextlib.contextmanager
+def bench_tunnel(target, pool):
     """
     SSH tunnel to the bench PC holding the board of 'target', open for the
     duration of the 'with' block only, and closed whatever happens in it.
@@ -781,6 +870,9 @@ def bench_tunnel(target):
     ports '$BENCH_LOCAL_JTAG_PORT_<TARGET>' and '$BENCH_LOCAL_UART_PORT_<TARGET>',
     different for each target: the tunnels of two boards booting at the same time are
     open together. The SSH key is the one of the account running the flows.
+
+    The board ('pool', see board_pool()) is locked on the bench PC before
+    the tunnel opens and released after it close (see bench_lock())
     """
     bench_ssh = os.environ.get("BENCH_SSH")
     if not bench_ssh:
@@ -806,11 +898,22 @@ def bench_tunnel(target):
     uart = ports["BENCH_LOCAL_UART_PORT"]
     # ssh errors go to a file rather than a pipe: a pipe nobody reads while
     # the tunnel is up could fill and block ssh
-    with tempfile.TemporaryFile(mode="w+") as errors:
+    with bench_lock(bench_ssh, pool), tempfile.TemporaryFile(mode="w+") as errors:
+        # The local ports must be free: if they are taken, wait up to 30 s
+        # (the tunnel of the previous run may still be closing), then stop
+        # with an error instead of using someone else's tunnel
+        deadline = time.monotonic() + BENCH_TUNNEL_TIMEOUT
+        while busy := [port for port in (jtag, uart) if _port_in_use(int(port))]:
+            if time.monotonic() > deadline:
+                raise JobFailure(
+                    f"local port(s) {', '.join(busy)} of {target} still in use: "
+                    "another tunnel to the bench is open on this machine"
+                )
+            time.sleep(1)
         proc = subprocess.Popen(
             [
                 "ssh",
-                "-N",
+                "-T",
                 "-o",
                 "BatchMode=yes",
                 "-o",
@@ -824,8 +927,9 @@ def bench_tunnel(target):
                 "-L",
                 f"{uart}:localhost:{remote_uart}",
                 bench_ssh,
+                "cat > /dev/null",
             ],
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=errors,
         )
@@ -848,8 +952,15 @@ def bench_tunnel(target):
                         pending.pop(0)
                         continue
                 time.sleep(0.5)
+            if proc.poll() is not None:
+                errors.seek(0)
+                raise JobFailure(
+                    f"SSH tunnel to {bench_ssh} failed {errors.read().strip()}"
+                )
             yield f"localhost:{jtag}", f"socket://localhost:{uart}"
         finally:
+            with contextlib.suppress(OSError):
+                proc.stdin.close()
             proc.terminate()
             try:
                 proc.wait(timeout=5)
@@ -1062,7 +1173,7 @@ def _job_fpga_boot(target, board, quiet):
     tunnel = (
         contextlib.nullcontext((None, bench(target, "UART_SERIAL")))
         if altera
-        else bench_tunnel(target)
+        else bench_tunnel(target, board_pool(board, target))
     )
     with tunnel as (hw_server, uart):
         if altera:

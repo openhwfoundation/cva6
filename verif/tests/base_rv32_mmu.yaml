@@ -302,6 +302,13 @@ testlist:
     <<: *common_test_config
     asm_tests: <path_var>/custom/sv32/vm_sfence_selective.S
 
+  - test: rv32_vm_speculative_fetch_fault
+    iterations: 1
+    march: rv32imc_zicsr
+    mabi: ilp32
+    <<: *common_test_config
+    asm_tests: <path_var>/custom/sv32/vm_speculative_fetch_fault.S
+
   - test: rv32_vm_mstatus_tvm_level_0_u
     iterations: 1
     march: rv32izicsr
@@ -528,3 +535,11 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/interrupt/irq_deleg_priority.S
+
+  - test: rv32_vm_shared_tlb_lookup_on_write
+    iterations: 1
+    march: rv32im_zicsr
+    mabi: ilp32
+    path_var: TESTS_PATH
+    gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles"
+    asm_tests: <path_var>/custom/sv32/vm_shared_tlb_lookup_on_write.S

@@ -9,8 +9,9 @@
 #   base_rv64_h.yaml
 #
 #   Hypervisor tests, for the cv64 targets with RVH.
-#     - hlvx_gstage and gstage_store_pt_ro: two-stage walks through VS-stage
-#       page tables mapped read-only or non-executable at the G stage.
+#     - hlvx_gstage, gstage_store_pt_ro and gstage_mxr_pt: two-stage walks
+#       through VS-stage page tables mapped read-only, non-executable or
+#       execute-only at the G stage.
 #     - htval-mtval2-warl, hgatp-mode-warl, envcfg-fiom, mret-mpv, i3317-reg-write: CSR
 #       write rules and trap causes in and around V=1.
 #     - mstatus-wpri-h: reserved mstatus fields read as zero, MPV and GVA
@@ -29,6 +30,14 @@
 #     - hlv-hsv-reserved: HLV/HLVX/HSV with a reserved rs2 or rd are illegal.
 #     - instr-guest-page-fault-port1: an instruction guest page fault keeps
 #       its cause and mtval2 on the second issue port (SuperscalarEn).
+#     - hgeip-write-cause: a write to the read-only hgeip is illegal
+#       (cause 2) also from VS-mode and VU-mode, a read there is a virtual
+#       instruction (cause 22).
+#     - vu-wfi-tw: WFI with mstatus.TW=1 is illegal (cause 2) in VU-mode,
+#       VS-mode and U-mode, and a virtual instruction (cause 22) in VU-mode
+#       with TW=0 and VS-mode with VTW=1.
+#     - virtual-instr-csr-no-write: a VS-mode CSR access that raises a
+#       virtual-instruction exception does not write the CSR.
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -51,6 +60,11 @@ testlist:
     iterations: 1
     <<: *p_test_config
     asm_tests: <path_var>/custom/hlvx_gstage/gstage_store_pt_ro.S
+
+  - test: rv64h-p-gstage-mxr-pt
+    iterations: 1
+    <<: *p_test_config
+    asm_tests: <path_var>/custom/hlvx_gstage/gstage_mxr_pt.S
 
   - test: htval-mtval2-warl
     iterations: 1
@@ -115,6 +129,11 @@ testlist:
     <<: *custom_test_config
     asm_tests: <path_var>/custom/amo/lr_guest_page_fault_rv64.S
 
+  - test: hstatus-vsbe
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/hstatus-vsbe-rv64.S
+
   - test: irq_hideleg_priority
     iterations: 1
     <<: *custom_test_config
@@ -128,7 +147,25 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/hlv-hsv-reserved-rv64.S
+  - test: ptw-fetch-hlv-stage
+    iterations: 1
+    <<: *p_test_config
+    asm_tests: <path_var>/custom/issues/ptw-fetch-hlv-stage-rv64.S
   - test: instr-guest-page-fault-port1
     iterations: 1
     <<: *p_test_config
     asm_tests: <path_var>/custom/issues/instr-guest-page-fault-port1-rv64.S
+  - test: hgeip-write-cause
+    iterations: 1
+    <<: *p_test_config
+    asm_tests: <path_var>/custom/issues/hgeip-write-cause-rv64.S
+
+  - test: vu-wfi-tw
+    iterations: 1
+    <<: *p_test_config
+    asm_tests: <path_var>/custom/issues/vu-wfi-tw-rv64.S
+
+  - test: virtual-instr-csr-no-write
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/virtual-instr-csr-no-write-rv64.S
