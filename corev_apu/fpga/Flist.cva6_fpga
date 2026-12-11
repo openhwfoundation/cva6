@@ -394,6 +394,7 @@ ${CVA6_REPO_DIR}/corev_apu/instr_tracing/rv_encapsulator-main/src/rtl/encapsulat
 ${CVA6_REPO_DIR}/corev_apu/fpga/src/ariane_peripherals_xilinx.sv
 ${CVA6_REPO_DIR}/corev_apu/fpga/src/ariane_xilinx.sv
 ${CVA6_REPO_DIR}/corev_apu/fpga/src/fan_ctrl.sv
+${CVA6_REPO_DIR}/corev_apu/fpga/src/fan_temp_ctrl.sv
 ${CVA6_REPO_DIR}/corev_apu/fpga/src/ariane-ethernet/axis_gmii_rx.sv
 ${CVA6_REPO_DIR}/corev_apu/fpga/src/ariane-ethernet/axis_gmii_tx.sv
 ${CVA6_REPO_DIR}/corev_apu/fpga/src/ariane-ethernet/dualmem_widen8.sv

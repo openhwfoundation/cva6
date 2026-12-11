@@ -111,6 +111,7 @@ package ariane_pkg;
     | riscv::SSTATUS_SPIE
     | riscv::SSTATUS_UBE
     | riscv::SSTATUS_SPP
+    | riscv::SSTATUS_VS
     | riscv::SSTATUS_FS
     | riscv::SSTATUS_XS
     | riscv::SSTATUS_SUM
@@ -124,6 +125,7 @@ package ariane_pkg;
   localparam logic [63:0] SMODE_STATUS_WRITE_MASK = riscv::SSTATUS_SIE
                                                     | riscv::SSTATUS_SPIE
                                                     | riscv::SSTATUS_SPP
+                                                    | riscv::SSTATUS_VS
                                                     | riscv::SSTATUS_FS
                                                     | riscv::SSTATUS_SUM
                                                     | riscv::SSTATUS_MXR;
