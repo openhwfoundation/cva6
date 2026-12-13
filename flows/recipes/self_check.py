@@ -36,7 +36,6 @@ VERSION_COMMANDS = {
     "xrun": (["xrun", "-version"], None),
     "vsim": (["vsim", "-version"], None),
     "verilator": (["verilator", "--version"], None),
-    "slang": (["slang", "--version"], None),
     "dc_shell": (["dc_shell", "-v"], r"version"),
     "yosys": (["yosys", "-V"], None),
     "vivado": (["vivado", "-version"], None),
@@ -154,7 +153,6 @@ def self_check(
         ("vlog", "Questa/ModelSim - Verilog compiler"),
         ("vopt", "Questa/ModelSim - Optimizer"),
         ("verilator", "Verilator - open-source simulator, TestHarness and RTL lint"),
-        ("slang", "slang - SystemVerilog compiler, RTL lint (else pyslang)"),
         ("dc_shell", "Design Compiler - Synopsys synthesis"),
         ("yosys", "Yosys - open-source synthesis, with its slang plugin"),
         ("pt_shell", "PrimeTime - Synopsys STA"),
@@ -211,20 +209,18 @@ def self_check(
             else:
                 report.success(f"verilator: version {expected}, as expected")
 
-    # rtl-lint falls back on the pyslang module when the slang binary is
-    # not installed: only both missing leaves the lint without slang
-    if "slang" not in found:
-        try:
-            import pyslang  # pylint: disable=import-outside-toplevel
+    # rtl-lint runs slang through the pyslang module only
+    try:
+        import pyslang  # pylint: disable=import-outside-toplevel
 
-            report.success(
-                f"pyslang {getattr(pyslang, '__version__', '')}: replaces slang for rtl-lint"
-            )
-        except ImportError:
-            report.warning(
-                "pyslang: Not found either, rtl-lint cannot run "
-                "(pip3 install -r flows/requirements.txt)"
-            )
+        report.success(
+            f"pyslang {getattr(pyslang, '__version__', '')}: slang of rtl-lint"
+        )
+    except ImportError:
+        report.warning(
+            "pyslang: Not found, rtl-lint cannot run "
+            "(pip3 install -r flows/requirements.txt)"
+        )
 
     # yosys-synth reads the SystemVerilog through the slang plugin, which a
     # plain Yosys build does not carry

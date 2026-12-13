@@ -40,6 +40,22 @@
 # tohost = 21 (TESTNUM 21) is the defect: probe 2 took a LOAD_GUEST_PAGE_FAULT.
 # Any other trap reports its own mcause as tohost.
 #
+# Probes 3 to 6 check the X bit on a DTLB hit. HLVX needs execute
+# permission at both stages, so an HLVX that hits a DTLB entry filled by
+# an HLV must still fault when either leaf has X=0:
+#   GVA_NX  : VS-stage leaf V R W A D (X=0), G-stage leaf executable
+#   probe 3 : hlv.d   t1, (GVA_NX)   -- readable, fills the DTLB
+#   probe 4 : hlvx.hu t2, (GVA_NX)   -- load page fault (13)
+#   GVA_GNX : VS-stage leaf executable, G-stage leaf V R W U A D (X=0)
+#   probe 5 : hlv.d   t1, (GVA_GNX)  -- readable, fills the DTLB
+#   probe 6 : hlvx.hu t2, (GVA_GNX)  -- load guest-page fault (21)
+#   GVA_BNX : X=0 at both stages; the VS-stage fault has priority
+#   probe 7 : hlv.d   t1, (GVA_BNX)  -- readable, fills the DTLB
+#   probe 8 : hlvx.hu t2, (GVA_BNX)  -- load page fault (13)
+# Both faults must report mstatus.GVA = 1. mtval is not checked: base_rv64_h
+# also runs on targets without TvalEn.
+# tohost = 4, 6 or 8 (TESTNUM) means that probe did not trap.
+#
 
 #include "riscv_test.h"
 #include "test_macros.h"
@@ -57,10 +73,17 @@
 #define CAUSE_LOAD_GUEST_PAGE_FAULT 21
 
 #define GVA_TARGET   0x1000
+#define GVA_NX       0x2000
+#define GVA_GNX      0x3000
+#define GVA_BNX      0x4000
 #define TARGET_VALUE 0x00c0ffee0badf00d
+#define GNX_VALUE    0x0123456789abcdef
 
 /* Ordinary G-stage leaf: identity, executable. */
 #define G_LEAF     (PTE_V | PTE_R | PTE_W | PTE_X | PTE_U | PTE_A | PTE_D)
+
+/* G-stage leaf without execute permission. */
+#define G_LEAF_NX  (PTE_V | PTE_R | PTE_W | PTE_U | PTE_A | PTE_D)
 
 /* G-stage leaf for the pages that HOLD the VS-stage page tables. */
 #ifdef GSTAGE_PT_EXEC
@@ -72,12 +95,15 @@
 /* VS-stage leaf: readable AND executable, so HLVX is legal at the VS stage. */
 #define VS_LEAF    (PTE_V | PTE_R | PTE_W | PTE_X | PTE_A | PTE_D)
 
-/* Map the 4 KiB page holding \sym in g_l0 with G_LEAF_PT (X=0 by default). */
-.macro GMAP_PT sym
+/* VS-stage leaf without execute permission. */
+#define VS_LEAF_NX (PTE_V | PTE_R | PTE_W | PTE_A | PTE_D)
+
+/* Map the 4 KiB page holding \sym in g_l0 with \perm (G_LEAF_PT by default). */
+.macro GMAP_PT sym, perm=G_LEAF_PT
   la   t0, \sym
   srli t1, t0, 12                    /* PPN of the page holding the table */
   slli t2, t1, 10
-  li   t3, G_LEAF_PT
+  li   t3, \perm
   or   t2, t2, t3                    /* the PTE */
   li   t3, (DRAM_BASE >> 12)
   sub  t1, t1, t3                    /* page index within the mapped 2 MiB */
@@ -130,6 +156,7 @@ RVTEST_CODE_BEGIN
   GMAP_PT vs_root
   GMAP_PT vs_l1
   GMAP_PT vs_l0
+  GMAP_PT gnx_page, G_LEAF_NX
 
   # ---- G-stage upper levels: g_root[GPA[40:30]] -> g_l1[GPA[29:21]] -> g_l0
   PTE_FOR g_l0, PTE_V
@@ -159,6 +186,18 @@ RVTEST_CODE_BEGIN
   PTE_FOR target_page, VS_LEAF
   la   t2, vs_l0
   sd   t0, (((GVA_TARGET >> 12) & 0x1ff) * 8)(t2)
+
+  PTE_FOR target_page, VS_LEAF_NX
+  la   t2, vs_l0
+  sd   t0, (((GVA_NX >> 12) & 0x1ff) * 8)(t2)
+
+  PTE_FOR gnx_page, VS_LEAF
+  la   t2, vs_l0
+  sd   t0, (((GVA_GNX >> 12) & 0x1ff) * 8)(t2)
+
+  PTE_FOR gnx_page, VS_LEAF_NX
+  la   t2, vs_l0
+  sd   t0, (((GVA_BNX >> 12) & 0x1ff) * 8)(t2)
 
   # ---- turn translation on
   la   t0, g_root
@@ -209,6 +248,61 @@ RVTEST_CODE_BEGIN
   hlvx.hu t2, (a0)
   li   t0, (TARGET_VALUE & 0xffff)
   bne  t2, t0, fail
+
+  # ==================================================================
+  # probes 3 and 4: X=0 at the VS stage. The HLV retires and leaves the
+  # translation in the DTLB; the HLVX hits it and must take a load page
+  # fault. The handler checks the fault, sets a1 and skips the HLVX.
+  # ==================================================================
+  li   TESTNUM, 3
+  li   a0, GVA_NX
+  hlv.d t1, (a0)
+  li   t0, TARGET_VALUE
+  bne  t1, t0, fail
+
+  li   TESTNUM, 4
+  li   a1, 0
+  li   a2, CAUSE_LOAD_PAGE_FAULT
+  hlvx.hu t2, (a0)
+  li   t0, 1
+  bne  a1, t0, fail
+
+  # ==================================================================
+  # probes 5 and 6: X=0 at the G stage, same sequence; the HLVX must
+  # take a load guest-page fault.
+  # ==================================================================
+  li   TESTNUM, 5
+  li   a2, 0
+  li   a0, GVA_GNX
+  hlv.d t1, (a0)
+  li   t0, GNX_VALUE
+  bne  t1, t0, fail
+
+  li   TESTNUM, 6
+  li   a1, 0
+  li   a2, CAUSE_LOAD_GUEST_PAGE_FAULT
+  hlvx.hu t2, (a0)
+  li   t0, 1
+  bne  a1, t0, fail
+
+  # ==================================================================
+  # probes 7 and 8: X=0 at both stages. The VS-stage fault has priority
+  # over the G-stage one, so the HLVX must take a load page fault.
+  # ==================================================================
+  li   TESTNUM, 7
+  li   a2, 0
+  li   a0, GVA_BNX
+  hlv.d t1, (a0)
+  li   t0, GNX_VALUE
+  bne  t1, t0, fail
+
+  li   TESTNUM, 8
+  li   a1, 0
+  li   a2, CAUSE_LOAD_PAGE_FAULT
+  hlvx.hu t2, (a0)
+  li   t0, 1
+  bne  a1, t0, fail
+  li   a2, 0
   j    pass
 
   TEST_PASSFAIL
@@ -217,6 +311,7 @@ RVTEST_CODE_BEGIN
   .global mtvec_handler
 mtvec_handler:
   csrr t5, mcause
+  bnez a2, 2f                        /* probes 4 and 6: expected fault */
   li   t6, 2
   bne  TESTNUM, t6, 1f
   li   t6, CAUSE_LOAD_GUEST_PAGE_FAULT
@@ -226,6 +321,17 @@ mtvec_handler:
 1:
   mv   TESTNUM, t5                   /* anything else: report the cause */
   j    fail
+2:
+  bne  t5, a2, 1b                    /* cause a2 and mstatus.GVA */
+  csrr t6, mstatus
+  srli t6, t6, 38
+  andi t6, t6, 1
+  beqz t6, 1b
+  li   a1, 1
+  csrr t6, mepc
+  addi t6, t6, 4
+  csrw mepc, t6
+  mret
 
 RVTEST_CODE_END
 
@@ -248,5 +354,9 @@ g_l0:    .fill 512, 8, 0
 .align 12
 target_page:
   .dword TARGET_VALUE
+  .fill 511, 8, 0
+.align 12
+gnx_page:
+  .dword GNX_VALUE
   .fill 511, 8, 0
 RVTEST_DATA_END
