@@ -15,6 +15,7 @@
 `include "ypb_types.svh"
 `include "rvfi_types.svh"
 `include "cvxif_types.svh"
+`include "bp_types.svh"
 
 module cva6_pipeline
   import ariane_pkg::*;
@@ -56,7 +57,6 @@ module cva6_pipeline
 
     // DCLS
     parameter type regfile_inputs_t = logic,
-    parameter type bht_inputs_t = logic,
     parameter type dcls_common_modules_ctrl_t = logic,
     parameter type dcls_common_modules_data_t = logic
 
@@ -181,25 +181,26 @@ module cva6_pipeline
   };
 
   localparam type fetch_arsp_t = struct packed {
-    exception_t              fetch_exception;  // exception occurred during fetch
-    logic                    fetch_valid;      // address translation valid
-    logic [CVA6Cfg.PLEN-1:0] fetch_paddr;      // physical address in
+    exception_t              fetch_exception;   // exception occurred during fetch
+    logic                    fetch_valid;       // address translation valid
+    logic [CVA6Cfg.PLEN-1:0] fetch_paddr;       // physical address in
+    // The translation will be valid in the next cycle: the ITLB is filled
+    // in this one, the same request presented again hits
+    logic                    fetch_valid_next;
   };
 
   // branchpredict scoreboard entry
   // this is the struct which we will inject into the pipeline to guide the various
   // units towards the correct branch decision and resolve
-  localparam type branchpredict_sbe_t = struct packed {
-    logic                    valid;            // valid control flow prediction
-    cf_t                     cf;               // type of control flow prediction
-    logic [CVA6Cfg.VLEN-1:0] predict_address;  // target address at which to jump, or not
-  };
+  localparam type branchpredict_sbe_t = `BRANCHPREDICT_SBE_T(CVA6Cfg);
 
   // IF/ID Stage
   // store the decompressed instruction
   localparam type fetch_entry_t = struct packed {
     logic [CVA6Cfg.VLEN-1:0] address;  // the address of the instructions from below
     logic [31:0] instruction;  // instruction word
+    // size of the instruction in memory, in fragments minus one
+    logic [CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] fragsize_m1;
     branchpredict_sbe_t     branch_predict; // this field contains branch prediction information regarding the forward branch path
     exception_t             ex;             // this field contains exceptions which might have happened earlier, e.g.: fetch exceptions
   };
@@ -230,8 +231,10 @@ module cva6_pipeline
     logic use_pc;  // set if we need to use the PC as operand a, PC from exception
     exception_t ex;  // exception has occurred
     branchpredict_sbe_t bp;  // branch predict scoreboard data structure
-    logic                     is_compressed; // signals a compressed instructions, we need this information at the commit stage if
-                                             // we want jump accordingly e.g.: +4, +2
+    logic is_compressed;  // decoded from a compressed instruction (tval, tinst, RVFI)
+    // size of the instruction in memory, in fragments minus one: gives the
+    // address of the next instruction, whatever the decoders made of it
+    logic [CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] fragsize_m1;
     logic is_macro_instr;  // is an instruction executed as predefined sequence of instructions called macro definition
     logic is_last_macro_instr;  // is last decoded 32bit instruction of macro definition
     logic is_double_rd_macro_instr;  // is double move decoded 32bit instruction of macro definition
@@ -248,14 +251,13 @@ module cva6_pipeline
   // this is the struct we get back from ex stage and we will use it to update
   // all the necessary data structures
   // bp_resolve_t
-  localparam type bp_resolve_t = struct packed {
-    logic                    valid;           // prediction with all its values is valid
-    logic [CVA6Cfg.VLEN-1:0] pc;              // PC of predict or mis-predict
-    logic [CVA6Cfg.VLEN-1:0] target_address;  // target address at which to jump, or not
-    logic                    is_mispredict;   // set if this was a mis-predict
-    logic                    is_taken;        // branch is taken
-    cf_t                     cf_type;         // Type of control flow change
-  };
+  localparam type bp_resolve_t = `BP_RESOLVE_T(CVA6Cfg);
+
+  // Inputs and outputs of the prediction of the frontend; the same types
+  // are built in cva6_top for the prediction common to the two cores of a
+  // DCLS (DclsCommonBP)
+  localparam type bp_inputs_t = `BP_INPUTS_T(CVA6Cfg, bp_resolve_t);
+  localparam type bp_outputs_t = `BP_OUTPUTS_T(CVA6Cfg, branchpredict_sbe_t);
 
   // All information needed to determine whether we need to associate an interrupt
   // with the corresponding instruction or not.
@@ -362,7 +364,7 @@ module cva6_pipeline
   alu_bypass_t alu_bypass_id_ex;
   logic [CVA6Cfg.VLEN-1:0] pc_id_ex;
   logic zcmt_id_ex;
-  logic is_compressed_instr_id_ex;
+  logic [CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] instr_fragsize_m1_id_ex;
   logic [CVA6Cfg.NrIssuePorts-1:0][31:0] tinst_ex;
   // fixed latency units
   logic flu_ready_ex_id;
@@ -571,51 +573,64 @@ CVA6Cfg.NrCommitPorts
   // --------------
   // Frontend
   // --------------
-  bht_inputs_t bht_to_common;
-  bht_prediction_t [CVA6Cfg.INSTR_PER_FETCH-1:0] bht_from_common;
+  // With DclsCommonBP the prediction of the frontend is the one common to
+  // the two cores of the DCLS
+  bp_inputs_t bp_to_common;
+  bp_outputs_t bp_from_common;
 
   frontend #(
       .CVA6Cfg(CVA6Cfg),
+      .exception_t(exception_t),
+      .branchpredict_sbe_t(branchpredict_sbe_t),
       .bp_resolve_t(bp_resolve_t),
       .fetch_entry_t(fetch_entry_t),
       .fetch_areq_t(fetch_areq_t),
       .fetch_arsp_t(fetch_arsp_t),
       .ypb_fetch_req_t(ypb_fetch_req_t),
       .ypb_fetch_rsp_t(ypb_fetch_rsp_t),
-      .bht_inputs_t(bht_inputs_t)
+      .bp_inputs_t(bp_inputs_t),
+      .bp_outputs_t(bp_outputs_t)
   ) i_frontend (
       .clk_i,
       .rst_ni,
-      .boot_addr_i           (boot_addr_i[CVA6Cfg.VLEN-1:0]),
-      .flush_bp_i            ((CVA6Cfg.RVU || CVA6Cfg.RVS) ? flush_ctrl_bp : 1'b0),
-      .flush_i               (flush_ctrl_if),
-      .halt_i                (halt_ctrl),
-      .halt_frontend_i       (halt_frontend_ctrl),
-      .set_pc_commit_i       (set_pc_ctrl_pcgen),
-      .pc_commit_i           (pc_commit),
-      .ex_valid_i            (ex_commit.valid),
-      .resolved_branch_i     (resolved_branch),
-      .eret_i                (eret),
-      .epc_i                 (epc_commit_pcgen),
-      .trap_vector_base_i    (trap_vector_base_commit_pcgen),
-      .set_debug_pc_i        (set_debug_pc),
-      .debug_mode_i          (debug_mode),
-      .areq_o                (fetch_areq_frontend_ex),
-      .arsp_i                (fetch_arsp_ex_frontend),
-      .ypb_fetch_req_o       (ypb_fetch_req_o),
-      .ypb_fetch_rsp_i       (ypb_fetch_rsp_i),
-      .fetch_entry_o         (fetch_entry_if_id),
-      .fetch_entry_valid_o   (fetch_valid_if_id),
-      .fetch_entry_ready_i   (fetch_ready_id_if),
-      .dcls_common_bht_data_i(bht_from_common),
-      .dcls_common_bht_ctrl_o(bht_to_common)
+      .boot_addr_i        (boot_addr_i[CVA6Cfg.VLEN-1:0]),
+      .flush_bp_i         ((CVA6Cfg.RVU || CVA6Cfg.RVS) ? flush_ctrl_bp : 1'b0),
+      .flush_i            (flush_ctrl_if),
+      .halt_i             (halt_ctrl),
+      .halt_frontend_i    (halt_frontend_ctrl),
+      .set_pc_commit_i    (set_pc_ctrl_pcgen),
+      .pc_commit_i        (pc_commit),
+      .ex_valid_i         (ex_commit.valid),
+      .resolved_branch_i  (resolved_branch),
+      .eret_i             (eret),
+      .epc_i              (epc_commit_pcgen),
+      .trap_vector_base_i (trap_vector_base_commit_pcgen),
+      .set_debug_pc_i     (set_debug_pc),
+      .debug_mode_i       (debug_mode),
+      .priv_lvl_i         (priv_lvl),
+      .v_i                (v),
+      .pmpcfg_i           (pmpcfg),
+      .pmpaddr_i          (pmpaddr),
+      .areq_o             (fetch_areq_frontend_ex),
+      .arsp_i             (fetch_arsp_ex_frontend),
+      .ypb_fetch_req_o    (ypb_fetch_req_o),
+      .ypb_fetch_rsp_i    (ypb_fetch_rsp_i),
+      .fetch_entry_o      (fetch_entry_if_id),
+      .fetch_entry_valid_o(fetch_valid_if_id),
+      .fetch_entry_ready_i(fetch_ready_id_if),
+      .dcls_common_bp_i   (bp_from_common),
+      .dcls_common_bp_o   (bp_to_common)
   );
 
-  if (CVA6Cfg.DclsEn & CVA6Cfg.DclsCommonBHT) begin
-    assign bht_from_common = dcls_from_common_i.bht_prediction;
-    assign dcls_to_common_o.bht_inputs = bht_to_common;
-  end else begin
-    assign bht_from_common = '0;
+  if (CVA6Cfg.DclsEn & CVA6Cfg.DclsCommonBP) begin : gen_dcls_common_bp
+    // The types of cva6_top have the same layout (bp_types.svh) but are
+    // distinct types: assigned through a bit vector of the same width
+    logic [$bits(bp_inputs_t)-1:0] bp_to_common_bits;
+    assign bp_to_common_bits = bp_to_common;
+    assign bp_from_common = bp_outputs_t'(dcls_from_common_i.bp_outputs);
+    assign dcls_to_common_o.bp_inputs = bp_to_common_bits;
+  end else begin : gen_no_dcls_common_bp
+    assign bp_from_common = '0;
   end
 
   // ---------
@@ -778,7 +793,7 @@ CVA6Cfg.NrCommitPorts
       .alu_bypass_o            (alu_bypass_id_ex),
       .pc_o                    (pc_id_ex),
       .is_zcmt_o               (zcmt_id_ex),
-      .is_compressed_instr_o   (is_compressed_instr_id_ex),
+      .instr_fragsize_m1_o     (instr_fragsize_m1_id_ex),
       .tinst_o                 (tinst_ex),
       // fixed latency unit ready
       .flu_ready_i             (flu_ready_ex_id),
@@ -886,7 +901,7 @@ CVA6Cfg.NrCommitPorts
       .alu_bypass_i(alu_bypass_id_ex),
       .pc_i(pc_id_ex),
       .is_zcmt_i(zcmt_id_ex),
-      .is_compressed_instr_i(is_compressed_instr_id_ex),
+      .instr_fragsize_m1_i(instr_fragsize_m1_id_ex),
       .tinst_i(tinst_ex),
       // fixed latency units
       .flu_result_o(flu_result_ex_id),
