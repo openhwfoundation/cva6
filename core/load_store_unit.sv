@@ -658,11 +658,9 @@ module load_store_unit
   // 12 bit are the same anyway
   // and we can always generate the byte enable from the address at hand
 
-  if (CVA6Cfg.IS_XLEN64) begin : gen_8b_be
-    assign be_i = be_gen(vaddr_i[2:0], extract_transfer_size(fu_data_i.operation));
-  end else begin : gen_4b_be
-    assign be_i = be_gen_32(vaddr_i[1:0], extract_transfer_size(fu_data_i.operation));
-  end
+  assign be_i = be_gen(
+      vaddr_i[$clog2(CVA6Cfg.XLEN/8)-1:0], extract_transfer_size(fu_data_i.operation)
+  );
 
   // ------------------------
   // Misaligned Exception
