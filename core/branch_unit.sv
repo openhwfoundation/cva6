@@ -33,8 +33,8 @@ module branch_unit #(
     input logic [CVA6Cfg.VLEN-1:0] pc_i,
     // Is zcmt instruction - ISSUE_STAGE
     input logic is_zcmt_i,
-    // Instruction is compressed - ISSUE_STAGE
-    input logic is_compressed_instr_i,
+    // Size of the instruction in memory, in fragments minus one - ISSUE_STAGE
+    input logic [CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] instr_fragsize_m1_i,
     // Branch unit instruction is valid - ISSUE_STAGE
     input logic branch_valid_i,
     // ALU branch compare result - ALU
@@ -68,7 +68,7 @@ module branch_unit #(
     resolved_branch_o.cf_type = branch_predict_i.cf;
     // calculate next PC, depending on whether the instruction is compressed or not this may be different
     // IMPROVEMENT: We already calculate this a couple of times, maybe re-use?
-    next_pc                          = pc_i + ((is_compressed_instr_i) ? {{CVA6Cfg.VLEN-2{1'b0}}, 2'h2} : {{CVA6Cfg.VLEN-3{1'b0}}, 3'h4});
+    next_pc = pc_i + CVA6Cfg.VLEN'(ariane_pkg::instr_bytes(CVA6Cfg, 32'(instr_fragsize_m1_i)));
     // calculate target address simple 64 bit addition
     target_address = $unsigned($signed(jump_base) + $signed(fu_data_i.imm[CVA6Cfg.VLEN-1:0]));
     // on a JALR we are supposed to reset the LSB to 0 (according to the specification)
@@ -126,7 +126,9 @@ module branch_unit #(
     else branch_exception_o.tval = '0;
     branch_exception_o.tval2 = {CVA6Cfg.GPLEN{1'b0}};
     branch_exception_o.tinst = '0;
-    branch_exception_o.gva   = CVA6Cfg.RVH ? v_i : 1'b0;
+    branch_exception_o.gva = CVA6Cfg.RVH ? v_i : 1'b0;
+
+    branch_exception_o.timing = 1'b0;
     // Only throw instruction address misaligned exception if this is indeed a `taken` conditional branch or
     // an unconditional jump
     if (!CVA6Cfg.RVC) begin
