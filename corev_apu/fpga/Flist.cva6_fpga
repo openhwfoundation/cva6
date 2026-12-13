@@ -200,6 +200,13 @@ ${CVA6_REPO_DIR}/core/frontend/bht2lvl.sv
 ${CVA6_REPO_DIR}/core/frontend/ras.sv
 ${CVA6_REPO_DIR}/core/frontend/instr_scan.sv
 ${CVA6_REPO_DIR}/core/frontend/instr_queue.sv
+${CVA6_REPO_DIR}/core/frontend/frontend_pcgen.sv
+${CVA6_REPO_DIR}/core/frontend/frontend_fetch_phys.sv
+${CVA6_REPO_DIR}/core/frontend/frontend_fetch_vipt.sv
+${CVA6_REPO_DIR}/core/frontend/frontend_bp_tables.sv
+${CVA6_REPO_DIR}/core/frontend/frontend_bp.sv
+${CVA6_REPO_DIR}/core/frontend/frontend_predictor.sv
+${CVA6_REPO_DIR}/core/frontend/frontend_dispatch.sv
 ${CVA6_REPO_DIR}/core/frontend/frontend.sv
 ${CVA6_REPO_DIR}/core/cache_subsystem/cva6_obi_adapter_subsystem.sv
 ${CVA6_REPO_DIR}/core/cache_subsystem/axi_adapter.sv
@@ -276,6 +283,7 @@ ${HPDCACHE_DIR}/rtl/src/common/macros/behav/hpdcache_sram_wmask_ecc_1rw.sv
 ${CVA6_REPO_DIR}/core/pmp/src/pmp.sv
 ${CVA6_REPO_DIR}/core/pmp/src/pmp_entry.sv
 ${CVA6_REPO_DIR}/core/pmp/src/pmp_data_if.sv
+${CVA6_REPO_DIR}/core/pmp/src/pmp_fetch_check.sv
 ${CVA6_REPO_DIR}/common/local/util/tc_sram_wrapper_cache_techno.sv
 ${CVA6_REPO_DIR}/common/local/util/sram.sv
 ${CVA6_REPO_DIR}/common/local/util/sram_cache.sv
@@ -287,7 +295,7 @@ ${CVA6_REPO_DIR}/core/dcls_comparator.sv
 ${CVA6_REPO_DIR}/core/dcls_logic.sv
 ${CVA6_REPO_DIR}/core/dcls_common.sv
 ${CVA6_REPO_DIR}/core/dcls_common_regfile.sv
-${CVA6_REPO_DIR}/core/dcls_common_bht.sv
+${CVA6_REPO_DIR}/core/dcls_common_bp.sv
 
 // APU / SoC standalone components
 ${CVA6_REPO_DIR}/core/cva6_rvfi.sv
@@ -344,6 +352,10 @@ ${CVA6_REPO_DIR}/vendor/pulp-platform/axi/src/axi_mux.sv
 ${CVA6_REPO_DIR}/vendor/pulp-platform/axi/src/axi_demux.sv
 ${CVA6_REPO_DIR}/vendor/pulp-platform/axi/src/axi_xbar.sv
 ${CVA6_REPO_DIR}/vendor/pulp-platform/common_cells/src/cdc_2phase.sv
+${CVA6_REPO_DIR}/vendor/pulp-platform/common_cells/src/cdc_2phase_clearable.sv
+${CVA6_REPO_DIR}/vendor/pulp-platform/common_cells/src/cdc_4phase.sv
+${CVA6_REPO_DIR}/vendor/pulp-platform/common_cells/src/cdc_reset_ctrlr_pkg.sv
+${CVA6_REPO_DIR}/vendor/pulp-platform/common_cells/src/cdc_reset_ctrlr.sv
 ${CVA6_REPO_DIR}/vendor/pulp-platform/common_cells/src/spill_register_flushable.sv
 ${CVA6_REPO_DIR}/vendor/pulp-platform/common_cells/src/spill_register.sv
 ${CVA6_REPO_DIR}/vendor/pulp-platform/common_cells/src/deprecated/fifo_v1.sv
@@ -382,6 +394,7 @@ ${CVA6_REPO_DIR}/corev_apu/instr_tracing/rv_encapsulator-main/src/rtl/encapsulat
 ${CVA6_REPO_DIR}/corev_apu/fpga/src/ariane_peripherals_xilinx.sv
 ${CVA6_REPO_DIR}/corev_apu/fpga/src/ariane_xilinx.sv
 ${CVA6_REPO_DIR}/corev_apu/fpga/src/fan_ctrl.sv
+${CVA6_REPO_DIR}/corev_apu/fpga/src/fan_temp_ctrl.sv
 ${CVA6_REPO_DIR}/corev_apu/fpga/src/ariane-ethernet/axis_gmii_rx.sv
 ${CVA6_REPO_DIR}/corev_apu/fpga/src/ariane-ethernet/axis_gmii_tx.sv
 ${CVA6_REPO_DIR}/corev_apu/fpga/src/ariane-ethernet/dualmem_widen8.sv

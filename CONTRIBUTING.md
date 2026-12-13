@@ -82,19 +82,19 @@ it is essential to include appropriate copyright and license headers in individu
 
 When contributing, please adhere to these rules:
 - **Add headers**: Include a copyright and license header in all new files, as well as in updated files that currently lack one.
-- **Do not alter licenses**: Never change an existing license (for instance, changing Solderpad 0.51 to another license).
+- **Do not alter licenses**: Do not change an existing license in files (for instance, Solderpad to another license) or a license version (for instance, Solderpad 0.51 to 2.1).
 - **Preserve copyright history**: Do not remove or replace existing copyright owners.
 - You may add additional copyright owners (typically your company or university) when you contribute significant changes, such as a major feature or a substantial performance increase.
 - In the copyright line, specify the year when the copyright was added with the `20xx` format. Do not update this year for subsequent modifications.
 
-Note: The copyright owner of your work is legally your employer or university in most contexts.
+The copyright owner of your work is legally your employer or university in most contexts.
 
 Here is a Solderpad 0.51 file header, wrapped to 100 characters according to lowRISC SystemVerilog coding style:
 
 ```
 // Copyright [year] [name of copyright owner]
 //
-// SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
+// SPDX-License-Identifier: SHL-0.51
 //
 // Copyright and related rights are licensed under the Solderpad Hardware License, Version 0.51
 // (the "License"); you may not use this file except in compliance with the License.
@@ -108,7 +108,13 @@ Here is a Solderpad 0.51 file header, wrapped to 100 characters according to low
 //   [name of the author], [their organisation] - Original Author
 ```
 
-For files governed by other licenses, you should refer to the headers recommended by the respective license promoters. Ensure that an `SPDX-License-Identifier` is included for automated parsers.
+If you do not know which version of Solderpad license to select, pick **0.51**, the project default.
+If your employer insists on using another version for new files, you can also pick 2.0 and 2.1.
+Files from different Solderpad versions (0.5, 0.51, 2.0 and 2.1) can coexist in the repository.
+
+Only copyright holders are allowed to change the license version of the files they own.
+
+For files governed by other licenses, you should refer to the headers recommended by the respective license promoters. Ensure that an `SPDX-License-Identifier` is included for automated parsers. Do not select a license that is not compatible with the licenses used in the repository (Solderpad, Apache, BSD-3-Clause).
 
 Detailed information about intellectual property and headers can be found in the [Eclipse Foundation Project Handbook](https://www.eclipse.org/projects/handbook/#ip-copyright-headers).
 

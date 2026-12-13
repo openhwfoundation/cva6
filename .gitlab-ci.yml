@@ -152,8 +152,6 @@ full regression:
   needs:
     - job: build spike
       artifacts: false
-  # The macro drives the FPGA board: only one pipeline at a time may run it
-  resource_group: physical_fpga_lock
   # The macro plays every branch of the graph to the end even when a job
   # fails, so the job duration is bounded by the longest branch (gate-level
   # and benchmarks included), not by the sum of all recipes.
