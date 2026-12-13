@@ -352,6 +352,7 @@ module load_store_unit
       assign pmp_fetch_arsp.fetch_paddr = CVA6Cfg.PLEN'(fetch_areq_i.fetch_vaddr);
     end
     assign pmp_fetch_arsp.fetch_exception = 'h0;
+    assign pmp_fetch_arsp.fetch_valid_next = 1'b0;
 
     assign itlb_miss_o = 1'b0;
     assign dtlb_miss_o = 1'b0;
@@ -376,31 +377,29 @@ module load_store_unit
   // PMP
   // ------------------
 
+  // The fetch gets the translation only: the frontend runs the PMP check
+  // of the fetch (pmp_fetch_check) after its own translation register
+  assign fetch_arsp_o = pmp_fetch_arsp;
+
   pmp_data_if #(
-      .CVA6Cfg      (CVA6Cfg),
-      .icache_areq_t(fetch_arsp_t),
-      .exception_t  (exception_t)
+      .CVA6Cfg    (CVA6Cfg),
+      .exception_t(exception_t)
   ) i_pmp_data_if (
-      .clk_i               (clk_i),
-      .rst_ni              (rst_ni),
-      .icache_areq_i       (pmp_fetch_arsp),
-      .icache_areq_o       (fetch_arsp_o),
-      .icache_fetch_vaddr_i(fetch_areq_i.fetch_vaddr),
-      .lsu_valid_i         (pmp_translation_valid),
-      .lsu_paddr_i         (lsu_paddr),
-      .lsu_vaddr_i         (pmp_vaddr_q),
-      .lsu_exception_i     (pmp_exception),
-      .lsu_is_store_i      (pmp_is_store_q),
-      .lsu_hlvx_inst_i     (pmp_hlvx_inst_q),
-      .lsu_valid_o         (translation_valid),
-      .lsu_paddr_o         (mmu_paddr),
-      .lsu_exception_o     (mmu_exception),
-      .priv_lvl_i          (priv_lvl_i),
-      .v_i                 (v_i),
-      .ld_st_priv_lvl_i    (ld_st_priv_lvl_i),
-      .ld_st_v_i           (ld_st_v_i),
-      .pmpcfg_i            (pmpcfg_i),
-      .pmpaddr_i           (pmpaddr_i)
+      .clk_i           (clk_i),
+      .rst_ni          (rst_ni),
+      .lsu_valid_i     (pmp_translation_valid),
+      .lsu_paddr_i     (lsu_paddr),
+      .lsu_vaddr_i     (pmp_vaddr_q),
+      .lsu_exception_i (pmp_exception),
+      .lsu_is_store_i  (pmp_is_store_q),
+      .lsu_hlvx_inst_i (pmp_hlvx_inst_q),
+      .lsu_valid_o     (translation_valid),
+      .lsu_paddr_o     (mmu_paddr),
+      .lsu_exception_o (mmu_exception),
+      .ld_st_priv_lvl_i(ld_st_priv_lvl_i),
+      .ld_st_v_i       (ld_st_v_i),
+      .pmpcfg_i        (pmpcfg_i),
+      .pmpaddr_i       (pmpaddr_i)
   );
 
 

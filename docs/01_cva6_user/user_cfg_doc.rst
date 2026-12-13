@@ -174,7 +174,7 @@
 
    * - ``NrNonIdempotentRules``
      - ``int unsigned``
-     - PMA non idempotent rules number
+     - Number of PMA non-idempotent regions. A load from one waits to be non-speculative. The fetch is speculative: no execute region may overlap a non-idempotent one.
 
    * - ``NonIdempotentAddrBase``
      - ``logic [NrMaxRules-1:0][63:0]``
@@ -356,6 +356,10 @@
      - ``int unsigned``
      - Return address stack depth
 
+   * - ``InstrQueueTargetEntries``
+     - ``int unsigned``
+     - Targets of the predicted taken instructions held by the instruction queue: from 1 to the depth of the queue (4 instructions per instruction slot of a fetch block)
+
    * - ``BTBEntries``
      - ``int unsigned``
      - Branch target buffer entries
@@ -404,6 +408,6 @@
      - ``bit``
      - TO_BE_COMPLETED
 
-   * - ``DclsCommonBHT``
+   * - ``DclsCommonBP``
      - ``bit``
-     - TO_BE_COMPLETED
+     - With DclsEn, one branch predictor of the frontend (BHT, BTB, RAS) is shared by the two cores: the main core drives it, the shadow core receives its outputs DclsDelay cycles later.

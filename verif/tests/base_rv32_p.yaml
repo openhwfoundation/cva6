@@ -73,6 +73,11 @@ testlist:
     <<: *custom_test_config
     asm_tests: <path_var>/custom/alu/alu_chain_test.S
 
+  - test: ras_empty_younger_pred
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/frontend/ras_empty_younger_pred.S
+
   - test: false_4k_alias
     iterations: 1
     <<: *custom_test_config
@@ -87,3 +92,8 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/CSR/mcause_warl.S
+
+  - test: minstret-write
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/CSR/minstret-write-rv32.S
