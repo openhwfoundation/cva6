@@ -180,7 +180,8 @@ module store_buffer
   assign ypb_store_req_o.wdata = direct_req_from_speculative ? speculative_queue_q[speculative_read_pointer_q].data : commit_queue_q[commit_read_pointer_q].data;
   assign ypb_store_req_o.aid = '0;
   // A store is sent at commit: never given up
-  assign ypb_store_req_o.kill_req = 1'b0;
+  assign ypb_store_req_o.flush_inflight = 1'b0;
+  assign ypb_store_req_o.flush_presented = 1'b0;
   assign ypb_store_req_o.atop = ariane_pkg::AMO_NONE;
   assign ypb_store_req_o.cbo_op = direct_req_from_speculative ? speculative_queue_q[speculative_read_pointer_q].cbo_op : commit_queue_q[commit_read_pointer_q].cbo_op;
   assign ypb_store_req_o.cacheable = config_pkg::is_inside_cacheable_regions(

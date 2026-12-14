@@ -11,6 +11,9 @@
 `ifndef YPB_TYPEDEF_SVH
 `define YPB_TYPEDEF_SVH
 
+// flush_inflight: VIPT, abort the tag phase; physical, give up the granted
+// transactions not yet answered. flush_presented: also give up the request
+// waiting for its grant. The master drops the responses of what it gives up.
 `define YPB_REQ_T(cfg, DATA_WIDTH) \
   struct packed { \
     logic                             vreq;          \
@@ -27,7 +30,8 @@
     logic                             access_type;   \
     logic                             cacheable;     \
     logic                             bufferable;    \
-    logic                             kill_req;      \
+    logic                             flush_inflight; \
+    logic                             flush_presented; \
     logic                             rready;        \
   }
 
