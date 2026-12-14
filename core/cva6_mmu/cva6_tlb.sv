@@ -549,8 +549,8 @@ module cva6_tlb
 
   // Several entries can match a translated lookup: an entry of a page later
   // mapped by a superpage, or made global, stays valid until SFENCE.VMA. The
-  // privileged spec allows either translation. The highest matching entry is
-  // used. With both stages off, a lookup ignores the ASID and its result is
+  // privileged spec allows either translation. The highest-index matching entry
+  // is used. With both stages off, a lookup ignores the ASID and its result is
   // not used.
   assert property (@(posedge clk_i)
       !(lu_access_i && (s_st_enbl_i || g_st_enbl_i)) || (countSetBits(lu_hit) <= 1))
