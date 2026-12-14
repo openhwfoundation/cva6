@@ -436,6 +436,8 @@ module cva6_pipeline
   logic no_st_pending_commit;
   logic shared_tlb_flush_busy_ex;
   logic amo_valid_commit;
+  // AMO response with rdata aligned and sign-extended for rd
+  ypb_amo_rsp_t amo_rsp_ex_commit;
   // --------------
   // ID <-> COMMIT
   // --------------
@@ -1007,6 +1009,7 @@ CVA6Cfg.NrCommitPorts
       .ypb_store_rsp_i         (ypb_store_rsp_i),
       .ypb_amo_req_o           (ypb_amo_req_o),
       .ypb_amo_rsp_i           (ypb_amo_rsp_i),
+      .amo_rsp_o               (amo_rsp_ex_commit),
       .ypb_load_req_o          (ypb_load_req_o),
       .ypb_load_rsp_i          (ypb_load_rsp_i),
       .ypb_mmu_ptw_req_o       (ypb_mmu_ptw_req_o),
@@ -1063,7 +1066,7 @@ CVA6Cfg.NrCommitPorts
       .wdata_o(wdata_commit_id),
       .we_gpr_o(we_gpr_commit_id),
       .we_fpr_o(we_fpr_commit_id),
-      .ypb_amo_rsp_i(ypb_amo_rsp_i),
+      .ypb_amo_rsp_i(amo_rsp_ex_commit),
       .pc_o(pc_commit),
       .csr_op_o(csr_op_commit_csr),
       .csr_wdata_o(csr_wdata_commit_csr),

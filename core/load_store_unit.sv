@@ -149,6 +149,8 @@ module load_store_unit
     output ypb_amo_req_t ypb_amo_req_o,
     // AMO response - DCACHE
     input ypb_amo_rsp_t ypb_amo_rsp_i,
+    // AMO response, rdata as written to rd - COMMIT_STAGE
+    output ypb_amo_rsp_t amo_rsp_o,
     // Load cache response - DCACHE
     output ypb_load_req_t ypb_load_req_o,
     // Load cache request - DCACHE
@@ -475,6 +477,7 @@ module load_store_unit
       // to memory arbiter
       .ypb_amo_req_o        (ypb_amo_req_o),
       .ypb_amo_rsp_i        (ypb_amo_rsp_i),
+      .amo_rsp_o            (amo_rsp_o),
       .ypb_store_req_o      (ypb_store_req_o),
       .ypb_store_rsp_i      (ypb_store_rsp_i),
       //Trigger module
