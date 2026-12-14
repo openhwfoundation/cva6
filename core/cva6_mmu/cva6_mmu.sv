@@ -164,6 +164,7 @@ module cva6_mmu
   logic new_fetch_req, new_ptw_req;
 
   logic                               itlb_lu_access;
+  logic                               fetch_noncanonical;
   pte_cva6_t                          itlb_content;
   pte_cva6_t                          itlb_g_content;
   logic      [  CVA6Cfg.PtLevels-2:0] itlb_is_page;
@@ -188,7 +189,12 @@ module cva6_mmu
 
   // Assignments
 
-  assign itlb_lu_access = fetch_areq_i.fetch_req;
+  // With translation on, a fetch from a non-canonical address raises a page
+  // fault without a walk: it does not look up the TLBs
+  assign fetch_noncanonical = enable_translation_i &&
+      !((&fetch_areq_i.fetch_vaddr[CVA6Cfg.VLEN-1:CVA6Cfg.SV-1]) == 1'b1 ||
+        (|fetch_areq_i.fetch_vaddr[CVA6Cfg.VLEN-1:CVA6Cfg.SV-1]) == 1'b0);
+  assign itlb_lu_access = fetch_areq_i.fetch_req && !fetch_noncanonical;
   assign dtlb_lu_access = lsu_req_i & !misaligned_ex_i.valid;
   assign itlb_lu_asid = v_i ? vs_asid_i : asid_i;
   assign dtlb_lu_asid = (ld_st_v_i || flush_tlb_vvma_i) ? vs_asid_i : asid_i;
@@ -422,7 +428,7 @@ module cva6_mmu
       // - in VS stage, check that all bits [CVA6Cfg.VLEN-1:CVA6Cfg.SV-1] are equal
       // - in pure G stage (SV39x4 mode), [CVA6Cfg.VLEN-1:CVA6Cfg.GPLEN] must be zero.
       // - in pure G stage (SV32x4 mode), no check is needed.
-      if (enable_translation_i && (fetch_areq_i.fetch_req && !((&fetch_areq_i.fetch_vaddr[CVA6Cfg.VLEN-1:CVA6Cfg.SV-1]) == 1'b1 || (|fetch_areq_i.fetch_vaddr[CVA6Cfg.VLEN-1:CVA6Cfg.SV-1]) == 1'b0))) begin
+      if (fetch_areq_i.fetch_req && fetch_noncanonical) begin
         fetch_arsp_o.fetch_exception.cause = riscv::INSTR_PAGE_FAULT;
         fetch_arsp_o.fetch_exception.valid = 1'b1;
         if (CVA6Cfg.TvalEn)
@@ -460,11 +466,14 @@ module cva6_mmu
         fetch_arsp_o.fetch_paddr[PPNWMin:12] = fetch_areq_i.fetch_vaddr[PPNWMin:12];
 
       end
-      // ---------//
-      // ITLB Hit
-      // --------//
-      // if we hit the ITLB output the request signal immediately
-      if (itlb_lu_hit) begin
+      if (fetch_areq_i.fetch_req && fetch_noncanonical) begin
+        // A non-canonical fetch completes at once with the page fault set above
+        fetch_arsp_o.fetch_valid = 1'b1;
+      end else if (itlb_lu_hit) begin
+        // ---------//
+        // ITLB Hit
+        // --------//
+        // if we hit the ITLB output the request signal immediately
         fetch_arsp_o.fetch_valid = fetch_areq_i.fetch_req;
         if (CVA6Cfg.RVH && i_g_st_access_err) begin
           fetch_arsp_o.fetch_exception.cause = riscv::INSTR_GUEST_PAGE_FAULT;
