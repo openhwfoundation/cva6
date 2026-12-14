@@ -356,6 +356,8 @@ module load_store_unit
     assign pmp_fetch_arsp.fetch_exception = 'h0;
     assign pmp_fetch_arsp.fetch_valid_next = 1'b0;
 
+    // No page table walker: its YPB port is idle
+    assign ypb_mmu_ptw_req_o = '0;
     assign itlb_miss_o = 1'b0;
     assign dtlb_miss_o = 1'b0;
     assign dtlb_hit = 1'b1;
