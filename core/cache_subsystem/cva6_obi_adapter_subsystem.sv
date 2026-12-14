@@ -335,7 +335,21 @@ module cva6_obi_adapter_subsystem
 
   assign ypb_amo_rsp_o.pgnt = obi_amo_rsp.gnt;
   assign ypb_amo_rsp_o.rvalid = obi_amo_rsp.rvalid;
-  assign ypb_amo_rsp_o.rdata = obi_amo_rsp.r.rdata;
+  // OBI signals the result of an SC with exokay only (R-13.2), rdata being
+  // undefined for a write. YPB returns the SC status like the old value of
+  // an AMO, on the byte lanes of be: 0 on success, 1 on failure, put in
+  // every word so that it does not depend on the address. One AMO is in
+  // flight at a time: its kind is taken at the address phase handshake.
+  logic amo_is_sc_q;
+  always_ff @(posedge clk_i or negedge rst_ni) begin : amo_sc_ff
+    if (!rst_ni) begin
+      amo_is_sc_q <= 1'b0;
+    end else if (obi_amo_req.req && obi_amo_rsp.gnt) begin
+      amo_is_sc_q <= (ypb_amo_req_i.atop == ariane_pkg::AMO_SC);
+    end
+  end
+  assign ypb_amo_rsp_o.rdata = amo_is_sc_q ?
+      {CVA6Cfg.XLEN / 32{32'(!obi_amo_rsp.r.r_optional.exokay)}} : obi_amo_rsp.r.rdata;
   assign ypb_amo_rsp_o.rid = $bits(ypb_amo_rsp_o.rid)'(obi_amo_rsp.r.rid);
   assign ypb_amo_rsp_o.err = obi_amo_rsp.r.err;
   assign ypb_amo_rsp_o.vgnt = '1;
