@@ -205,8 +205,7 @@ both. As for Spyglass, the verdict is a comparison with a baseline, here
 `config/target/<target>/expected_lint.yml`: any error fails, and so does a
 new rule or a higher count. Once a warning is fixed, lower the baseline
 with `./cook.py rtl-lint -t <target> --update-baseline`. slang is the
-binary when it is in the path, else the pyslang module of
-`flows/requirements.txt`.
+pyslang module of `flows/requirements.txt`.
 
 Every target is also synthesised by `yosys-synth`, on the generic cells of
 Yosys, once its RTL elaborates: no licence and no PDK, the open-source

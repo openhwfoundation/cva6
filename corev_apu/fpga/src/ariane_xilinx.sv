@@ -1382,10 +1382,14 @@ assign clk_200MHz_ref = ddr_clock_out;
 `endif
 
 `ifdef KINTEX7
-fan_ctrl i_fan_ctrl (
+logic [11:0] device_temp; 
+fan_ctrl_temp #(
+  .CLK_FREQ_HZ (50_000_000)
+)
+i_fan_ctrl (
     .clk_i         ( clk        ),
     .rst_ni        ( ndmreset_n ),
-    .pwm_setting_i ( '1         ),
+    .temp_code_i   (device_temp),
     .fan_pwm_o     ( fan_pwm    )
 );
 
@@ -1455,7 +1459,7 @@ xlnx_mig_7_ddr3 i_ddr (
     .s_axi_rlast,
     .s_axi_rvalid,
     .init_calib_complete (            ), // keep open
-    .device_temp         (            ), // keep open
+    .device_temp         ( device_temp ), 
     .sys_rst             ( cpu_resetn )
 );
 `elsif VC707

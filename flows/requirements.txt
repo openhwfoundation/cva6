@@ -7,7 +7,7 @@ tqdm
 rich
 typer
 pyyaml
-pyslang
+pyslang==12.2.0
 jinja2
 pyserial
 black
