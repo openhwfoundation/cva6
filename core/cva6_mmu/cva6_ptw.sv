@@ -157,6 +157,14 @@ module cva6_ptw
 
   // is this an instruction page table walk?
   logic is_instr_ptw_q, is_instr_ptw_n;
+  // Translation enables of the walk being started or in progress: the instruction side or the
+  // load/store side. An instruction walk can overlap a load/store (such as an HLV) in another
+  // virtualization mode, so the two sides must not be mixed.
+  logic walk_en_s, walk_en_g;
+  logic walk_is_instr;
+  assign walk_is_instr = (state_q == IDLE) ? itlb_req_i : is_instr_ptw_q;
+  assign walk_en_s = walk_is_instr ? enable_translation_i : en_ld_st_translation_i;
+  assign walk_en_g = walk_is_instr ? enable_g_translation_i : en_ld_st_g_translation_i;
   logic global_mapping_q, global_mapping_n;
   // latched tag signal
   logic tag_valid_n, tag_valid_q;
@@ -243,10 +251,10 @@ module cva6_ptw
     // update the correct page table level
     for (int unsigned y = 0; y < HYP_EXT + 1; y++) begin
       for (int unsigned x = 0; x < CVA6Cfg.PtLevels - 1; x++) begin
-        if(((enable_g_translation_i && enable_translation_i) || (en_ld_st_g_translation_i && en_ld_st_translation_i)) && CVA6Cfg.RVH) begin
+        if ((walk_en_g && walk_en_s) && CVA6Cfg.RVH) begin
           // VS + G-Translation
           shared_tlb_update_o.is_page[x][y] = (ptw_lvl_q[y==1?0 : 1] == x);
-        end else if (enable_translation_i || en_ld_st_translation_i || !CVA6Cfg.RVH) begin
+        end else if (walk_en_s || !CVA6Cfg.RVH) begin
           shared_tlb_update_o.is_page[x][y] = y == 0 ? (ptw_lvl_q[0] == x) : 1'b0;
         end else begin
           shared_tlb_update_o.is_page[x][y] = y != 0 ? (ptw_lvl_q[0] == x) : 1'b0;
@@ -255,7 +263,7 @@ module cva6_ptw
     end
 
     // set the global mapping bit
-    if ((enable_g_translation_i || en_ld_st_g_translation_i) && CVA6Cfg.RVH) begin
+    if (walk_en_g && CVA6Cfg.RVH) begin
       shared_tlb_update_o.content   = gpte_q | (global_mapping_q << 5);
       shared_tlb_update_o.g_content = pte;
     end else begin
@@ -379,8 +387,8 @@ module cva6_ptw
 
 
         // if we got an ITLB miss
-        if (((enable_translation_i | enable_g_translation_i) || (en_ld_st_translation_i || en_ld_st_g_translation_i)  || !CVA6Cfg.RVH) && shared_tlb_access_i && ~shared_tlb_hit_i) begin
-          if (((enable_translation_i && enable_g_translation_i) || (en_ld_st_translation_i && en_ld_st_g_translation_i)) && CVA6Cfg.RVH) begin
+        if ((walk_en_s || walk_en_g || !CVA6Cfg.RVH) && shared_tlb_access_i && ~shared_tlb_hit_i) begin
+          if ((walk_en_s && walk_en_g) && CVA6Cfg.RVH) begin
             ptw_stage_d = G_INTERMED_STAGE;
             pptr = {
               vsatp_ppn_i,
@@ -393,7 +401,7 @@ module cva6_ptw
               pptr[CVA6Cfg.SV+HYP_EXT*2-1:CVA6Cfg.SV-(CVA6Cfg.VpnLen/CVA6Cfg.PtLevels)],
               (CVA6Cfg.PtLevels)'(0)
             };
-          end else if ((((enable_translation_i | enable_g_translation_i) && !enable_translation_i) || ((en_ld_st_translation_i || en_ld_st_g_translation_i) && !en_ld_st_translation_i)) && CVA6Cfg.RVH) begin
+          end else if ((walk_en_g && !walk_en_s) && CVA6Cfg.RVH) begin
             ptw_stage_d = G_FINAL_STAGE;
             gpaddr_n = shared_tlb_vaddr_i[CVA6Cfg.SV+HYP_EXT*2-1:0];
             ptw_pptr_n = {
@@ -403,7 +411,7 @@ module cva6_ptw
             };
           end else begin
             ptw_stage_d = S_STAGE;
-            if ((v_i || ld_st_v_i) && CVA6Cfg.RVH)
+            if ((itlb_req_i ? v_i : ld_st_v_i) && CVA6Cfg.RVH)
               ptw_pptr_n = {
                 vsatp_ppn_i,
                 shared_tlb_vaddr_i[CVA6Cfg.SV-1:CVA6Cfg.SV-(CVA6Cfg.VpnLen/CVA6Cfg.PtLevels)],
