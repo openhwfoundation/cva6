@@ -99,6 +99,18 @@ int main()
 
     if (res == 0)
     {
+        // The payload was written to DRAM by stores (SD/SPI copy, UART
+        // update) or by the SD controller DMA: order these writes, then
+        // synchronise the instruction and data streams (fence.i, Zifencei)
+        // before executing it. The ROM is built for rv<XLEN>im_zicsr (shared
+        // by every target of a width), so Zifencei is enabled locally.
+        __asm__ volatile(
+            "fence rw, rw;"
+            ".option push;"
+            ".option arch, +zifencei;"
+            "fence.i;"
+            ".option pop"
+            ::: "memory");
         // jump to the address
         __asm__ volatile(
             "li s0, 0x80000000;"

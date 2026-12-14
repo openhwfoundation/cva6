@@ -34,6 +34,8 @@ class uvme_obi_slv_seq_c extends uvma_obi_memory_slv_seq_c;
    // here: the testbench drives one hart.
    bit          reservation_valid;
    bit [31:0]   reservation_addr;
+   // Outcome of the last SC, returned on exokay (OBI R-13.2)
+   bit          sc_success_q;
 
 function new(string name="uvme_obi_slv_seq_c");
    super.new(name);
@@ -115,10 +117,15 @@ task resolve_atomic(ref uvma_obi_memory_mon_trn_c     mon_req,
    longint      old_signed;
    longint      operand_signed;
    bit          sc_success;
+   int unsigned lane;
 
+   // The operands sit on the byte lanes of be (a word at addr[2] = 1 is on
+   // the upper lanes): move them to lane 0 to compute, and back after.
+   lane = 0;
+   while (lane < 8 && !mon_req.be[lane]) lane++;
    width     = atomic_width(mon_req.be);
-   old_value = read_mem_word(addr, mon_req.be);
-   operand   = mon_req.data;
+   old_value = read_mem_word(addr, mon_req.be) >> (8 * lane);
+   operand   = (mon_req.data >> (8 * lane)) & ({64{1'b1}} >> (64 - width));
 
    // signed views, sized to the access, so MIN/MAX compare correctly
    old_signed     = $signed(old_value << (64 - width)) >>> (64 - width);
@@ -146,17 +153,22 @@ task resolve_atomic(ref uvma_obi_memory_mon_trn_c     mon_req,
       end
    endcase
 
+   result = result << (8 * lane);
+
    if (mon_req.atop == ATOP_SC) begin
+      sc_success_q = sc_success;
       if (sc_success) write_mem_word(addr, mon_req.be, result);
-      // an SC returns 0 on success and a non zero value on failure
-      slv_rsp.rdata = sc_success ? '0 : 64'd1;
+      // an SC returns 0 on success and a non zero value on failure, in every
+      // word so that it is on the lanes of be (OBI: rdata of a write is
+      // undefined, exokay carries the outcome)
+      slv_rsp.rdata = sc_success ? '0 : {2{32'd1}};
       // any SC clears the reservation, whether it succeeded or not
       reservation_valid = 1'b0;
    end
    else begin
       write_mem_word(addr, mon_req.be, result);
-      // an AMO returns the value held before the operation
-      slv_rsp.rdata = old_value;
+      // an AMO returns the value held before the operation, on its lanes
+      slv_rsp.rdata = old_value << (8 * lane);
       // a write to the reserved location breaks the reservation
       if (reservation_valid && (reservation_addr == addr)) reservation_valid = 1'b0;
    end
@@ -167,6 +179,16 @@ task resolve_atomic(ref uvma_obi_memory_mon_trn_c     mon_req,
    slv_rsp.access_type = UVMA_OBI_MEMORY_ACCESS_READ;
 
 endtask : resolve_atomic
+
+// An exclusive access reports its outcome on exokay (OBI R-13): an LR always
+// succeeds here, an SC succeeds when its reservation held; any other access
+// signals exokay = 0 (R-13.3).
+virtual function void add_exokay(uvma_obi_memory_mon_trn_c mon_req,
+                                 uvma_obi_memory_slv_seq_item_c slv_rsp);
+   if (mon_req.atop == ATOP_LR)      slv_rsp.exokay = 1'b1;
+   else if (mon_req.atop == ATOP_SC) slv_rsp.exokay = sc_success_q;
+   else                              slv_rsp.exokay = 1'b0;
+endfunction : add_exokay
 
 task do_response(ref uvma_obi_memory_mon_trn_c mon_req);
 
