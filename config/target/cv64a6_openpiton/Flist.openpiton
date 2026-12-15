@@ -120,6 +120,10 @@ ${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/rr_arb_tree.sv
 ${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/shift_reg.sv
 ${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/popcount.sv
 ${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/exp_backoff.sv
+${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/cdc_2phase_clearable.sv
+${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/cdc_4phase.sv
+${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/cdc_reset_ctrlr_pkg.sv
+${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/cdc_reset_ctrlr.sv
 ${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/counter.sv
 ${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/delta_counter.sv
 ${CVA6_ROOT}/vendor/pulp-platform/obi/src/obi_atop_resolver.sv
@@ -174,6 +178,13 @@ ${CVA6_ROOT}/core/frontend/bht2lvl.sv
 ${CVA6_ROOT}/core/frontend/ras.sv
 ${CVA6_ROOT}/core/frontend/instr_scan.sv
 ${CVA6_ROOT}/core/frontend/instr_queue.sv
+${CVA6_ROOT}/core/frontend/frontend_pcgen.sv
+${CVA6_ROOT}/core/frontend/frontend_fetch_phys.sv
+${CVA6_ROOT}/core/frontend/frontend_fetch_vipt.sv
+${CVA6_ROOT}/core/frontend/frontend_bp_tables.sv
+${CVA6_ROOT}/core/frontend/frontend_bp.sv
+${CVA6_ROOT}/core/frontend/frontend_predictor.sv
+${CVA6_ROOT}/core/frontend/frontend_dispatch.sv
 ${CVA6_ROOT}/core/frontend/frontend.sv
 ${CVA6_ROOT}/core/cache_subsystem/cva6_obi_adapter_subsystem.sv
 ${CVA6_ROOT}/core/cache_subsystem/axi_adapter.sv
@@ -252,6 +263,7 @@ ${CVA6_ROOT}/core/cache_subsystem/hpdcache/rtl/src/common/macros/behav/hpdcache_
 ${CVA6_ROOT}/core/pmp/src/pmp.sv
 ${CVA6_ROOT}/core/pmp/src/pmp_entry.sv
 ${CVA6_ROOT}/core/pmp/src/pmp_data_if.sv
+${CVA6_ROOT}/core/pmp/src/pmp_fetch_check.sv
 ${CVA6_ROOT}/common/local/util/instr_tracer.sv
 ${CVA6_ROOT}/common/local/util/tc_sram_wrapper.sv
 ${CVA6_ROOT}/common/local/util/tc_sram_wrapper_cache_techno.sv
@@ -266,7 +278,7 @@ ${CVA6_ROOT}/core/dcls_comparator.sv
 ${CVA6_ROOT}/core/dcls_logic.sv
 ${CVA6_ROOT}/core/dcls_common.sv
 ${CVA6_ROOT}/core/dcls_common_regfile.sv
-${CVA6_ROOT}/core/dcls_common_bht.sv
+${CVA6_ROOT}/core/dcls_common_bp.sv
 
 // OpenPiton rv64 platform (riscv_peripherals) and the CVA6 wrapper of the tile
 ${CVA6_ROOT}/vendor/pulp-platform/common_cells/src/deprecated/fifo_v2.sv

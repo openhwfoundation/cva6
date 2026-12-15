@@ -101,9 +101,13 @@ input    wire          hps_ref_clk
 function automatic config_pkg::cva6_cfg_t build_fpga_config(config_pkg::cva6_user_cfg_t CVA6UserCfg);
   config_pkg::cva6_user_cfg_t cfg = CVA6UserCfg;
   cfg.RVZiCond = bit'(0);
-  cfg.NrNonIdempotentRules = unsigned'(1);
-  cfg.NonIdempotentAddrBase = 1024'({64'b0});
-  cfg.NonIdempotentLength = 1024'({ariane_soc::DRAMBase});
+  // Everything below DRAM is non-idempotent (CLINT, PLIC, UART, SPI,
+  // Ethernet, GPIO...) except the debug module [0, 0x1000) and the bootrom
+  // [0x1_0000, 0x2_0000): the fetch is speculative, so these execute
+  // regions must stay idempotent (checked in cva6.sv).
+  cfg.NrNonIdempotentRules = unsigned'(2);
+  cfg.NonIdempotentAddrBase = 1024'({64'h2_0000, 64'h1000});
+  cfg.NonIdempotentLength = 1024'({ariane_soc::DRAMBase - 64'h2_0000, 64'hF000});
   return build_config_pkg::build_config(cfg);
 endfunction
 
@@ -286,6 +290,7 @@ vJTAG vJTAG_inst (
     .tck                (vjtag_tck)                 //  output,  width = 1,  tck.clk
 );
 
+logic dmi_rst_n; // DTM reset: synchronous clear for the DM response queue
 dmi_vjtag #(
     .IrLength ( 10 ),
     // .IdcodeValue ( 32'hC341A0DD)
@@ -306,7 +311,7 @@ dmi_vjtag #(
     .virtual_state_sdr_i  (vjtag_sdr),
     .virtual_state_udr_i  (vjtag_udr),
     // DMI
-    .dmi_rst_no        (),
+    .dmi_rst_no        (dmi_rst_n),
     .dmi_req_o         (debug_req),
     .dmi_req_valid_o   (debug_req_valid),
     .dmi_req_ready_i   (debug_req_ready),
@@ -345,6 +350,10 @@ dm_top #(
     .clk_i            ( clk               ),
     .rst_ni           ( rst_n             ), // PoR
     .testmode_i       ( test_en           ),
+    .next_dm_addr_i   ( '0                ), // no next debug module
+    .ndmreset_ack_i   ( ndmreset          ),
+    .master_r_err_i   ( '0                ),
+    .master_r_other_err_i ( '0            ),
     .ndmreset_o       ( ndmreset          ),
     .dmactive_o       ( dmactive          ), // active debug session
     .debug_req_o      ( debug_req_irq     ),
@@ -364,7 +373,7 @@ dm_top #(
     .master_gnt_i     ( dm_master_gnt     ),
     .master_r_valid_i ( dm_master_r_valid ),
     .master_r_rdata_i ( dm_master_r_rdata ),
-    .dmi_rst_ni       ( rst_n             ),
+    .dmi_rst_ni       ( dmi_rst_n         ),
     .dmi_req_valid_i  ( debug_req_valid   ),
     .dmi_req_ready_o  ( debug_req_ready   ),
     .dmi_req_i        ( debug_req         ),
