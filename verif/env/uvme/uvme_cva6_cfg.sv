@@ -74,6 +74,18 @@ class uvme_cva6_cfg_c extends uvma_core_cntrl_cfg_c;
    //OBI stall gnt and rvalid
    rand bit                      zero_obi_stall;
 
+   // Fixed latency of the instruction bus responses, in cycles, set by
+   // +obi_fetch_latency (0: none). It models a memory without instruction
+   // cache behind the OBI fetch port, and takes precedence over
+   // zero_obi_stall on the instruction bus.
+   int unsigned                  obi_fetch_latency;
+
+   // Grant stalls of the instruction bus, set by +obi_fetch_gnt_stall=<n>
+   // (0: none): every fetch request is granted after a random latency of 0
+   // to n cycles, whatever zero_obi_stall and +obi_fetch_latency. A request
+   // refused when the frontend redirects is given up with flush_presented.
+   int unsigned                  obi_fetch_gnt_stall;
+
    `uvm_object_utils_begin(uvme_cva6_cfg_c)
       `uvm_field_int (                         enabled                     , UVM_DEFAULT          )
       `uvm_field_enum(uvm_active_passive_enum, is_active                   , UVM_DEFAULT          )
@@ -203,9 +215,25 @@ class uvme_cva6_cfg_c extends uvma_core_cntrl_cfg_c;
    }
 
    constraint zero_stall_sim_cons {
+      if (obi_fetch_gnt_stall != 0) {
+         obi_memory_instr_cfg.drv_slv_gnt_mode               == UVMA_OBI_MEMORY_DRV_SLV_GNT_MODE_RANDOM_LATENCY;
+         obi_memory_instr_cfg.drv_slv_gnt_random_latency_min == 0;
+         obi_memory_instr_cfg.drv_slv_gnt_random_latency_max == obi_fetch_gnt_stall;
+      }
+      if (obi_fetch_latency != 0) {
+         if (obi_fetch_gnt_stall == 0) {
+            obi_memory_instr_cfg.drv_slv_gnt_mode          == UVMA_OBI_MEMORY_DRV_SLV_GNT_MODE_CONSTANT;
+         }
+         obi_memory_instr_cfg.drv_slv_rvalid_mode          == UVMA_OBI_MEMORY_DRV_SLV_RVALID_MODE_FIXED_LATENCY;
+         obi_memory_instr_cfg.drv_slv_rvalid_fixed_latency == obi_fetch_latency;
+      }
       if (zero_obi_stall) {
-         obi_memory_instr_cfg.drv_slv_gnt_mode    == UVMA_OBI_MEMORY_DRV_SLV_GNT_MODE_CONSTANT;
-         obi_memory_instr_cfg.drv_slv_rvalid_mode == UVMA_OBI_MEMORY_DRV_SLV_RVALID_MODE_CONSTANT;
+         if (obi_fetch_latency == 0) {
+            if (obi_fetch_gnt_stall == 0) {
+               obi_memory_instr_cfg.drv_slv_gnt_mode == UVMA_OBI_MEMORY_DRV_SLV_GNT_MODE_CONSTANT;
+            }
+            obi_memory_instr_cfg.drv_slv_rvalid_mode == UVMA_OBI_MEMORY_DRV_SLV_RVALID_MODE_CONSTANT;
+         }
 
          obi_memory_store_cfg.drv_slv_gnt_mode    == UVMA_OBI_MEMORY_DRV_SLV_GNT_MODE_CONSTANT;
          obi_memory_store_cfg.drv_slv_rvalid_mode == UVMA_OBI_MEMORY_DRV_SLV_RVALID_MODE_CONSTANT;
@@ -223,8 +251,12 @@ class uvme_cva6_cfg_c extends uvma_core_cntrl_cfg_c;
          obi_memory_mmu_ptw_cfg.drv_slv_rvalid_mode == UVMA_OBI_MEMORY_DRV_SLV_RVALID_MODE_CONSTANT;
       }
      else {
-         obi_memory_instr_cfg.drv_slv_gnt_mode    != UVMA_OBI_MEMORY_DRV_SLV_GNT_MODE_CONSTANT;
-         obi_memory_instr_cfg.drv_slv_rvalid_mode != UVMA_OBI_MEMORY_DRV_SLV_RVALID_MODE_CONSTANT;
+         if (obi_fetch_latency == 0) {
+            if (obi_fetch_gnt_stall == 0) {
+               obi_memory_instr_cfg.drv_slv_gnt_mode != UVMA_OBI_MEMORY_DRV_SLV_GNT_MODE_CONSTANT;
+            }
+            obi_memory_instr_cfg.drv_slv_rvalid_mode != UVMA_OBI_MEMORY_DRV_SLV_RVALID_MODE_CONSTANT;
+         }
 
          obi_memory_store_cfg.drv_slv_gnt_mode    != UVMA_OBI_MEMORY_DRV_SLV_GNT_MODE_CONSTANT;
          obi_memory_store_cfg.drv_slv_rvalid_mode != UVMA_OBI_MEMORY_DRV_SLV_RVALID_MODE_CONSTANT;
@@ -496,6 +528,11 @@ function uvme_cva6_cfg_c::new(string name="uvme_cva6_cfg");
    rvfi_cfg.core_cfg = this;
 
    $value$plusargs("core_name=%s", this.core_name);
+
+   if (!$value$plusargs("obi_fetch_latency=%d", obi_fetch_latency)) obi_fetch_latency = 0;
+   if (!$value$plusargs("obi_fetch_gnt_stall=%d", obi_fetch_gnt_stall)) obi_fetch_gnt_stall = 0;
+   // +obi_fetch_flush_ignore: the memory ignores the flush of the fetches
+   obi_memory_instr_cfg.flush_ignore = $test$plusargs("obi_fetch_flush_ignore");
 
    if ($test$plusargs("tb_performance_mode")) begin
       performance_mode = 1;

@@ -120,6 +120,8 @@ module uvmt_cva6_tb;
                           .ACHK_WIDTH(CVA6Cfg.ObiFetchbusCfg.OptionalCfg.AChkWidth),
                           .RCHK_WIDTH(CVA6Cfg.ObiFetchbusCfg.OptionalCfg.RChkWidth),
                           .IS_1P2(1)) obi_fetch_assert(.obi(obi_fetch_if));
+      // Flush sideband of the fetch port (not OBI)
+      bind uvmt_cva6_dut_wrap uvmt_cva6_obi_fetch_flush_assert obi_fetch_flush_assert(.obi(obi_fetch_if));
       bind uvmt_cva6_dut_wrap uvma_obi_memory_assert_if_wrp #(
                           .AUSER_WIDTH(CVA6Cfg.ObiStorebusCfg.OptionalCfg.AUserWidth),
                           .WUSER_WIDTH(CVA6Cfg.ObiStorebusCfg.OptionalCfg.WUserWidth),

@@ -16,7 +16,7 @@
 // Connects the YPB fetch port of the frontend to the HPIcache. A fetch is
 // virtually indexed: the index (vreq, vaddr) is sent when the cache is
 // ready, and the tag and PMA (preq, paddr) follow in the next cycle, when
-// the frontend may abort the fetch instead (kill_req). An aborted fetch
+// the frontend may abort the fetch instead (flush_inflight). An aborted fetch
 // gets no response. The icache flush shares the request port, has priority
 // over the fetch, and is answered on the reserved transaction ID '1, never
 // forwarded to the frontend.
@@ -199,7 +199,7 @@ module cva6_hpicache_if_adapter
   assign hpicache_req_valid_o = forward_fetch | forward_flush;
   assign hpicache_req = forward_flush ? hpicache_req_flush : hpicache_req_fetch; //flush has higher priority
   // Tag phase of the request accepted in the previous cycle
-  assign hpicache_req_abort_o = fetch_accepted_q & ypb_fetch_req_i.kill_req;
+  assign hpicache_req_abort_o = fetch_accepted_q & ypb_fetch_req_i.flush_inflight;
   assign hpicache_req_tag_o = get_icache_addr_tag(ypb_fetch_req_i.paddr);
   assign hpicache_req_pma_o.bufferable = ypb_fetch_req_i.bufferable;
   assign hpicache_req_pma_o.uncacheable = !ypb_fetch_req_i.cacheable;
@@ -237,7 +237,7 @@ module cva6_hpicache_if_adapter
   vipt_tag_next_cycle_assert :
   assert property (@(posedge clk_i) disable iff (rst_ni !== 1'b1)
       (forward_fetch && hpicache_req_ready_i)
-      |=> (ypb_fetch_req_i.preq || ypb_fetch_req_i.kill_req))
+      |=> (ypb_fetch_req_i.preq || ypb_fetch_req_i.flush_inflight))
   else $error("Virtually indexed fetch accepted without a tag or an abort in the next cycle");
   //  A tag phase only follows an accepted index
   tag_after_index_assert :
