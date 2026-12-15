@@ -228,6 +228,9 @@ module cva6_hpdcache_wrapper
         .hpdcache_rsp_i      (dcache_rsp[MMU_PTW_INDEX])
     );
 
+  end else begin : gen_no_mmu_ptw_if_adapter
+    // No page table walker: its YPB port is never answered
+    assign ypb_mmu_ptw_rsp_o = '0;
   end
 
   if (CVA6Cfg.RVZCMT) begin : gen_zcmt_if_adapter
@@ -285,6 +288,9 @@ module cva6_hpdcache_wrapper
         .hpdcache_rsp_i      (dcache_rsp[ZCMT_INDEX])
     );
 
+  end else begin : gen_no_zcmt_if_adapter
+    // No Zcmt table jump: its YPB port is never answered
+    assign ypb_zcmt_rsp_o = '0;
   end
 
   cva6_hpdcache_if_adapter #(

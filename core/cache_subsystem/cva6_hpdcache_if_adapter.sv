@@ -143,7 +143,7 @@ module cva6_hpdcache_if_adapter
 
       assign hpdcache_req.need_rsp = 1'b1;
 
-      assign hpdcache_req_abort_o = ypb_load_req_i.kill_req;
+      assign hpdcache_req_abort_o = ypb_load_req_i.flush_inflight;
 
       if (CVA6Cfg.TwoPhaseReq) begin
         // The request is done in 2 phases, s0: index, s1: tag
@@ -197,6 +197,12 @@ module cva6_hpdcache_if_adapter
       assign ypb_load_rsp_o.err = hpdcache_rsp_i.error;
       assign ypb_load_rsp_o.rdata = hpdcache_rsp_i.rdata;
 
+      //    Ports of the other adapters: not connected
+      assign ypb_store_rsp_o = '0;
+      assign ypb_amo_rsp_o = '0;
+      assign ypb_mmu_ptw_rsp_o = '0;
+      assign ypb_zcmt_rsp_o = '0;
+
       //  Assertions
       //  {{{
       //    pragma translate_off
@@ -210,7 +216,7 @@ module cva6_hpdcache_if_adapter
         vipt_tag_next_cycle_assert :
         assert property (@(posedge clk_i) disable iff (rst_ni !== 1'b1)
             (ypb_load_req_i.vreq && hpdcache_req_ready_i)
-            |=> (ypb_load_req_i.preq || ypb_load_req_i.kill_req))
+            |=> (ypb_load_req_i.preq || ypb_load_req_i.flush_inflight))
         else $error("Virtually indexed load accepted without a tag or a kill in the next cycle");
       end
       //    pragma translate_on
@@ -240,7 +246,7 @@ module cva6_hpdcache_if_adapter
       assign hpdcache_req.pma.io = 1'b0;  // unused on virtually indexed request
       assign hpdcache_req.pma.wr_policy_hint = hpdcache_pkg::HPDCACHE_WR_POLICY_AUTO;
 
-      assign hpdcache_req_abort_o = ypb_mmu_ptw_req_i.kill_req;
+      assign hpdcache_req_abort_o = ypb_mmu_ptw_req_i.flush_inflight;
       assign hpdcache_req_tag_o = get_paddr_tag(ypb_mmu_ptw_req_i.paddr);
 
       assign hpdcache_req_pma_o.uncacheable = !ypb_mmu_ptw_req_i.cacheable;
@@ -255,6 +261,12 @@ module cva6_hpdcache_if_adapter
       assign ypb_mmu_ptw_rsp_o.err = hpdcache_rsp_i.error;
       assign ypb_mmu_ptw_rsp_o.vgnt = hpdcache_req_ready_i;
       assign ypb_mmu_ptw_rsp_o.pgnt = hpdcache_req_ready_i;
+
+      //    Ports of the other adapters: not connected
+      assign ypb_store_rsp_o = '0;
+      assign ypb_amo_rsp_o = '0;
+      assign ypb_load_rsp_o = '0;
+      assign ypb_zcmt_rsp_o = '0;
 
       //  Assertions
       //  {{{
@@ -287,7 +299,7 @@ else if (IsZcmtPort == 1'b1) begin : zcmt_port_gen
       assign hpdcache_req.pma.io = 1'b0;
       assign hpdcache_req.pma.wr_policy_hint = hpdcache_pkg::HPDCACHE_WR_POLICY_AUTO;
 
-      assign hpdcache_req_abort_o = ypb_zcmt_req_i.kill_req;
+      assign hpdcache_req_abort_o = ypb_zcmt_req_i.flush_inflight;
       assign hpdcache_req_tag_o = get_paddr_tag(ypb_zcmt_req_i.paddr);
 
       assign hpdcache_req_pma_o.uncacheable = !ypb_zcmt_req_i.cacheable;
@@ -299,8 +311,15 @@ else if (IsZcmtPort == 1'b1) begin : zcmt_port_gen
       assign ypb_zcmt_rsp_o.rvalid = hpdcache_rsp_valid_i;
       assign ypb_zcmt_rsp_o.rdata = hpdcache_rsp_i.rdata;
       assign ypb_zcmt_rsp_o.rid = hpdcache_rsp_i.tid;
+      assign ypb_zcmt_rsp_o.err = hpdcache_rsp_i.error;
       assign ypb_zcmt_rsp_o.vgnt = hpdcache_req_ready_i;
       assign ypb_zcmt_rsp_o.pgnt = hpdcache_req_ready_i;
+
+      //    Ports of the other adapters: not connected
+      assign ypb_store_rsp_o = '0;
+      assign ypb_amo_rsp_o = '0;
+      assign ypb_load_rsp_o = '0;
+      assign ypb_mmu_ptw_rsp_o = '0;
 
       //  Assertions
       //  {{{
@@ -521,6 +540,11 @@ else if (IsZcmtPort == 1'b1) begin : zcmt_port_gen
       //  status is in both halves (hpdcache_uncached): the core selects the word.
       assign ypb_amo_rsp_o.rdata = hpdcache_rsp_i.rdata;
       assign ypb_amo_rsp_o.vgnt = '0;
+
+      //    Ports of the other adapters: not connected
+      assign ypb_load_rsp_o = '0;
+      assign ypb_mmu_ptw_rsp_o = '0;
+      assign ypb_zcmt_rsp_o = '0;
 
       //  }}}
 

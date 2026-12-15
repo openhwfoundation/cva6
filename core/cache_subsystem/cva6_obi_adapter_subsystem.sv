@@ -8,6 +8,10 @@
 // Authors: Yannick Casamatta
 // Date: June, 2025
 // Description: CVA6 Interface adapter YPB to OBI
+//
+// Each YPB port becomes an OBI bus. The obi_fetch_flush sideband, outside
+// OBI, tells the slave which fetches the frontend gives up: it may answer
+// them at once with dummy data, or ignore it.
 
 `include "obi/typedef.svh"
 `include "utils_macros.svh"
@@ -170,6 +174,9 @@ module cva6_obi_adapter_subsystem
   assign noc_req_o.obi_load_req = obi_load_req;
   assign noc_req_o.obi_mmu_ptw_req = obi_mmu_ptw_req;
   assign noc_req_o.obi_zcmt_req = obi_zcmt_req;
+  // Fetches given up by the frontend
+  assign noc_req_o.obi_fetch_flush.inflight = ypb_fetch_req_i.flush_inflight;
+  assign noc_req_o.obi_fetch_flush.presented = ypb_fetch_req_i.flush_presented;
 
   assign obi_fetch_req.req = ypb_fetch_req_i.preq;
   assign obi_fetch_req.reqpar = !ypb_fetch_req_i.preq;
