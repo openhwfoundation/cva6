@@ -15,6 +15,8 @@
 #   LR raises the exceptions of a load: PMP and MMU permissions, misaligned
 #   and non-canonical addresses (the targets have RVA). A fetch from an X = 0
 #   page raises an instruction page fault after a load cached its translation.
+#   A load from an execute-only page with MXR = 0 raises a load page fault
+#   after a fetch or a load with MXR = 1 cached its translation.
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -53,3 +55,9 @@ testlist:
     path_var: TESTS_PATH
     gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -I<path_var>/custom/env"
     asm_tests: <path_var>/custom/sv39/vm_fetch_nx_after_load.S
+
+  - test: vm_load_xonly_after_hit
+    iterations: 1
+    path_var: TESTS_PATH
+    gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -I<path_var>/custom/env"
+    asm_tests: <path_var>/custom/sv39/vm_load_xonly_after_hit.S
