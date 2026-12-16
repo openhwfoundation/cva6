@@ -18,6 +18,5 @@ verilator:
   warning:
     ASCRANGE: 101
     CASEINCOMPLETE: 2
-    SELRANGE: 58
     WIDTHEXPAND: 216
     WIDTHTRUNC: 78

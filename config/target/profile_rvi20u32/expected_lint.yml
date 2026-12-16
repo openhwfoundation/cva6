@@ -17,7 +17,6 @@ slang:
 verilator:
   warning:
     ASCRANGE: 5
-    SELRANGE: 50
     UNSIGNED: 3
     WIDTHCONCAT: 2
     WIDTHEXPAND: 22

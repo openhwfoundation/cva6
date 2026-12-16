@@ -24,7 +24,7 @@
 //            translated. The PC generation moves to the next block without
 //            waiting for the translation.
 //   cycle 2: from the registered translation, the tag (preq) is sent, or
-//            the request is aborted (kill_req). The PMA/PMP access
+//            the request is aborted (flush_inflight). The PMA/PMP access
 //            check is done in this cycle on the registered address. On an
 //            ITLB miss the PC generation goes back to the address (rewind,
 //            through refetch_o, no access made) and no fetch is sent until
@@ -394,7 +394,7 @@ module frontend_fetch_vipt
   assign stall_inflight = inflight_valid_q && !ypb_rvalid && !abort_slot;
   // Built from registers, flush_last_i and flush_all only, never from the
   // response: the slave may build its response of the cycle from
-  // kill_req, so a path from the response would loop. A fetch whose
+  // flush_inflight, so a path from the response would loop. A fetch whose
   // translation was not done (ITLB miss) is aborted; so is one issued after
   // a fault, which ends the fetch stream until a redirection.
   // abort_slot leaves out the access check: a faulting fetch keeps its slot,
@@ -531,8 +531,9 @@ module frontend_fetch_vipt
         (itlb_waiting && !itlb_filled));
   assign ypb_fetch_req_o.vreq = vreq;
   assign ypb_fetch_req_o.vaddr = req_vaddr_i;
-  assign ypb_fetch_req_o.kill_req = abort_tag;
-  // The cache takes the tag of an index it accepted in the next cycle
+  assign ypb_fetch_req_o.flush_inflight = abort_tag;
+  assign ypb_fetch_req_o.flush_presented = 1'b0;
+  // The slave takes the tag of an index it granted in the next cycle
   assign ypb_fetch_req_o.preq = tag_state_q != TAG_NONE && !abort_tag;
   assign ypb_fetch_req_o.paddr = {
     tag_paddr_q[CVA6Cfg.PLEN-1:CVA6Cfg.FETCH_ALIGN_BITS], {CVA6Cfg.FETCH_ALIGN_BITS{1'b0}}

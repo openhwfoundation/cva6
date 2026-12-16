@@ -68,3 +68,4 @@ ${CVA6_UVMT_DIR}/cva6_tb_wrapper.sv
 
 ${CVA6_UVMT_DIR}/uvmt_axi_assert.sv
 ${CVA6_UVMT_DIR}/uvmt_cva6_axi_assert.sv
+${CVA6_UVMT_DIR}/uvmt_cva6_obi_fetch_flush_assert.sv

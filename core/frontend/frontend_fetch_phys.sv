@@ -14,34 +14,14 @@
 //
 // Description: Memory interface of the frontend, on OBI
 //
-// Sends the fetch requests on the YPB fetch port of the OBI adapter, at the
-// address given by the PC generation, and returns the fetch blocks in order.
-// Only one useful fetch is in flight at a time.
+// Sends the fetch requests on the YPB fetch port, physically addressed, and
+// returns the fetch blocks in order. One useful fetch is in flight at a time.
+// A request waiting for its grant is held until granted.
 //
-// The fetch is physically addressed: the request is sent with the physical
-// address in the cycle of the translation, and the access check is done in
-// that cycle. A request cannot be removed before its grant: refused, it is
-// held, with its address in preq_paddr_q, until granted.
-// On a redirection the fetch in flight is given up (kill_req) and the new
-// fetch is sent in the same cycle. The slave may ignore kill_req: the
-// response of the fetch given up is dropped when it arrives; at most one
-// such response can be pending.
-//
-// Response channel (rsp_*): one fetch block, or, with an MMU, a fetch fault
-// without data (page fault, or access fault of the translated address),
-// returned in the cycle the MMU reports the translation. With no MMU a fetch
-// block may carry a PMP access fault. After a fault no new fetch is sent
-// until a redirection.
-//
-// Fetches dropped:
-//   - flush_i (redirection of the controller): every fetch in flight.
-//   - flush_last_i (prediction): the last fetch issued only.
-//   - replay: a fetch block the consumer does not take (rsp_ready_i low)
-//     cannot be held. It is dropped, and in the next cycle, from a register,
-//     every fetch in flight is dropped and the PC generation is sent back to
-//     the address of the block (refetch_o).
-// A fault is not held: it is returned in the cycle the MMU reports it, or
-// waits in the MMU while rsp_ready_i is low.
+// On a redirection the fetch in flight is given up (flush_inflight, and
+// flush_presented if it still waits for its grant): its response is dropped.
+// A block the realigner cannot take is fetched again (refetch_o). After a
+// fetch fault, no fetch is sent until a redirection.
 
 module frontend_fetch_phys
   import ariane_pkg::*;
@@ -400,7 +380,10 @@ module frontend_fetch_phys
 
   assign ypb_fetch_req_o.vreq = 1'b1;
   assign ypb_fetch_req_o.vaddr = req_vaddr_i;
-  assign ypb_fetch_req_o.kill_req = flush_any && (inflight_valid_q || dropped_pending_q);
+  assign ypb_fetch_req_o.flush_inflight = flush_any && (inflight_valid_q || dropped_pending_q);
+  // A request still waiting for its grant cannot be withdrawn: give it up too
+  assign ypb_fetch_req_o.flush_presented = ypb_fetch_req_o.flush_inflight &&
+                                          preq_state_q == PREQ_WAIT_GNT;
   assign ypb_fetch_req_o.paddr = {
     preq_state_q == PREQ_IDLE ? req_paddr[CVA6Cfg.PLEN-1:CVA6Cfg.FETCH_ALIGN_BITS] : preq_paddr_q[CVA6Cfg.PLEN-1:CVA6Cfg.FETCH_ALIGN_BITS],
     {CVA6Cfg.FETCH_ALIGN_BITS{1'b0}}

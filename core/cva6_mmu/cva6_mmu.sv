@@ -141,6 +141,7 @@ module cva6_mmu
   logic iaccess_err;  // insufficient privilege to access this instruction page
   logic i_g_st_access_err;  // insufficient privilege at g stage to access this instruction page
   logic daccess_err;  // insufficient privilege to access this data page
+  logic dload_perm_err;  // load from pages that are neither readable nor made readable by MXR
   logic canonical_addr_check;  // canonical check on the virtual address for SV39
   logic d_g_st_access_err;  // insufficient privilege to access this data page
   logic hlvx_inst_n, hlvx_inst_q;
@@ -592,6 +593,15 @@ module cva6_mmu
               ((ld_st_priv_lvl_i == riscv::PRIV_LVL_S && (ld_st_v_i ? !vs_sum_i : !sum_i ) && dtlb_pte_q.u) || // SUM is not set and we are trying to access a user page in supervisor mode
     (ld_st_priv_lvl_i == riscv::PRIV_LVL_U && !dtlb_pte_q.u));
 
+    // The PTW checks R and MXR only on walks. The shared TLB refills the DTLB
+    // without this check. MXR can also change after the fill. Therefore, check
+    // R and MXR on DTLB hits.
+    // HS-level MXR applies to both stages, vsstatus.MXR to the VS stage only.
+    // HLVX, which needs X and not R, is left out.
+    dload_perm_err = en_ld_st_translation_i && !(CVA6Cfg.RVH && hlvx_inst_q) &&
+                     !(dtlb_pte_q.r ||
+                       (dtlb_pte_q.x && (mxr_i || (CVA6Cfg.RVH && ld_st_v_i && vmxr_i))));
+
     hlvx_x_err = 1'b0;
     if (CVA6Cfg.RVH) begin
       lsu_tinst_n = lsu_tinst_i;
@@ -698,7 +708,8 @@ module cva6_mmu
           end
           // this is a load
         end else begin
-          if (CVA6Cfg.RVH && !(daccess_err || canonical_addr_check || hlvx_x_err) && d_g_st_access_err) begin
+          if (CVA6Cfg.RVH && !(daccess_err || dload_perm_err || canonical_addr_check || hlvx_x_err) &&
+              d_g_st_access_err) begin
             lsu_exception_o.cause = riscv::LOAD_GUEST_PAGE_FAULT;
             lsu_exception_o.valid = 1'b1;
             if (CVA6Cfg.TvalEn)
@@ -711,7 +722,7 @@ module cva6_mmu
               lsu_exception_o.gva = ld_st_v_i;
             end
             // check for sufficient access privileges - throw a page fault if necessary
-          end else if (daccess_err || canonical_addr_check || hlvx_x_err) begin
+          end else if (daccess_err || dload_perm_err || canonical_addr_check || hlvx_x_err) begin
             lsu_exception_o.cause = riscv::LOAD_PAGE_FAULT;
             lsu_exception_o.valid = 1'b1;
             if (CVA6Cfg.TvalEn)
