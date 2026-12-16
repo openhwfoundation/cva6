@@ -118,7 +118,7 @@ module frontend_bp_tables
   for (genvar i = 0; i < CVA6Cfg.NrInstrRealignPort; i++) begin : gen_port_index
     assign port_slot[i] = addr_i[i][CVA6Cfg.FETCH_ALIGN_BITS+:SLOT_BITS];
     assign port_column[i] = COLUMN_INDEX_WIDTH'(
-        addr_i[i][CVA6Cfg.FETCH_ALIGN_BITS-1:0] >> COLUMN_OFFSET_BITS
+        32'(addr_i[i][CVA6Cfg.FETCH_ALIGN_BITS-1:0]) >> COLUMN_OFFSET_BITS
     );
   end
 

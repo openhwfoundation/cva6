@@ -491,10 +491,12 @@ module frontend
   );
 
   // pragma translate_off
-  push_within_push_ports :
-  assert property (@(posedge clk_i) disable iff (!rst_ni)
-      (queue_push >> CVA6Cfg.NrInstrQueuePushPort) == '0)
-  else $error("[frontend] instruction pushed beyond the push ports of the queue");
+  if (CVA6Cfg.NrInstrRealignPort > CVA6Cfg.NrInstrQueuePushPort) begin : gen_push_ports_check
+    push_within_push_ports :
+    assert property (@(posedge clk_i) disable iff (!rst_ni)
+        (queue_push >> CVA6Cfg.NrInstrQueuePushPort) == '0)
+    else $error("[frontend] instruction pushed beyond the push ports of the queue");
+  end
 
   // Out of a flush, a fetch block returned is one the realigner has room
   // for: a refused block is dropped by the fetch interface and fetched
