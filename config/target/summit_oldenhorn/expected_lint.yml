@@ -18,7 +18,6 @@ verilator:
   warning:
     ASCRANGE: 92
     CMPCONST: 1
-    SELRANGE: 58
     UNSIGNED: 3
     WIDTHCONCAT: 2
     WIDTHEXPAND: 87
