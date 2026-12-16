@@ -117,6 +117,9 @@ module frontend_bp_tables
 
   for (genvar i = 0; i < CVA6Cfg.NrInstrRealignPort; i++) begin : gen_port_index
     assign port_slot[i] = addr_i[i][CVA6Cfg.FETCH_ALIGN_BITS+:SLOT_BITS];
+    // Column = instruction offset within the fetch block. With a single-column
+    // fetch (COLUMN_BITS == 0) it is always 0, and the shift would overflow
+    // its own width, so it is only elaborated when it is meaningful.
     assign port_column[i] = COLUMN_INDEX_WIDTH'(
         32'(addr_i[i][CVA6Cfg.FETCH_ALIGN_BITS-1:0]) >> COLUMN_OFFSET_BITS
     );
