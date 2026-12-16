@@ -495,7 +495,7 @@ module frontend
   // NrInstrRealignPort of them. Only when the realigner can present more than
   // the queue takes is there a bit that could be pushed beyond the push ports,
   // so the check (and the shift it contains) only exists then.
-  if (CVA6Cfg.NrInstrRealignPort > CVA6Cfg.NrInstrQueuePushPort) begin : gen_push_within_push_ports
+  if (CVA6Cfg.NrInstrRealignPort > CVA6Cfg.NrInstrQueuePushPort) begin : gen_push_ports_check
     push_within_push_ports :
     assert property (@(posedge clk_i) disable iff (!rst_ni)
         (queue_push >> CVA6Cfg.NrInstrQueuePushPort) == '0)

@@ -120,13 +120,9 @@ module frontend_bp_tables
     // Column = instruction offset within the fetch block. With a single-column
     // fetch (COLUMN_BITS == 0) it is always 0, and the shift would overflow
     // its own width, so it is only elaborated when it is meaningful.
-    if (COLUMN_BITS > 0) begin : gen_port_column
-      assign port_column[i] = COLUMN_INDEX_WIDTH'(
-          addr_i[i][CVA6Cfg.FETCH_ALIGN_BITS-1:0] >> COLUMN_OFFSET_BITS
-      );
-    end else begin : gen_port_column_zero
-      assign port_column[i] = '0;
-    end
+    assign port_column[i] = COLUMN_INDEX_WIDTH'(
+        32'(addr_i[i][CVA6Cfg.FETCH_ALIGN_BITS-1:0]) >> COLUMN_OFFSET_BITS
+    );
   end
 
   // --------------------
