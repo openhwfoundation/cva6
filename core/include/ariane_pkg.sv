@@ -693,13 +693,6 @@ package ariane_pkg;
   localparam RVFI = cva6_config_pkg::CVA6ConfigRvfiTrace;
 
   // ----------------------
-  // Arithmetic Functions
-  // ----------------------
-  function automatic logic [63:0] sext32to64(logic [31:0] operand);
-    return {{32{operand[31]}}, operand[31:0]};
-  endfunction
-
-  // ----------------------
   // LSU Functions
   // ----------------------
   localparam int BE_W = cva6_config_pkg::CVA6ConfigXlen / 8;
