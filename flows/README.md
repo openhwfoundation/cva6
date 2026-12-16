@@ -1135,6 +1135,22 @@ pk (`corev_apu/tb/dpi/pk_dtm.cc`, against the fesvr library of
 **Output:** `build/<target>/pk/`: `install/<host>/bin/pk`, `libpk_dtm.so`,
 and the manifest the run recipes read (pk, its `tohost`, the library)
 
+#### `sail-build`
+
+Build the Sail RISC-V simulator from the `verif/formal-model/sail-riscv`
+submodule. Needs the `sail` compiler in the PATH; `self-check` checks its
+version against `cmake/sail_required_version.txt` of the submodule.
+
+```bash
+./cook.py sail-build [OPTIONS]
+```
+
+**Optional:**
+- `-d, --sail-dir PATH` - Installation directory (default: `tools/sail-riscv`)
+- `-f, --force` - Rebuild even if the simulator is already installed
+
+**Output:** `tools/sail-riscv/bin/sail_riscv_sim`
+
 #### `vcs-testharness-comp`
 
 Elaborate the harness with VCS: one `vcs` call over the filelists,
