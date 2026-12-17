@@ -706,6 +706,23 @@ GTECH_TARGETS = [
     "cv32a65x",
 ]
 
+# CV-X-IF directed tests of verif/tests/testlist_cvxif.yaml, on the Verilator
+# TestHarness: they drive the example coprocessor (gen_COPRO_EXAMPLE of
+# corev_apu/src/ariane.sv), which the UVM testbench does not instantiate.
+# Targets with CvxifEn and CoproType COPRO_EXAMPLE, AXI (TestHarness only):
+# - summit_saentis: superscalar RV32.
+# - summit_dom: scalar RV64.
+CVXIF_TESTLIST = "testlist_cvxif"
+CVXIF_TESTS_COMMON = [
+    "cvxif_add_nop",
+    "cvxif_stateful_long",
+]
+CVXIF_TESTS_SDTRIG = []
+CVXIF_TESTHARNESS_TARGETS = {
+    "summit_saentis": CVXIF_TESTS_COMMON + CVXIF_TESTS_SDTRIG,
+    "summit_dom": CVXIF_TESTS_COMMON,
+}
+
 # Values of the --<category>-targets options other than a list of targets
 ALL_TARGETS = "all"
 NO_TARGET = "none"
@@ -1393,6 +1410,20 @@ def _job_testlist_compile(target, testlists, quiet):
         raise JobFailure(f"failed testlist(s): {', '.join(failed)}")
 
 
+def _job_cvxif_compile(target, quiet):
+    "Compile the CV-X-IF testlist of the target, for the TestHarness runs"
+    _recipe(
+        sw_compile_testlist,
+        target=target,
+        toolchain=_target_toolchain(target),
+        testlist=f"verif/tests/{CVXIF_TESTLIST}.yaml",
+        test_name=CVXIF_TESTHARNESS_TARGETS[target],
+        march=None,
+        mabi=None,
+        quiet=quiet,
+    )
+
+
 def _job_testlist_run(target, testlists, tandem, quiet):
     """
     Run the given testlists of the target, one testlist after the other.
@@ -1932,6 +1963,29 @@ def _build_graph(
                         / ZEPHYR_TEST,
                         deps=[comp_job, zephyr_compile],
                         resource=resource,
+                    )
+            if target in CVXIF_TESTHARNESS_TARGETS:
+                # One job per test, so a failing test fails its own job
+                cvxif_compile = scheduler.add(
+                    f"cvxif-compile:{target}",
+                    partial(_job_cvxif_compile, target=target, quiet=quiet),
+                    target_dir / "compile" / CVXIF_TESTLIST,
+                    deps=[deps_job],
+                )
+                for test in CVXIF_TESTHARNESS_TARGETS[target]:
+                    scheduler.add(
+                        f"verilator-testharness-run:{target}:{test}",
+                        partial(
+                            _job_verilator_run,
+                            target=target,
+                            test_name=f"{test}_0",
+                            quiet=quiet,
+                        ),
+                        target_dir
+                        / "simulation"
+                        / "sim_rtl_verilator_testharness"
+                        / f"{test}_0",
+                        deps=[verilator_comp, cvxif_compile],
                     )
         elif _hier(target) == "obi" and not open_source:
             scheduler.add(

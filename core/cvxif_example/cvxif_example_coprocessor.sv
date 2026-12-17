@@ -54,7 +54,7 @@ module cvxif_example_coprocessor
   id_t issue_id, id;
   logic [4:0] issue_rd, rd;
   logic [XLEN-1:0] result;
-  logic            we;
+  logic we, issue_we, full;
 
   // Issue and Register interface
   // Mandatory when X_ISSUE_REGISTER_SPLIT = 0
@@ -107,15 +107,17 @@ module cvxif_example_coprocessor
       .issue_resp_o    (issue_resp),
       .register_valid_i(register_valid),
       .register_i      (register),
+      .full_i          (full),
       .registers_o     (registers),
       .opcode_o        (opcode),
       .hartid_o        (issue_hartid),
       .id_o            (issue_id),
-      .rd_o            (issue_rd)
+      .rd_o            (issue_rd),
+      .we_o            (issue_we)
   );
 
   logic alu_valid;
-  // Result interface
+  // Execution table, commit/kill handling and result interface
   copro_alu #(
       .NrRgprPorts(NrRgprPorts),
       .XLEN(XLEN),
@@ -123,30 +125,36 @@ module cvxif_example_coprocessor
       .id_t(id_t),
       .registers_t(registers_t)
   ) i_copro_alu (
-      .clk_i      (clk_i),
-      .rst_ni     (rst_ni),
-      .registers_i(registers),
-      .opcode_i   (opcode),
-      .hartid_i   (issue_hartid),
-      .id_i       (issue_id),
-      .rd_i       (issue_rd),
-      .hartid_o   (hartid),
-      .id_o       (id),
-      .result_o   (result),
-      .valid_o    (alu_valid),
-      .rd_o       (rd),
-      .we_o       (we)
+      .clk_i          (clk_i),
+      .rst_ni         (rst_ni),
+      .issue_fire_i   (issue_valid && issue_ready && issue_resp.accept),
+      .registers_i    (registers),
+      .opcode_i       (opcode),
+      .hartid_i       (issue_hartid),
+      .id_i           (issue_id),
+      .rd_i           (issue_rd),
+      .we_i           (issue_we),
+      .full_o         (full),
+      .commit_valid_i (cvxif_req_i.commit_valid),
+      .commit_hartid_i(cvxif_req_i.commit.hartid),
+      .commit_id_i    (cvxif_req_i.commit.id),
+      .commit_kill_i  (cvxif_req_i.commit.commit_kill),
+      .valid_o        (alu_valid),
+      .ready_i        (cvxif_req_i.result_ready),
+      .result_o       (result),
+      .hartid_o       (hartid),
+      .id_o           (id),
+      .rd_o           (rd),
+      .we_o           (we)
   );
 
   always_comb begin
-    cvxif_resp_o.result_valid  = alu_valid;  //TODO Should wait for ready from CPU
+    cvxif_resp_o.result_valid  = alu_valid;
     cvxif_resp_o.result.hartid = hartid;
     cvxif_resp_o.result.id     = id;
     cvxif_resp_o.result.data   = result;
     cvxif_resp_o.result.rd     = rd;
     cvxif_resp_o.result.we     = we;
   end
-
-
 
 endmodule
