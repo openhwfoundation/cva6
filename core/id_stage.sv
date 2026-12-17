@@ -250,6 +250,7 @@ module id_stage #(
       assign is_illegal_zcmt       = is_illegal_rvc;
       assign is_compressed_zcmt    = is_compressed_rvc;
       assign stall_macro_deco_zcmt = '0;
+      assign ypb_zcmt_req_o        = '0;
       assign jump_address          = '0;
     end
 
