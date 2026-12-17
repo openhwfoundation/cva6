@@ -97,6 +97,7 @@ DOCUMENTED_MODULES = [
     "core/csr_regfile.sv",
     "core/decoder.sv",
     "core/compressed_decoder.sv",
+    "core/custom_long_decoder.sv",
     "core/scoreboard.sv",
     "core/issue_read_operands.sv",
     "core/alu.sv",

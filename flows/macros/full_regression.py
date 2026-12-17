@@ -208,6 +208,8 @@ TARGETS = [
 #                  RVZiCbom
 #   testlist_sdtrig  Sdtrig
 #   testlist_sdtrig_h  Sdtrig and RVH
+#   base_long_instr  48-bit custom instructions
+#   base_long_instr_64  64-bit custom instructions
 TESTLISTS = {
     "cv32a60x": ["base_rv32_p", "base_csr", "base_le", "base_obi"],
     "cv32a65x": [
@@ -419,6 +421,7 @@ TESTLISTS = {
         "base_rv32_ma_fetch",
         "base_csr",
         "base_le",
+        "base_long_instr_64",
     ],
     "summit_pizpalue": [
         "base_rv32_p",
@@ -440,6 +443,8 @@ TESTLISTS = {
         "base_zcmt",
         "base_le",
         "testlist_sdtrig",
+        "base_long_instr",
+        "base_long_instr_64",
     ],
     "summit_galenstock": [
         "base_rv32_p",
@@ -450,6 +455,7 @@ TESTLISTS = {
         "base_le",
         "dcache_ecc",
         "testlist_sdtrig",
+        "base_long_instr",
     ],
     "summit_dammastock": [
         "base_rv32_p",
@@ -469,6 +475,7 @@ TESTLISTS = {
         "base_be",
         "base_obi",
         "testlist_sdtrig",
+        "base_long_instr",
     ],
     "summit_dom": [
         "base_rv64_p",
@@ -506,6 +513,8 @@ TESTLISTS = {
         "base_zicbom_h",
         "dcache_wt",
         "testlist_sdtrig_h",
+        "base_long_instr",
+        "base_long_instr_64",
     ],
     "summit_matterhorn": [
         "base_rv64_p",
@@ -625,6 +634,8 @@ TESTLISTS = {
         "base_le",
         "base_obi",
         "testlist_sdtrig_h",
+        "base_long_instr",
+        "base_long_instr_64",
     ],
     "summit_grandparadis": [
         "base_rv64_p",
