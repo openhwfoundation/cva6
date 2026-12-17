@@ -397,11 +397,15 @@ module cva6_ptw
               (CVA6Cfg.PtLevels)'(0)
             };
             gptw_pptr_n = pptr;
-            ptw_pptr_n = {
-              hgatp_ppn_i[CVA6Cfg.PPNW-1:2],
-              pptr[CVA6Cfg.SV+HYP_EXT*2-1:CVA6Cfg.SV-(CVA6Cfg.VpnLen/CVA6Cfg.PtLevels)],
-              (CVA6Cfg.PtLevels)'(0)
-            };
+            // Sv39x4 GPA is GPLEN bits: refuse vsatp roots with PPN bits above GPPNW-1
+            // (same check as S_STAGE PTE.ppn). Without this, ptw_pptr_n truncates silently.
+            if ((vsatp_ppn_i >> CVA6Cfg.GPPNW) == '0) begin
+              ptw_pptr_n = {
+                hgatp_ppn_i[CVA6Cfg.PPNW-1:2],
+                pptr[CVA6Cfg.SV+HYP_EXT*2-1:CVA6Cfg.SV-(CVA6Cfg.VpnLen/CVA6Cfg.PtLevels)],
+                (CVA6Cfg.PtLevels)'(0)
+              };
+            end
           end else if ((walk_en_g && !walk_en_s) && CVA6Cfg.RVH) begin
             ptw_stage_d = G_FINAL_STAGE;
             gpaddr_n = shared_tlb_vaddr_i[CVA6Cfg.SV+HYP_EXT*2-1:0];
@@ -428,7 +432,9 @@ module cva6_ptw
 
           is_instr_ptw_n    = itlb_req_i;
           vaddr_n           = shared_tlb_vaddr_i;
-          state_d           = WAIT_GRANT;
+          if ((walk_en_s && walk_en_g) && CVA6Cfg.RVH && ((vsatp_ppn_i >> CVA6Cfg.GPPNW) != '0))
+            state_d = PROPAGATE_ERROR;
+          else state_d = WAIT_GRANT;
           shared_tlb_miss_o = 1'b1;
 
           if (itlb_req_i) begin

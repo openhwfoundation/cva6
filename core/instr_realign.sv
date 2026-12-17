@@ -86,11 +86,11 @@ module instr_realign
 );
 
   localparam int unsigned FRAGMENT_WIDTH = CVA6Cfg.MIN_INSTR_WIDTH;
-  localparam int unsigned FRAGMENT_OFFSET_BITS = $clog2(FRAGMENT_WIDTH / 8);
-  localparam int unsigned MAX_INSTR_FRAGMENTS = CVA6Cfg.MAX_INSTR_WIDTH / FRAGMENT_WIDTH;
+  localparam int unsigned FRAGMENT_OFFSET_BITS = CVA6Cfg.FRAGMENT_OFFSET_BITS;
+  localparam int unsigned MAX_INSTR_FRAGMENTS = CVA6Cfg.MAX_INSTR_FRAGMENTS;
   localparam int unsigned MAX_INSTR_FRAGMENTS_LOG2 = $clog2(MAX_INSTR_FRAGMENTS);
-  localparam int unsigned BLOCK_FRAGMENTS = CVA6Cfg.FETCH_WIDTH / FRAGMENT_WIDTH;
-  localparam int unsigned BLOCK_FRAGMENT_BITS = CVA6Cfg.FETCH_ALIGN_BITS - FRAGMENT_OFFSET_BITS;
+  localparam int unsigned BLOCK_FRAGMENTS = CVA6Cfg.FETCH_FRAGMENTS;
+  localparam int unsigned BLOCK_FRAGMENT_BITS = CVA6Cfg.FETCH_FRAGMENT_BITS;
   localparam int unsigned NR_SLOTS = CVA6Cfg.INSTR_REALIGN_SLOTS;
   localparam int unsigned SLOT_BITS = $clog2(NR_SLOTS);
   localparam int unsigned MAX_BLOCKS = CVA6Cfg.INSTR_REALIGN_BLOCKS;
@@ -129,11 +129,11 @@ module instr_realign
     assign buffer_valid[f] = slot_valid_q[f/BLOCK_FRAGMENTS];
   end
 
-  // Size decoded at each fragment of the block pushed
+  // Size decoded at each fragment of the block pushed, from its first 16 bits
   logic [BLOCK_FRAGMENTS-1:0][CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] push_fragsize_m1;
   for (genvar k = 0; k < BLOCK_FRAGMENTS; k++) begin : gen_predecode
     assign push_fragsize_m1[k] = CVA6Cfg.INSTR_FRAGSIZE_BITS'(ariane_pkg::instr_fragsize_m1(
-        CVA6Cfg, 16'(push_data_i[k*FRAGMENT_WIDTH+:FRAGMENT_WIDTH])
+        CVA6Cfg, push_data_i[k*FRAGMENT_WIDTH+:16]
     ));
   end
 

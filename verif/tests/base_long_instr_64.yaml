@@ -1,0 +1,33 @@
+# Copyright 2026 Thales DIS France SAS
+# SPDX-License-Identifier: SHL-0.51
+#
+# Copyright and related rights are licensed under the Solderpad Hardware License, Version 0.51
+# (the "License"); you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at http://solderpad.org/licenses/SHL-0.51.
+# Unless required by applicable law or agreed to in writing, software, hardware and materials
+# distributed under this License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+# CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language
+# governing permissions and limitations under the License.
+#
+# Contributors:
+#   Yannick Casamatta, Thales - Original Author
+#
+# Custom instructions of 64 bits, and of 48 bits with RVC
+# (CustomInstrWidth = 64). The tests check their own results and run without
+# tandem: the reference model does not know these instructions.
+
+long_instr_test_config: &long_instr_test_config
+  path_var: TESTS_PATH
+  gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common -I<path_var>/custom/long_instr -DLONG_INSTR_WIDTH=64 -lgcc"
+  llvm_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common -I<path_var>/custom/long_instr -DLONG_INSTR_WIDTH=64"
+
+testlist:
+  - test: long_instr_alu_64
+    iterations: 1
+    <<: *long_instr_test_config
+    asm_tests: <path_var>/custom/long_instr/long_instr_alu.S
+
+  - test: long_instr_flow_64
+    iterations: 1
+    <<: *long_instr_test_config
+    asm_tests: <path_var>/custom/long_instr/long_instr_flow.S

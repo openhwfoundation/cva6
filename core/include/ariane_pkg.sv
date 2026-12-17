@@ -819,16 +819,19 @@ package ariane_pkg;
   // ----------------------
   // Instruction size
   // ----------------------
-  // Size of the instruction starting with this fragment, as its number of
-  // MIN_INSTR_WIDTH fragments minus one. The frontend and the PC arithmetic
-  // of the backend both use it, so they agree on where an instruction ends.
-  // Only the 16-bit (C) and 32-bit lengths are implemented: any other length
-  // encoding is sized as 32 bits, and the decoder rejects its opcode as
-  // illegal, so no length-specific exception is needed.
+  // Size in fragments minus one of the instruction starting with first_bits:
+  // 16 (C), 32, and up to CustomInstrWidth 48 and 64 bits; others count as 32
   function automatic int unsigned instr_fragsize_m1(config_pkg::cva6_cfg_t Cfg,
-                                                    logic [15:0] first_frag);
-    if (!Cfg.RVC) return 0;
-    return (first_frag[1:0] != 2'b11) ? 0 : 1;
+                                                    logic [15:0] first_bits);
+    int unsigned bits;
+    if (first_bits[1:0] != 2'b11) bits = 16;
+    else if (first_bits[4:2] != 3'b111) bits = 32;
+    else if (first_bits[5] == 1'b0) bits = 48;
+    else if (first_bits[6] == 1'b0) bits = 64;
+    else bits = 32;
+    if (bits == 16 && !Cfg.RVC) bits = 32;
+    if (bits > Cfg.CustomInstrWidth && bits > 32) bits = 32;
+    return bits / Cfg.MIN_INSTR_WIDTH - 1;
   endfunction
 
   // Size in bytes of an instruction of fragsize_m1 + 1 fragments
