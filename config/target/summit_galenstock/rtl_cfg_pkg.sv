@@ -55,6 +55,7 @@ package cva6_config_pkg;
       RVZifencei: bit'(1),
       RVZihpm: bit'(0),
       BigEndianEn: bit'(0),
+      CustomInstrWidth: unsigned'(48),
       NrScoreboardEntries: unsigned'(8),
       PerfCounterEn: bit'(1),
       MmuPresent: bit'(0),
