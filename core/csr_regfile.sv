@@ -1382,6 +1382,10 @@ CVA6Cfg.NrCommitPorts
             if (!CVA6Cfg.FpPresent) begin
               vsstatus_d.fs = riscv::Off;
             end
+            // hardwire to zero if vector extension is not present
+            if (!CVA6Cfg.RVV) begin
+              vsstatus_d.vs = riscv::Off;
+            end
             // this instruction has side-effects
             flush_o = 1'b1;
           end else begin

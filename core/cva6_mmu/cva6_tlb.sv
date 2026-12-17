@@ -552,8 +552,9 @@ module cva6_tlb
   // privileged spec allows either translation. The highest-index matching entry
   // is used. With both stages off, a lookup ignores the ASID and its result is
   // not used.
-  assert property (@(posedge clk_i)
-      !(lu_access_i && (s_st_enbl_i || g_st_enbl_i)) || (countSetBits(lu_hit) <= 1))
+  assert property (@(posedge clk_i) !(lu_access_i && (s_st_enbl_i || g_st_enbl_i)) || (countSetBits(
+      lu_hit
+  ) <= 1))
   else $warning("More than one hit in TLB");
   assert property (@(posedge clk_i) (countSetBits(replace_en) <= 1))
   else begin
