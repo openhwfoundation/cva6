@@ -322,7 +322,7 @@ def rtl_lint(
         highlight_patterns=None,
         log_file=verilator_log,
         timeout=1800,
-        check=False,
+        check=True,
         capture_output=False,
     )
 
@@ -335,8 +335,6 @@ def rtl_lint(
         verilator_log, VERILATOR_DIAG, "verilator", repo_dir
     )
     counts.update(verilator_counts)
-    # "Exiting due to N error(s)" is the conclusion, not a diagnostic
-    counts.pop(("verilator", "error", "none"), None)
     verilator_lines = [line for line in verilator_lines if "Exiting due to" not in line]
 
     summary = Counter()
