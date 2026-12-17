@@ -16,7 +16,7 @@
 // Date: 26/02/2024
 // Description: Hardware-PTW (Page-Table-Walker) for CVA6 supporting sv32, sv39 and sv39x4.
 //              This module is an merge of the PTW Sv39 developed by Florian Zaruba,
-//              the PTW Sv32 developed by Sebastien Jacq and the PTW Sv39x4 by Bruno Sá.  
+//              the PTW Sv32 developed by Sebastien Jacq and the PTW Sv39x4 by Bruno Sá.
 
 /* verilator lint_off WIDTH */
 
@@ -303,7 +303,7 @@ module cva6_ptw
   );
 
 
-  assign ypb_mmu_ptw_req_o.be = CVA6Cfg.IS_XLEN32 ? be_gen_32(
+  assign ypb_mmu_ptw_req_o.be = CVA6Cfg.IS_XLEN32 ? be_gen(
       ypb_mmu_ptw_req_o.vaddr[1:0], ypb_mmu_ptw_req_o.size
   ) : '1;
 
@@ -316,8 +316,8 @@ module cva6_ptw
   //    PAGESIZE=2^12 and LEVELS=3.)
   // 2. Let pte be the value of the PTE at address a+va.vpn[i]×PTESIZE. (For
   //    Sv32, PTESIZE=4.)
-  // 3. If pte.v = 0, or if pte.r = 0 and pte.w = 1, or if any bits or encodings 
-  //    that are reserved for future standard use are set within pte, stop and raise 
+  // 3. If pte.v = 0, or if pte.r = 0 and pte.w = 1, or if any bits or encodings
+  //    that are reserved for future standard use are set within pte, stop and raise
   //    a page-fault exception corresponding to the original access type.
   // 4. Otherwise, the PTE is valid. If pte.r = 1 or pte.x = 1, go to step 5.
   //    Otherwise, this PTE is a pointer to the next level of the page table.
@@ -397,11 +397,15 @@ module cva6_ptw
               (CVA6Cfg.PtLevels)'(0)
             };
             gptw_pptr_n = pptr;
-            ptw_pptr_n = {
-              hgatp_ppn_i[CVA6Cfg.PPNW-1:2],
-              pptr[CVA6Cfg.SV+HYP_EXT*2-1:CVA6Cfg.SV-(CVA6Cfg.VpnLen/CVA6Cfg.PtLevels)],
-              (CVA6Cfg.PtLevels)'(0)
-            };
+            // Sv39x4 GPA is GPLEN bits: refuse vsatp roots with PPN bits above GPPNW-1
+            // (same check as S_STAGE PTE.ppn). Without this, ptw_pptr_n truncates silently.
+            if ((vsatp_ppn_i >> CVA6Cfg.GPPNW) == '0) begin
+              ptw_pptr_n = {
+                hgatp_ppn_i[CVA6Cfg.PPNW-1:2],
+                pptr[CVA6Cfg.SV+HYP_EXT*2-1:CVA6Cfg.SV-(CVA6Cfg.VpnLen/CVA6Cfg.PtLevels)],
+                (CVA6Cfg.PtLevels)'(0)
+              };
+            end
           end else if ((walk_en_g && !walk_en_s) && CVA6Cfg.RVH) begin
             ptw_stage_d = G_FINAL_STAGE;
             gpaddr_n = shared_tlb_vaddr_i[CVA6Cfg.SV+HYP_EXT*2-1:0];
@@ -428,7 +432,9 @@ module cva6_ptw
 
           is_instr_ptw_n    = itlb_req_i;
           vaddr_n           = shared_tlb_vaddr_i;
-          state_d           = WAIT_GRANT;
+          if ((walk_en_s && walk_en_g) && CVA6Cfg.RVH && ((vsatp_ppn_i >> CVA6Cfg.GPPNW) != '0))
+            state_d = PROPAGATE_ERROR;
+          else state_d = WAIT_GRANT;
           shared_tlb_miss_o = 1'b1;
 
           if (itlb_req_i) begin

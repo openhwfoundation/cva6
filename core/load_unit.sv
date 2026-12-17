@@ -438,11 +438,7 @@ module load_unit
   // phase with TwoPhaseReq, the physical phase without, held until it is granted.
   assign ypb_load_req_o.be = (!CVA6Cfg.TwoPhaseReq && ypb_a_state_q == REGISTRED) ? be_q
                                                                                 : lsu_ctrl_i.be;
-  assign ypb_load_req_o.size = (CVA6Cfg.IS_XLEN64) ? ariane_pkg::size_gen(
-      ypb_load_req_o.be
-  ) : ariane_pkg::size_gen_32(
-      ypb_load_req_o.be
-  );
+  assign ypb_load_req_o.size = ariane_pkg::size_gen(ypb_load_req_o.be);
   assign ypb_load_req_o.wdata = '0;
   assign ypb_load_req_o.aid = (!CVA6Cfg.TwoPhaseReq && ypb_a_state_q == REGISTRED) ?
       CVA6Cfg.IdWidth'(aid_q) : CVA6Cfg.IdWidth'(ldbuf_windex);
