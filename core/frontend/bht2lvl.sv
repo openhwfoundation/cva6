@@ -16,7 +16,7 @@
 //
 // Each entry keeps the last outcomes of its branch and one 2-bit counter
 // per history value. NR_ROWS x NR_COLUMNS entries: one row per fetch block,
-// one column per instruction slot of the block, as in bht.sv.
+// one column per fragment (MIN_INSTR_WIDTH bits) of the block, as in bht.sv.
 //
 // Lookup: the row of the fetch block in flight is read, from the registered
 // address of the fetch; each column gives the counter selected by the
@@ -53,11 +53,11 @@ module bht2lvl #(
     output logic update_taken_o
 );
 
-  // The PC bits below the instruction alignment are always zero
-  localparam int unsigned INSTR_ALIGN_BITS = CVA6Cfg.RVC ? 1 : 2;
+  // The PC bits below the fragment alignment are always zero
+  localparam int unsigned INSTR_ALIGN_BITS = CVA6Cfg.FRAGMENT_OFFSET_BITS;
   localparam int unsigned NR_COLUMNS = CVA6Cfg.BHTElmtPerFetchAddr;
   localparam int unsigned NR_ROWS = CVA6Cfg.BHTEntries / NR_COLUMNS;
-  localparam int unsigned COLUMN_BITS = $clog2(NR_COLUMNS);
+  localparam int unsigned COLUMN_BITS = CVA6Cfg.FETCH_FRAGMENT_BITS;
   localparam int unsigned ROW_BITS = $clog2(NR_ROWS);
   localparam int unsigned COLUMN_INDEX_WIDTH = COLUMN_BITS > 0 ? COLUMN_BITS : 1;
   localparam int unsigned ROW_INDEX_WIDTH = ROW_BITS > 0 ? ROW_BITS : 1;

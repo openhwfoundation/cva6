@@ -187,6 +187,14 @@ the TestHarness: `zephyr-hello-world`, built with the `zephyr-sdk`
 toolchain, then the run on fpga_linux_cv32a6 on Verilator and on
 fpga_linux_cv64a6 on VCS.
 
+The targets of `CVXIF_TESTHARNESS_TARGETS` run the CV-X-IF directed tests
+of `verif/tests/testlist_cvxif.yaml` on the Verilator TestHarness, the only
+bench that instantiates the example coprocessor: `cvxif-compile:<target>`
+compiles the testlist with the toolchain of the target, then one
+`verilator-testharness-run:<target>:<test>` job per test, so a failing test
+fails its own job. summit_saentis (superscalar RV32) and summit_dom
+(scalar RV64) run the two tests.
+
 The bitstreams of the `FPGA_TARGETS` configurations, `fpga_linux_cv32a6`
 and `fpga_linux_cv64a6` on the Genesys 2, are built once the RTL of their target
 elaborates: a design that does not elaborate in simulation would spend

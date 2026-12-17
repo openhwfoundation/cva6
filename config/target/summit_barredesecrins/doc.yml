@@ -46,4 +46,5 @@ matrix:
   LdBuf: "1"
   LdPipe: "2"
   StPipe: "0"
+  Long: "64b"
   description: "cv64a6_imach_zcmp_sv39_obi_ss_nopmp_nox_nob_trig_bht_dcls_nocnt_ldb1_ldp2"

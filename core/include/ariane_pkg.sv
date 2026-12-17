@@ -695,111 +695,44 @@ package ariane_pkg;
   // ----------------------
   // LSU Functions
   // ----------------------
+  localparam int BE_W = cva6_config_pkg::CVA6ConfigXlen / 8;
+  localparam int ADDR_W = $clog2(BE_W);
+  localparam int SIZE_W = $clog2(ADDR_W + 1);
+
   // generate byte enable mask
-  function automatic logic [7:0] be_gen(logic [2:0] addr, logic [1:0] size);
-    case (size)
-      2'b11: begin
-        return 8'b1111_1111;
-      end
-      2'b10: begin
-        case (addr[2:0])
-          3'b000:  return 8'b0000_1111;
-          3'b001:  return 8'b0001_1110;
-          3'b010:  return 8'b0011_1100;
-          3'b011:  return 8'b0111_1000;
-          3'b100:  return 8'b1111_0000;
-          default: ;  // Do nothing
-        endcase
-      end
-      2'b01: begin
-        case (addr[2:0])
-          3'b000:  return 8'b0000_0011;
-          3'b001:  return 8'b0000_0110;
-          3'b010:  return 8'b0000_1100;
-          3'b011:  return 8'b0001_1000;
-          3'b100:  return 8'b0011_0000;
-          3'b101:  return 8'b0110_0000;
-          3'b110:  return 8'b1100_0000;
-          default: ;  // Do nothing
-        endcase
-      end
-      2'b00: begin
-        case (addr[2:0])
-          3'b000: return 8'b0000_0001;
-          3'b001: return 8'b0000_0010;
-          3'b010: return 8'b0000_0100;
-          3'b011: return 8'b0000_1000;
-          3'b100: return 8'b0001_0000;
-          3'b101: return 8'b0010_0000;
-          3'b110: return 8'b0100_0000;
-          3'b111: return 8'b1000_0000;
-        endcase
-      end
-    endcase
-    return 8'b0;
-  endfunction
+  function automatic logic [BE_W-1:0] be_gen(input logic [ADDR_W-1:0] addr,
+                                             input logic [SIZE_W-1:0] size);
+    logic [  BE_W-1:0] base_mask;
+    logic [2*BE_W-1:0] shifted;
 
-  function automatic logic [3:0] be_gen_32(logic [1:0] addr, logic [1:0] size);
-    case (size)
-      2'b10: begin
-        return 4'b1111;
+    base_mask = '0;
+    for (int s = 0; s <= ADDR_W; s++) begin
+      if (size == SIZE_W'(s)) begin
+        base_mask = {BE_W{1'b1}} >> (BE_W - (1 << s));
       end
-      2'b01: begin
-        case (addr[1:0])
-          2'b00:   return 4'b0011;
-          2'b01:   return 4'b0110;
-          2'b10:   return 4'b1100;
-          default: ;  // Do nothing
-        endcase
-      end
-      2'b00: begin
-        case (addr[1:0])
-          2'b00: return 4'b0001;
-          2'b01: return 4'b0010;
-          2'b10: return 4'b0100;
-          2'b11: return 4'b1000;
-        endcase
-      end
-      default: return 4'b0;
-    endcase
-    return 4'b0;
+    end
+
+    shifted = {{BE_W{1'b0}}, base_mask} << addr;
+    if (|shifted[2*BE_W-1:BE_W]) return '0;
+
+    return shifted[BE_W-1:0];
   endfunction
 
   // generate size of transaction from byte ena
-  function automatic logic [1:0] size_gen(logic [7:0] be);
-    case (be)
-      8'b1111_1111: begin
-        return 2'b11;
-      end
-      8'b0000_1111, 8'b0001_1110, 8'b0011_1100, 8'b0111_1000, 8'b1111_0000: begin
-        return 2'b10;
-      end
-      8'b0000_0011,
-      8'b0000_0110,
-      8'b0000_1100,
-      8'b0001_1000,
-      8'b0011_0000,
-      8'b0110_0000,
-      8'b1100_0000 : begin
-        return 2'b01;
-      end
-      default: return 2'b00;
-    endcase
-    return 2'b0;
-  endfunction
+  function automatic logic [SIZE_W-1:0] size_gen(input logic [BE_W-1:0] be);
+    logic [  BE_W-1:0] base_mask;
+    logic [SIZE_W-1:0] sz;
 
-  // generate size of transaction from byte ena
-  function automatic logic [1:0] size_gen_32(logic [3:0] be);
-    case (be)
-      4'b1111: begin
-        return 2'b10;
+    sz = '0;
+    for (int s = 0; s <= ADDR_W; s++) begin
+      base_mask = {BE_W{1'b1}} >> (BE_W - (1 << s));
+      for (int a = 0; a <= BE_W - (1 << s); a++) begin
+        if (be == (base_mask[BE_W-1:0] << a)) begin
+          sz = SIZE_W'(s);
+        end
       end
-      4'b0011, 4'b0110, 4'b1100: begin
-        return 2'b01;
-      end
-      default: return 2'b00;
-    endcase
-    return 2'b0;
+    end
+    return sz;
   endfunction
 
   // ----------------------
@@ -886,16 +819,19 @@ package ariane_pkg;
   // ----------------------
   // Instruction size
   // ----------------------
-  // Size of the instruction starting with this fragment, as its number of
-  // MIN_INSTR_WIDTH fragments minus one. The frontend and the PC arithmetic
-  // of the backend both use it, so they agree on where an instruction ends.
-  // Only the 16-bit (C) and 32-bit lengths are implemented: any other length
-  // encoding is sized as 32 bits, and the decoder rejects its opcode as
-  // illegal, so no length-specific exception is needed.
+  // Size in fragments minus one of the instruction starting with first_bits:
+  // 16 (C), 32, and up to CustomInstrWidth 48 and 64 bits; others count as 32
   function automatic int unsigned instr_fragsize_m1(config_pkg::cva6_cfg_t Cfg,
-                                                    logic [15:0] first_frag);
-    if (!Cfg.RVC) return 0;
-    return (first_frag[1:0] != 2'b11) ? 0 : 1;
+                                                    logic [15:0] first_bits);
+    int unsigned bits;
+    if (first_bits[1:0] != 2'b11) bits = 16;
+    else if (first_bits[4:2] != 3'b111) bits = 32;
+    else if (first_bits[5] == 1'b0) bits = 48;
+    else if (first_bits[6] == 1'b0) bits = 64;
+    else bits = 32;
+    if (bits == 16 && !Cfg.RVC) bits = 32;
+    if (bits > Cfg.CustomInstrWidth && bits > 32) bits = 32;
+    return bits / Cfg.MIN_INSTR_WIDTH - 1;
   endfunction
 
   // Size in bytes of an instruction of fragsize_m1 + 1 fragments
