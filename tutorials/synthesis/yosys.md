@@ -18,7 +18,8 @@ target, then `synth` maps the design on the internal cells of Yosys
 are cell, register and latch counts, and the cells of each block.
 
 Output in `build/cv32a60x/synthesis_yosys/`: the script `synth.ys`, the
-statistics `stat.txt`, the log `yosys.log` and the `cook_report.yml`.
+statistics `stat.txt` (and `stat.json`, which the recipe reads), the log
+`yosys.log` and the `cook_report.yml`.
 
 ## Verdict
 
