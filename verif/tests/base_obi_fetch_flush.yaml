@@ -1,0 +1,105 @@
+# Copyright 2026 Thales France
+# SPDX-License-Identifier: SHL-0.51
+#
+# Copyright and related rights are licensed under the Solderpad Hardware License, Version 0.51
+# (the "License"); you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at http://solderpad.org/licenses/SHL-0.51.
+# Unless required by applicable law or agreed to in writing, software, hardware and materials
+# distributed under this License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+# CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language
+# governing permissions and limitations under the License.
+#
+# Contributors:
+#   Yannick Casamatta, Thales - Original Author
+#
+# Tests of the flush sideband of the OBI fetch port. Plusargs:
+#   +obi_fetch_latency=<n>    fixed latency of the fetch responses
+#   +obi_fetch_gnt_stall=<n>  random grant latency of 0 to n cycles
+#   +obi_fetch_flush_ignore   the slave ignores the sideband
+# Not to be run in performance mode, which removes the grant stalls.
+#
+# ================================================================================
+#                  Regression test list format
+# --------------------------------------------------------------------------------
+# testlist        : Assembly test list
+# test            : Assembly test name
+# description     : Description of this test
+# iterations      : Number of iterations of this test
+# asm_tests       : Path to directed, hand-coded assembly test file or directory
+# gcc_opts        : gcc compile options
+# llvm_opts       : llvm compile options (used instead of gcc_opts with an LLVM toolchain)
+# run_opts        : plusargs of the simulation of this test
+# --------------------------------------------------------------------------------
+
+custom_test_config: &custom_test_config
+  path_var: TESTS_PATH
+  gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common -lgcc"
+  llvm_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common"
+
+# Options of flows/patterns/dhrystone.py (50 runs)
+dhrystone_config: &dhrystone_config
+  path_var: TESTS_PATH
+  asm_tests: <path_var>/custom/dhrystone/dhrystone_main.c <path_var>/custom/dhrystone/dhrystone.c
+  gcc_opts: "-std=gnu17 -O3 -fno-tree-loop-distribute-patterns -static -mcmodel=medany -fvisibility=hidden -nostartfiles -fno-inline -Wno-implicit-function-declaration -Wno-implicit-int -DNOPRINT -DNUMBER_OF_RUNS=50 <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common -I<path_var>/custom/dhrystone"
+  llvm_opts: "-std=gnu17 -O3 -static -mcmodel=medany -fvisibility=hidden -nostartfiles -fno-inline -Wno-implicit-function-declaration -Wno-implicit-int -DNOPRINT -DNUMBER_OF_RUNS=50 <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common -I<path_var>/custom/dhrystone"
+
+# Options of flows/patterns/coremark.py (1 iteration)
+coremark_config: &coremark_config
+  path_var: TESTS_PATH
+  asm_tests: <path_var>/custom/coremark/coremark_main.c <path_var>/custom/coremark/uart.c <path_var>/custom/coremark/core_list_join.c <path_var>/custom/coremark/core_matrix.c <path_var>/custom/coremark/core_portme.c <path_var>/custom/coremark/core_state.c <path_var>/custom/coremark/core_util.c
+  gcc_opts: "-std=gnu17 -O3 -fno-tree-loop-distribute-patterns -g -static -mcmodel=medany -fvisibility=hidden -nostartfiles -funroll-all-loops -ffunction-sections -fdata-sections -Wl,-gc-sections -falign-functions=16 -Wno-implicit-function-declaration -Wno-implicit-int -D_LITTLE_ENDIAN_ -DNOPRINT -DHAS_PRINTF=0 -DITERATIONS=1 -DPERFORMANCE_RUN -DSKIP_TIME_CHECK <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common"
+  llvm_opts: "-std=gnu17 -O3 -g -static -mcmodel=medany -fvisibility=hidden -nostartfiles -funroll-all-loops -ffunction-sections -fdata-sections -Wl,-gc-sections -falign-functions=16 -Wno-implicit-function-declaration -Wno-implicit-int -D_LITTLE_ENDIAN_ -DNOPRINT -DHAS_PRINTF=0 -DITERATIONS=1 -DPERFORMANCE_RUN -DSKIP_TIME_CHECK <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common"
+
+testlist:
+  # Fetch latency of 4 cycles: several redirections with a fetch in flight
+  - test: dhrystone_fetch_lat4
+    iterations: 1
+    <<: *dhrystone_config
+    run_opts: "+obi_fetch_latency=4"
+
+  - test: coremark_fetch_lat4
+    iterations: 1
+    <<: *coremark_config
+    run_opts: "+obi_fetch_latency=4"
+
+  # The same with a slave ignoring the sideband: the given-up fetches are
+  # answered after their latency and dropped by the frontend
+  - test: dhrystone_fetch_lat4_flush_ignore
+    iterations: 1
+    <<: *dhrystone_config
+    run_opts: "+obi_fetch_latency=4 +obi_fetch_flush_ignore"
+
+  - test: coremark_fetch_lat4_flush_ignore
+    iterations: 1
+    <<: *coremark_config
+    run_opts: "+obi_fetch_latency=4 +obi_fetch_flush_ignore"
+
+  # Random grant stalls: redirections with a request refused (flush_presented)
+  - test: dhrystone_fetch_gnt_stall
+    iterations: 1
+    <<: *dhrystone_config
+    run_opts: "+obi_fetch_latency=2 +obi_fetch_gnt_stall=3"
+
+  - test: dhrystone_fetch_gnt_stall_flush_ignore
+    iterations: 1
+    <<: *dhrystone_config
+    run_opts: "+obi_fetch_latency=2 +obi_fetch_gnt_stall=3 +obi_fetch_flush_ignore"
+
+  # Directed: mispredicted branches, jalr, returns beyond the RAS, fence.i
+  - test: obi_fetch_flush_redirect_lat4
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/frontend/obi_fetch_flush_redirect.S
+    run_opts: "+obi_fetch_latency=4"
+
+  - test: obi_fetch_flush_redirect_gnt_stall
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/frontend/obi_fetch_flush_redirect.S
+    run_opts: "+obi_fetch_latency=3 +obi_fetch_gnt_stall=4"
+
+  - test: obi_fetch_flush_redirect_gnt_stall_flush_ignore
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/frontend/obi_fetch_flush_redirect.S
+    run_opts: "+obi_fetch_latency=3 +obi_fetch_gnt_stall=4 +obi_fetch_flush_ignore"

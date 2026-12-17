@@ -55,8 +55,8 @@ module ex_stage
     input logic [CVA6Cfg.VLEN-1:0] pc_i,
     // Is_zcmt instruction - ISSUE_STAGE
     input logic is_zcmt_i,
-    // Report whether instruction is compressed - ISSUE_STAGE
-    input logic is_compressed_instr_i,
+    // Size of the instruction in memory, in fragments minus one - ISSUE_STAGE
+    input logic [CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] instr_fragsize_m1_i,
     // Report instruction encoding - ISSUE_STAGE
     input logic [CVA6Cfg.NrIssuePorts-1:0][31:0] tinst_i,
     // Fixed Latency Unit result - ISSUE_STAGE
@@ -239,6 +239,8 @@ module ex_stage
     output ypb_amo_req_t ypb_amo_req_o,
     // AMO response - DCACHE
     input ypb_amo_rsp_t ypb_amo_rsp_i,
+    // AMO response, rdata as written to rd - COMMIT_STAGE
+    output ypb_amo_rsp_t amo_rsp_o,
     // Load cache response - DCACHE
     output ypb_load_req_t ypb_load_req_o,
     // Load cache request - DCACHE
@@ -321,10 +323,10 @@ module ex_stage
     rs2_forwarding = rs2_forwarding_i[0];
 
     if (CVA6Cfg.SuperscalarEn) begin
-      if (one_cycle_select[1]) begin
-        one_cycle_data = fu_data_i[1];
-        rs1_forwarding = rs1_forwarding_i[1];
-        rs2_forwarding = rs2_forwarding_i[1];
+      if (one_cycle_select[CVA6Cfg.NrIssuePorts-1]) begin
+        one_cycle_data = fu_data_i[CVA6Cfg.NrIssuePorts-1];
+        rs1_forwarding = rs1_forwarding_i[CVA6Cfg.NrIssuePorts-1];
+        rs2_forwarding = rs2_forwarding_i[CVA6Cfg.NrIssuePorts-1];
       end
     end
   end
@@ -373,7 +375,7 @@ module ex_stage
       .fu_data_i         (one_cycle_data),
       .pc_i,
       .is_zcmt_i,
-      .is_compressed_instr_i,
+      .instr_fragsize_m1_i,
       .branch_valid_i    (|branch_valid_i),
       .branch_comp_res_i (alu_branch_res),
       .branch_result_o   (branch_result),
@@ -431,8 +433,8 @@ module ex_stage
   always_comb begin
     mult_data = mult_valid_i[0] ? fu_data_i[0] : '0;
     if (CVA6Cfg.SuperscalarEn) begin
-      if (mult_valid_i[1]) begin
-        mult_data = fu_data_i[1];
+      if (mult_valid_i[CVA6Cfg.NrIssuePorts-1]) begin
+        mult_data = fu_data_i[CVA6Cfg.NrIssuePorts-1];
       end
     end
   end
@@ -467,8 +469,8 @@ module ex_stage
       always_comb begin
         fpu_data = fpu_valid_i[0] ? fu_data_i[0] : '0;
         if (CVA6Cfg.SuperscalarEn) begin
-          if (fpu_valid_i[1]) begin
-            fpu_data = fu_data_i[1];
+          if (fpu_valid_i[CVA6Cfg.NrIssuePorts-1]) begin
+            fpu_data = fu_data_i[CVA6Cfg.NrIssuePorts-1];
           end
         end
       end
@@ -539,9 +541,9 @@ module ex_stage
     lsu_tinst = tinst_i[0];
 
     if (CVA6Cfg.SuperscalarEn) begin
-      if (lsu_valid_i[1]) begin
-        lsu_data  = fu_data_i[1];
-        lsu_tinst = tinst_i[1];
+      if (lsu_valid_i[CVA6Cfg.NrIssuePorts-1]) begin
+        lsu_data  = fu_data_i[CVA6Cfg.NrIssuePorts-1];
+        lsu_tinst = tinst_i[CVA6Cfg.NrIssuePorts-1];
       end
     end
   end
@@ -616,6 +618,7 @@ module ex_stage
       // DCACHE interfaces
       .ypb_amo_req_o          (ypb_amo_req_o),
       .ypb_amo_rsp_i          (ypb_amo_rsp_i),
+      .amo_rsp_o              (amo_rsp_o),
       .ypb_store_req_o        (ypb_store_req_o),
       .ypb_store_rsp_i        (ypb_store_rsp_i),
       .ypb_load_req_o         (ypb_load_req_o),
@@ -659,8 +662,8 @@ module ex_stage
     always_comb begin
       cvxif_data = x_valid_i[0] ? fu_data_i[0] : '0;
       if (CVA6Cfg.SuperscalarEn) begin
-        if (x_valid_i[1]) begin
-          cvxif_data = fu_data_i[1];
+        if (x_valid_i[CVA6Cfg.NrIssuePorts-1]) begin
+          cvxif_data = fu_data_i[CVA6Cfg.NrIssuePorts-1];
         end
       end
     end

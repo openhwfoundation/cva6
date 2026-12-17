@@ -1382,6 +1382,10 @@ CVA6Cfg.NrCommitPorts
             if (!CVA6Cfg.FpPresent) begin
               vsstatus_d.fs = riscv::Off;
             end
+            // hardwire to zero if vector extension is not present
+            if (!CVA6Cfg.RVV) begin
+              vsstatus_d.vs = riscv::Off;
+            end
             // this instruction has side-effects
             flush_o = 1'b1;
           end else begin
@@ -1570,7 +1574,8 @@ CVA6Cfg.NrCommitPorts
           if (CVA6Cfg.RVH) begin
             mask = ariane_pkg::HSTATUS_WRITE_MASK[CVA6Cfg.XLEN-1:0];
             hstatus_d = (hstatus_q & ~{{64-CVA6Cfg.XLEN{1'b0}}, mask}) | {{64-CVA6Cfg.XLEN{1'b0}}, (csr_wdata & mask)};
-            hstatus_d.vsbe = CVA6Cfg.BigEndianEn && hstatus_d.vsbe;
+            // VS-mode uses the byte order selected by MBE, so VSBE reads as MBE.
+            hstatus_d.vsbe = CVA6Cfg.BigEndianEn && mstatus_q.mbe;
             // this instruction has side-effects
             flush_o = 1'b1;
           end else begin
@@ -1757,8 +1762,11 @@ CVA6Cfg.NrCommitPorts
           mstatus_d.mbe   = CVA6Cfg.BigEndianEn && mstatus_d.mbe;
           mstatus_d.sbe   = CVA6Cfg.BigEndianEn && CVA6Cfg.RVS && mstatus_d.mbe;
           mstatus_d.ube   = CVA6Cfg.BigEndianEn && CVA6Cfg.RVU && mstatus_d.mbe;
+          if (CVA6Cfg.RVH) begin
+            hstatus_d.vsbe = mstatus_d.mbe;
+          end
           // this register has side-effects on other registers, flush the pipeline
-          flush_o         = 1'b1;
+          flush_o = 1'b1;
         end
         riscv::CSR_MSTATUSH: begin
           if (CVA6Cfg.IS_XLEN32) begin
@@ -1766,6 +1774,9 @@ CVA6Cfg.NrCommitPorts
             mstatus_d.mbe = CVA6Cfg.BigEndianEn && ((csr_wdata & CVA6Cfg.XLEN'(riscv::MSTATUSH_MBE)) != 0);
             mstatus_d.sbe = CVA6Cfg.BigEndianEn && CVA6Cfg.RVS && mstatus_d.mbe;
             mstatus_d.ube = CVA6Cfg.BigEndianEn && CVA6Cfg.RVU && mstatus_d.mbe;
+            if (CVA6Cfg.RVH) begin
+              hstatus_d.vsbe = mstatus_d.mbe;
+            end
             // this register has side-effects on other registers, flush the pipeline
             flush_o = 1'b1;
           end else begin
@@ -1927,9 +1938,12 @@ CVA6Cfg.NrCommitPorts
         riscv::CSR_MCYCLEH:
         if (CVA6Cfg.IS_XLEN32) cycle_d[63:32] = csr_wdata;
         else update_access_exception = 1'b1;
-        riscv::CSR_MINSTRET: instret_d[CVA6Cfg.XLEN-1:0] = csr_wdata;
+        // the write is done instead of the increment, the other half keeps its value
+        riscv::CSR_MINSTRET:
+        if (CVA6Cfg.IS_XLEN32) instret_d = {instret_q[63:32], csr_wdata[31:0]};
+        else instret_d[CVA6Cfg.XLEN-1:0] = csr_wdata;
         riscv::CSR_MINSTRETH:
-        if (CVA6Cfg.IS_XLEN32) instret_d[63:32] = csr_wdata;
+        if (CVA6Cfg.IS_XLEN32) instret_d = {csr_wdata[31:0], instret_q[31:0]};
         else update_access_exception = 1'b1;
         //Event Selector
         riscv::CSR_MHPM_EVENT_3,
@@ -2363,19 +2377,19 @@ CVA6Cfg.NrCommitPorts
         if (CVA6Cfg.RVH) begin
           // save previous virtualization mode
           mstatus_d.mpv = v_q;
-          mtinst_d       = ((ariane_pkg::ZERO_TVAL
-                            && (ex_i.cause inside {
-                              riscv::INSTR_ADDR_MISALIGNED,
-                              riscv::INSTR_ACCESS_FAULT,
-                              riscv::ILLEGAL_INSTR,
-                              riscv::BREAKPOINT,
-                              riscv::ENV_CALL_UMODE,
-                              riscv::ENV_CALL_SMODE,
-                              riscv::ENV_CALL_MMODE,
-                              riscv::INSTR_PAGE_FAULT,
-                              riscv::INSTR_GUEST_PAGE_FAULT,
-                              riscv::VIRTUAL_INSTRUCTION
-                            })) || ex_i.cause[CVA6Cfg.XLEN-1]) ? '0 : {{CVA6Cfg.XLEN - 32 {1'b0}}, ex_i.tinst};
+          // Preserve instruction guest-page-fault tinst; the MMU may supply the
+          // required VS-stage page-walk pseudoinstruction.
+          mtinst_d       = (ex_i.cause inside {
+                    riscv::INSTR_ADDR_MISALIGNED,
+                    riscv::INSTR_ACCESS_FAULT,
+                    riscv::ILLEGAL_INSTR,
+                    riscv::BREAKPOINT,
+                    riscv::ENV_CALL_UMODE,
+                    riscv::ENV_CALL_SMODE,
+                    riscv::ENV_CALL_MMODE,
+                    riscv::INSTR_PAGE_FAULT,
+                    riscv::VIRTUAL_INSTRUCTION
+                  } || ex_i.cause[CVA6Cfg.XLEN-1]) ? '0 : {{CVA6Cfg.XLEN - 32 {1'b0}}, ex_i.tinst};
           mtval2_d = {{CVA6Cfg.XLEN - CVA6Cfg.GPLEN + 2{1'b0}}, ex_i.tval2[CVA6Cfg.GPLEN-1:2]};
           mstatus_d.gva = ex_i.gva;
         end
@@ -2469,7 +2483,9 @@ CVA6Cfg.NrCommitPorts
           end else begin
             dpc_d = {
               {CVA6Cfg.XLEN - CVA6Cfg.VLEN{commit_instr_i.pc[CVA6Cfg.VLEN-1]}},
-              commit_instr_i.pc + (commit_instr_i.is_compressed ? 'h2 : 'h4)
+              commit_instr_i.pc + CVA6Cfg.VLEN'(ariane_pkg::instr_bytes(
+                CVA6Cfg, 32'(commit_instr_i.fragsize_m1)
+              ))
             };
           end
           debug_mode_d   = 1'b1;
@@ -2664,6 +2680,14 @@ CVA6Cfg.NrCommitPorts
     if (privilege_violation) begin
       csr_we   = 1'b0;
       csr_read = 1'b0;
+    end
+    // A virtual-instruction exception must not update the CSR. Keep csr_read, so that a CSR
+    // that does not exist still raises an illegal instruction, and keep the write to a
+    // read-only CSR (address bits 11:10 = 11), which raises an illegal instruction too.
+    if (CVA6Cfg.RVH) begin
+      if (virtual_privilege_violation && csr_addr_i[11:10] != 2'b11) begin
+        csr_we = 1'b0;
+      end
     end
   end
 

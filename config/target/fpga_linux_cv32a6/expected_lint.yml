@@ -14,11 +14,11 @@ slang:
   warning:
     finish-num: 11
     seq-no-match: 5
+    shift-count-overflow: 1
 verilator:
   warning:
     ASCRANGE: 5
     CASEINCOMPLETE: 2
-    SELRANGE: 50
     WIDTHCONCAT: 2
     WIDTHEXPAND: 66
     WIDTHTRUNC: 64

@@ -103,6 +103,11 @@ module cva6_example_obi
       obi_amo_req_t     obi_amo_req;
       obi_mmu_ptw_req_t obi_mmu_ptw_req;
       obi_zcmt_req_t    obi_zcmt_req;
+      // Fetches given up by the core (not OBI): the slave may ignore it
+      struct packed {
+        logic inflight;   // granted fetches not yet answered
+        logic presented;  // the request waiting for its grant
+      } obi_fetch_flush;
     },
     parameter type noc_resp_t = struct packed {
       obi_fetch_rsp_t   obi_fetch_rsp;

@@ -133,6 +133,7 @@ ${CVA6_REPO_DIR}/core/aes.sv
 ${CVA6_REPO_DIR}/core/fpu_wrap.sv
 ${CVA6_REPO_DIR}/core/branch_unit.sv
 ${CVA6_REPO_DIR}/core/compressed_decoder.sv
+${CVA6_REPO_DIR}/core/custom_long_decoder.sv
 ${CVA6_REPO_DIR}/core/macro_decoder.sv
 ${CVA6_REPO_DIR}/core/controller.sv
 ${CVA6_REPO_DIR}/core/zcmt_decoder.sv
@@ -166,6 +167,13 @@ ${CVA6_REPO_DIR}/core/frontend/bht.sv
 ${CVA6_REPO_DIR}/core/frontend/ras.sv
 ${CVA6_REPO_DIR}/core/frontend/instr_scan.sv
 ${CVA6_REPO_DIR}/core/frontend/instr_queue.sv
+${CVA6_REPO_DIR}/core/frontend/frontend_pcgen.sv
+${CVA6_REPO_DIR}/core/frontend/frontend_fetch_phys.sv
+${CVA6_REPO_DIR}/core/frontend/frontend_fetch_vipt.sv
+${CVA6_REPO_DIR}/core/frontend/frontend_bp_tables.sv
+${CVA6_REPO_DIR}/core/frontend/frontend_bp.sv
+${CVA6_REPO_DIR}/core/frontend/frontend_predictor.sv
+${CVA6_REPO_DIR}/core/frontend/frontend_dispatch.sv
 ${CVA6_REPO_DIR}/core/frontend/frontend.sv
 ${CVA6_REPO_DIR}/core/cache_subsystem/cva6_obi_adapter_subsystem.sv
 ${CVA6_REPO_DIR}/core/cache_subsystem/axi_adapter.sv
@@ -230,6 +238,7 @@ ${CVA6_REPO_DIR}/core/cache_subsystem/cva6_hpicache_wrapper.sv
 ${CVA6_REPO_DIR}/core/pmp/src/pmp.sv
 ${CVA6_REPO_DIR}/core/pmp/src/pmp_entry.sv
 ${CVA6_REPO_DIR}/core/pmp/src/pmp_data_if.sv
+${CVA6_REPO_DIR}/core/pmp/src/pmp_fetch_check.sv
 ${CVA6_REPO_DIR}/common/local/util/tc_sram_wrapper_cache_techno.sv
 ${CVA6_REPO_DIR}/common/local/util/sram.sv
 ${CVA6_REPO_DIR}/common/local/util/sram_cache.sv
@@ -241,7 +250,7 @@ ${CVA6_REPO_DIR}/core/dcls_comparator.sv
 ${CVA6_REPO_DIR}/core/dcls_logic.sv
 ${CVA6_REPO_DIR}/core/dcls_common.sv
 ${CVA6_REPO_DIR}/core/dcls_common_regfile.sv
-${CVA6_REPO_DIR}/core/dcls_common_bht.sv
+${CVA6_REPO_DIR}/core/dcls_common_bp.sv
 ${CVA6_REPO_DIR}/core/cva6_rvfi.sv
 ${CVA6_REPO_DIR}/corev_apu/src/ariane.sv
 ${CVA6_REPO_DIR}/corev_apu/clint/axi_lite_interface.sv

@@ -126,7 +126,7 @@ module multiplier
       CLMULR:              result_o = clmulr_q;
       // MUL performs an CVA6Cfg.XLEN-bit×CVA6Cfg.XLEN-bit multiplication and places the lower CVA6Cfg.XLEN bits in the destination register
       default: begin
-        if (operator_q == MULW && CVA6Cfg.IS_XLEN64) result_o = sext32to64(mult_result_q[31:0]);
+        if (operator_q == MULW && CVA6Cfg.IS_XLEN64) result_o = $signed(mult_result_q[31:0]);
         else result_o = mult_result_q[CVA6Cfg.XLEN-1:0];  // including MUL
       end
     endcase

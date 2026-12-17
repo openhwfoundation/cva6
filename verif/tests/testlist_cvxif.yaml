@@ -35,3 +35,13 @@ testlist:
     <<: *common_test_config
     iterations: 1
     asm_tests: <path_var>/custom/cv_xif/cvxif_add_nop.S
+
+  - test: cvxif_compressed_size
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/cv_xif/cvxif_compressed_size.S
+
+  - test: cvxif_stateful_long
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/cv_xif/cvxif_stateful_long.S

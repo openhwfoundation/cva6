@@ -34,6 +34,8 @@ module amo_buffer #(
     output ypb_amo_req_t ypb_amo_req_o,
     // AMO response - DCACHE
     input ypb_amo_rsp_t ypb_amo_rsp_i,
+    // AMO response with rdata turned into the value of rd - COMMIT_STAGE
+    output ypb_amo_rsp_t amo_rsp_o,
     // Auxiliary signals
     input logic amo_valid_commit_i,  // We have a valid AMO in the commit stage
     input logic no_st_pending_i  // there is currently no store pending anymore
@@ -65,14 +67,15 @@ module amo_buffer #(
   assign ypb_amo_req_o.preq = no_st_pending_i & amo_valid_commit_i & amo_valid & !amo_sent_q;
   assign ypb_amo_req_o.paddr = amo_data_out.paddr;
   assign ypb_amo_req_o.we = 1'b1;
-  assign ypb_amo_req_o.be = CVA6Cfg.IS_XLEN64 ? ariane_pkg::be_gen(
-      amo_data_out.paddr[2:0], amo_data_out.size
-  ) : ariane_pkg::be_gen_32(
-      amo_data_out.paddr[1:0], amo_data_out.size
+  assign ypb_amo_req_o.be = ariane_pkg::be_gen(
+      amo_data_out.paddr[$clog2(CVA6Cfg.XLEN/8)-1:0], amo_data_out.size
   );
   assign ypb_amo_req_o.size = amo_data_out.size;
   assign ypb_amo_req_o.wdata = amo_data_out.data;
   assign ypb_amo_req_o.aid = '0;
+  // An AMO is sent at commit: never given up
+  assign ypb_amo_req_o.flush_inflight = 1'b0;
+  assign ypb_amo_req_o.flush_presented = 1'b0;
   assign ypb_amo_req_o.atop = amo_data_out.op;
   assign ypb_amo_req_o.cbo_op = ariane_pkg::CBO_NONE;
   assign ypb_amo_req_o.cacheable = config_pkg::is_inside_cacheable_regions(
@@ -117,6 +120,30 @@ module amo_buffer #(
       .data_o    (amo_data_out),
       .pop_i     (ypb_amo_rsp_i.rvalid && ypb_amo_req_o.rready)
   );
+
+  // -------------------
+  // Response alignment
+  // -------------------
+  // Like a load, the AMO response returns its data on the byte lanes of be:
+  // a word AMO on RV64 finds the old value (or the SC status) in the half
+  // selected by paddr[2]. The AMO stays at the head of the FIFO until its
+  // response is accepted, so its address and size are known here. The word
+  // is sign-extended into rd (LR.W, SC.W and AMO*.W write sign-extended values).
+  logic [31:0] amo_rdata_word;
+
+  if (CVA6Cfg.IS_XLEN64) begin : gen_amo_rdata_64
+    assign amo_rdata_word = amo_data_out.paddr[2] ? ypb_amo_rsp_i.rdata[63:32] :
+        ypb_amo_rsp_i.rdata[31:0];
+  end else begin : gen_amo_rdata_32
+    assign amo_rdata_word = ypb_amo_rsp_i.rdata[31:0];
+  end
+
+  always_comb begin
+    amo_rsp_o = ypb_amo_rsp_i;
+    if (amo_data_out.size == 2'b10) begin
+      amo_rsp_o.rdata = CVA6Cfg.XLEN'(signed'(amo_rdata_word));
+    end
+  end
 
   //pragma translate_off
   // An AMO in flight is the instruction at commit, which waits for its response:

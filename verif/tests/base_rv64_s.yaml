@@ -34,3 +34,8 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/interrupt/irq_deleg_priority.S
+
+  - test: sstatus-vs
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/sstatus-vs-rv64.S
