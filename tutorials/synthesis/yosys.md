@@ -26,7 +26,8 @@ statistics `stat.txt` (and `stat.json`, which the recipe reads), the log
 - A latch fails the run: the RTL is meant to have none.
 - The cell and register counts are compared with `yosys_cells` and
   `yosys_registers` of `config/target/<t>/expected_values.yml`, 5 %
-  tolerance.
+  tolerance. These values are from Yosys 0.69 (OSS CAD Suite of
+  2026-10-11): another version of Yosys gives other counts.
 
 The CI runs it on every target.
 

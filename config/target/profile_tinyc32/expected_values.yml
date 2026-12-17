@@ -9,5 +9,5 @@
 
 coremark_cycle: 354859
 dhrystone_cycle: 23351
-yosys_cells: 50382
-yosys_registers: 5073
+yosys_cells: 41036
+yosys_registers: 5079
