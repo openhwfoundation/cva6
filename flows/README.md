@@ -2217,8 +2217,9 @@ CAD licence pool.
 
 `--open-source` keeps only the jobs of open-source tools, on every target:
 the formatting checks, `rtl-lint`, `yosys-synth` (not on the FPGA
-targets), hello-world on the Verilator TestHarness (AXI targets) and the
-documentation. No VCS, Spyglass, DC Shell, Vivado or Quartus job:
+targets), hello-world on the Verilator TestHarness (AXI targets), the
+CV-X-IF testlists of the TestHarness and the documentation. No VCS,
+Spyglass, DC Shell, Vivado or Quartus job:
 `--techno`, `--fpga`, `--altera`, `--spyglass-targets`, `--gtech-targets`
 and `--synth-targets` are ignored, with a warning. The report records
 `open_source: true` in its context.
@@ -2226,6 +2227,14 @@ and `--synth-targets` are ignored, with a warning. The report records
 A target with a riscv-dv testlist (`config/target/<target>/verif/generated_test.yaml`)
 also runs `dv-elab`, `testlist-generate`, `generated-compile` and
 `generated-run` (tandem): its random tests, as one more testlist.
+
+The CV-X-IF directed tests run in three modes:
+- Verilator TestHarness (`cvxif-th-run`).
+- VCS UVM, the agent emulates the coprocessor (`cvxif-uvm-run`).
+- VCS UVM with the RTL coprocessor (`cvxif-copro-elab`, `cvxif-copro-run`).
+
+One `cvxif-compile` job per target serves all modes. On the dashboard, the
+group is the testlist name. The third mode adds ` (RTL copro)`.
 
 Scheduling, licence pools, reports, options, and how to add a job:
 [CONTINUOUS_INTEGRATION.md](CONTINUOUS_INTEGRATION.md#the-full-regression-macro).
