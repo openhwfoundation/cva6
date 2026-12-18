@@ -22,6 +22,14 @@ testlist:
     iterations: 1
     asm_tests: <path_var>/custom/sdtrig/sdtrig_csr_access.S
 
+  - test: sdtrig_match_reserved
+    <<: *common_test_config
+    description: >
+      mcontrol6.match is WARL: the reserved values 6, 7, 10, 11, 14 and 15
+      written to tdata1 do not read back.
+    iterations: 1
+    asm_tests: <path_var>/custom/sdtrig/sdtrig_match_reserved.S
+
   - test: sdtrig_mcontrol6_exec_match
     <<: *common_test_config
     description: >
