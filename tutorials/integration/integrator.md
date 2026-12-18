@@ -126,7 +126,9 @@ model of the types to give to `cva6_top`, see below.
 
 The common ports are the clock, the active-low asynchronous reset, the
 boot address, the hart id, the interrupts (`irq_i`, `ipi_i`,
-`time_irq_i`), the debug request, the CV-X-IF coprocessor interface, the
+`time_irq_i`), the platform real-time counter (`time_i`, the `mtime` of the
+CLINT, synchronous to `clk_i`: needed when `SstcEn` is set, tie it to 0
+otherwise), the debug request, the CV-X-IF coprocessor interface, the
 memory port (`noc_req_o`/`noc_resp_i`) and the RVFI probes (can be left
 open). The comments of the port list in `core/cva6.sv` describe each one.
 
