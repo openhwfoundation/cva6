@@ -2343,8 +2343,9 @@ CVA6Cfg.NrCommitPorts
                 riscv::VIRTUAL_INSTRUCTION
               } || ex_i.cause[CVA6Cfg.XLEN-1]) ? '0 : {{CVA6Cfg.XLEN - 32 {1'b0}}, ex_i.tinst};
             hstatus_d.spvp = v_q ? priv_lvl_q[0] : hstatus_d.spvp;
-            htval_d = {{CVA6Cfg.XLEN - CVA6Cfg.GPLEN + 2{1'b0}}, ex_i.tval2[CVA6Cfg.GPLEN-1:2]};
-            hstatus_d.gva = ex_i.gva;
+            htval_d = ex_i.cause[CVA6Cfg.XLEN-1] ? '0 :
+                {{CVA6Cfg.XLEN - CVA6Cfg.GPLEN + 2{1'b0}}, ex_i.tval2[CVA6Cfg.GPLEN-1:2]};
+            hstatus_d.gva = ex_i.gva && !ex_i.cause[CVA6Cfg.XLEN-1];
             hstatus_d.spv = v_q;
           end
         end
@@ -2392,8 +2393,9 @@ CVA6Cfg.NrCommitPorts
                     riscv::INSTR_PAGE_FAULT,
                     riscv::VIRTUAL_INSTRUCTION
                   } || ex_i.cause[CVA6Cfg.XLEN-1]) ? '0 : {{CVA6Cfg.XLEN - 32 {1'b0}}, ex_i.tinst};
-          mtval2_d = {{CVA6Cfg.XLEN - CVA6Cfg.GPLEN + 2{1'b0}}, ex_i.tval2[CVA6Cfg.GPLEN-1:2]};
-          mstatus_d.gva = ex_i.gva;
+          mtval2_d = ex_i.cause[CVA6Cfg.XLEN-1] ? '0 :
+              {{CVA6Cfg.XLEN - CVA6Cfg.GPLEN + 2{1'b0}}, ex_i.tval2[CVA6Cfg.GPLEN-1:2]};
+          mstatus_d.gva = ex_i.gva && !ex_i.cause[CVA6Cfg.XLEN-1];
         end
       end
 
