@@ -40,6 +40,8 @@
 #       virtual-instruction exception does not write the CSR.
 #     - htinst-zero-virtual-instruction: a virtual-instruction exception
 #       taken into HS-mode writes zero to htinst.
+#     - vs-stage-fault-priority: under two-stage translation, a VS-stage
+#       page fault comes before a G-stage fault of the leaf's GPA.
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -176,3 +178,8 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/htinst-zero-virtual-instruction-rv64.S
+
+  - test: vs-stage-fault-priority
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/vs-stage-fault-priority-rv64.S
