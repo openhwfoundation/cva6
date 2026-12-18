@@ -507,14 +507,16 @@ module frontend_fetch_phys
   assign fault_ex = arsp.fetch_exception;
 
   // Only the three exceptions the frontend can raise are kept, decoded from
-  // the configuration so that a cause that cannot occur costs no logic
+  // the configuration so that a cause that cannot occur costs no logic. With
+  // an MMU an access fault occurs without PMP entries too: the execute
+  // regions and the page table walk raise it.
   always_comb begin
     rsp_ex_o = '0;
     rsp_ex_o.valid = (CVA6Cfg.MmuPresent || CVA6Cfg.NrPMPEntries != 0);
     if (CVA6Cfg.MmuPresent && CVA6Cfg.RVH && fault_ex.cause == riscv::INSTR_GUEST_PAGE_FAULT) begin
       rsp_ex_o.cause = riscv::INSTR_GUEST_PAGE_FAULT;
-    end else if (CVA6Cfg.NrPMPEntries != 0 && (CVA6Cfg.MmuPresent ?
-        fault_ex.cause == riscv::INSTR_ACCESS_FAULT : 1'b1)) begin
+    end else if (CVA6Cfg.MmuPresent ? fault_ex.cause == riscv::INSTR_ACCESS_FAULT :
+        CVA6Cfg.NrPMPEntries != 0) begin
       // Without an MMU, the only fetch exception is the access fault
       rsp_ex_o.cause = riscv::INSTR_ACCESS_FAULT;
     end else begin

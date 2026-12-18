@@ -123,9 +123,10 @@ module frontend_fetch_vipt
   // neither is kept. The cause is kept as the two comparisons rsp_ex_o
   // decodes, each tied to 0 in a configuration where it is not decoded.
   // tval2, tinst and gva exist with the hypervisor only, one bit tied to 0
-  // otherwise.
+  // otherwise. With an MMU an access fault occurs without PMP entries too:
+  // the execute regions and the page table walk raise it.
   localparam bit DecodeGuestFault = CVA6Cfg.MmuPresent && CVA6Cfg.RVH;
-  localparam bit DecodeAccessFault = CVA6Cfg.MmuPresent && CVA6Cfg.NrPMPEntries != 0;
+  localparam bit DecodeAccessFault = CVA6Cfg.MmuPresent;
   localparam int unsigned Tval2Bits = CVA6Cfg.RVH ? CVA6Cfg.GPLEN : 1;
   localparam int unsigned TinstBits = CVA6Cfg.RVH ? 32 : 1;
   typedef struct packed {
@@ -160,7 +161,7 @@ module frontend_fetch_vipt
     to_exception.valid = (CVA6Cfg.MmuPresent || CVA6Cfg.NrPMPEntries != 0);
     if (fault.guest_page_fault) begin
       to_exception.cause = riscv::INSTR_GUEST_PAGE_FAULT;
-    end else if (CVA6Cfg.NrPMPEntries != 0 && (CVA6Cfg.MmuPresent ? fault.access_fault : 1'b1)) begin
+    end else if (CVA6Cfg.MmuPresent ? fault.access_fault : CVA6Cfg.NrPMPEntries != 0) begin
       to_exception.cause = riscv::INSTR_ACCESS_FAULT;
     end else begin
       to_exception.cause = riscv::INSTR_PAGE_FAULT;
