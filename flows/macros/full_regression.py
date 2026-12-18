@@ -1326,15 +1326,20 @@ def _job_benchmark_compile(target, benchmark, quiet):
     )
 
 
-def _job_elab(target, comp_mode, quiet):
-    "VCS UVM elaboration (RTL or post-synthesis netlist)"
+def _job_elab(target, comp_mode, quiet, cvxif_rtl_copro=False):
+    """
+    VCS UVM elaboration (RTL or post-synthesis netlist).
+
+    `cvxif_rtl_copro`: elaborate the bench with the RTL coprocessor, in
+    its own directory (uvm_sim_dir).
+    """
     _recipe(
         vcs_uvm_comp,
         target=target,
         comp_mode=comp_mode,
         trace_mode=TraceMode.notrace,
         tandem_enabled=True,
-        cvxif_rtl_copro=False,
+        cvxif_rtl_copro=cvxif_rtl_copro,
         sim_profile=False,
         quiet=quiet,
     )
@@ -1360,6 +1365,7 @@ def _job_run(
         trace_mode=TraceMode.notrace,
         uvm_verbosity=UvmVerbosity.none,
         tandem_enabled=tandem,
+        cvxif_rtl_copro=False,
         tb_performance_mode=performance,
         sim_profile=False,
         interactive_gui=False,
@@ -1431,13 +1437,16 @@ def _job_cvxif_compile(target, quiet):
     )
 
 
-def _job_testlist_run(target, testlists, tandem, quiet, cycle_timeout=None):
+def _job_testlist_run(
+    target, testlists, tandem, quiet, cycle_timeout=None, cvxif_rtl_copro=False
+):
     """
     Run the given testlists of the target, one testlist after the other.
 
     `tandem` compares every test with Spike: needed by the tests that do
     not check their own result (the generated ones). `cycle_timeout`
-    overrides the cycle budget of every testlist.
+    overrides the cycle budget of every testlist. `cvxif_rtl_copro` runs
+    on the RTL coprocessor bench.
     """
     failed = []
     for testlist in testlists:
@@ -1453,6 +1462,7 @@ def _job_testlist_run(target, testlists, tandem, quiet, cycle_timeout=None):
                 trace_mode=TraceMode.notrace,
                 uvm_verbosity=UvmVerbosity.none,
                 tandem_enabled=tandem,
+                cvxif_rtl_copro=cvxif_rtl_copro,
                 tb_performance_mode=False,
                 sim_profile=False,
                 interactive_gui=False,

@@ -797,6 +797,12 @@ Compile and elaborate the VCS UVM simulation.
 
 **Output:** `build/<target>/elab/sim_rtl/simv` (simulation executable)
 
+With `--cvxif-rtl-copro`, the bench goes to
+`build/<target>/elab/sim_rtl_cvxif_copro/`, next to the default one.
+Other compilation modes get `sim_cov_cvxif_copro`, etc.
+The run recipes and `uvm-run-testlist` select it with the same option.
+Their outputs go to `build/<target>/simulation/sim_rtl_cvxif_copro/`.
+
 #### `vcs-uvm-run`
 
 Run a single test on the elaborated simulation.
@@ -814,6 +820,7 @@ Run a single test on the elaborated simulation.
 - `--trace-mode [gui|fast|compact|notrace]` - Trace mode (default: `notrace`)
 - `--uvm-verbosity [NONE|LOW|MEDIUM|HIGH|FULL|DEBUG]` - UVM verbosity level (default: `NONE`)
 - `--tandem-enabled / --no-tandem-enabled` - Enable SPIKE tandem (default: disabled)
+- `--cvxif-rtl-copro / --no-cvxif-rtl-copro` - Run on the bench elaborated with `--cvxif-rtl-copro` (default: disabled). The elaboration must use the same value
 - `--tb-performance-mode / --no-tb-performance-mode` - Enable testbench performance mode (default: disabled)
 - `--sim-profile / --no-sim-profile` - Enable simulation profiling (default: disabled)
 - `--interactive-gui / --no-interactive-gui` - Launch Verdi for interactive simulation (default: disabled)
@@ -934,6 +941,7 @@ Run all tests (or a single test) from a testlist with any simulator.
 - `--trace-mode [gui|fast|compact|notrace]` - Trace mode (default: `notrace`)
 - `--uvm-verbosity [NONE|LOW|MEDIUM|HIGH|FULL|DEBUG]` - UVM verbosity level (default: `NONE`)
 - `--tandem-enabled / --no-tandem-enabled` - Enable SPIKE tandem (default: disabled)
+- `--cvxif-rtl-copro / --no-cvxif-rtl-copro` - Run on the bench elaborated with `--cvxif-rtl-copro`, passed to every run (default: disabled)
 - `--tb-performance-mode / --no-tb-performance-mode` - Enable TB perf mode (default: disabled)
 - `--sim-profile / --no-sim-profile` - Enable simulation profiling (VCS only, default: disabled)
 - `--interactive-gui / --no-interactive-gui` - Launch GUI interactively (default: disabled)
@@ -985,6 +993,7 @@ Open Verdi to view simulation traces (FSDB only).
 **Optional:**
 - `-n, --testname TEXT` - Test name (compiled and simulated)
 - `--comp-mode [rtl|gate_wc_power|gate_wc_timing|coverage]` - Hardware compilation mode (default: `rtl`)
+- `--cvxif-rtl-copro / --no-cvxif-rtl-copro` - Open a run of the bench elaborated with `--cvxif-rtl-copro` (default: disabled)
 - `-s, --session TEXT` - Verdi session file (user-saved .ses file)
 
 **Example:**
