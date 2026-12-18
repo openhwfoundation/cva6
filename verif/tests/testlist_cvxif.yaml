@@ -50,3 +50,8 @@ testlist:
     <<: *common_test_config
     iterations: 1
     asm_tests: <path_var>/custom/cv_xif/cvxif_reject_collision.S
+
+  - test: cvxif_raw_unread
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/cv_xif/cvxif_raw_unread.S
