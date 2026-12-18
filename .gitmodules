@@ -52,3 +52,9 @@
 [submodule "corev_apu/fpga/src/gpio"]
 	path = corev_apu/fpga/src/gpio
 	url = https://github.com/pulp-platform/gpio.git
+[submodule "config/ssot/riscv-unified-db"]
+	path = config/ssot/riscv-unified-db
+	url = https://github.com/riscv-software-src/riscv-unified-db.git
+[submodule "verif/formal-model/sail-riscv"]
+	path = verif/formal-model/sail-riscv
+	url = https://github.com/riscv/sail-riscv.git
