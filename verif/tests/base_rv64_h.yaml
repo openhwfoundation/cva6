@@ -151,6 +151,10 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/hlv-hsv-reserved-rv64.S
+  - test: hlv-bypass
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/hlv-bypass-rv64.S
   - test: ptw-fetch-hlv-stage
     iterations: 1
     <<: *p_test_config
