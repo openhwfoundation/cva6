@@ -710,16 +710,23 @@ GTECH_TARGETS = [
 # TestHarness: they drive the example coprocessor (gen_COPRO_EXAMPLE of
 # corev_apu/src/ariane.sv), which the UVM testbench does not instantiate.
 # Targets with CvxifEn and CoproType COPRO_EXAMPLE, AXI (TestHarness only):
-# - summit_saentis: superscalar RV32.
-# - summit_dom: scalar RV64.
+# - summit_saentis: superscalar, with Sdtrig (icount, etrigger, load data
+#   triggers): every test.
+# - summit_dom: scalar RV64 without Sdtrig: the two trigger tests would trap.
 CVXIF_TESTLIST = "testlist_cvxif"
 CVXIF_TESTS_COMMON = [
     "cvxif_add_nop",
     "cvxif_stateful_long",
+    "cvxif_spec_kill",
+    "cvxif_spec_branch",
     "cvxif_reject_collision",
+    "cvxif_reject_flush",
     "cvxif_raw_unread",
 ]
-CVXIF_TESTS_SDTRIG = []
+CVXIF_TESTS_SDTRIG = [
+    "cvxif_trigger_kill",
+    "cvxif_trigger_head",
+]
 CVXIF_TESTHARNESS_TARGETS = {
     "summit_saentis": CVXIF_TESTS_COMMON + CVXIF_TESTS_SDTRIG,
     "summit_dom": CVXIF_TESTS_COMMON,

@@ -46,10 +46,35 @@ testlist:
     iterations: 1
     asm_tests: <path_var>/custom/cv_xif/cvxif_stateful_long.S
 
+  - test: cvxif_spec_kill
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/cv_xif/cvxif_spec_kill.S
+
+  - test: cvxif_spec_branch
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/cv_xif/cvxif_spec_branch.S
+
   - test: cvxif_reject_collision
     <<: *common_test_config
     iterations: 1
     asm_tests: <path_var>/custom/cv_xif/cvxif_reject_collision.S
+
+  - test: cvxif_trigger_kill
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/cv_xif/cvxif_trigger_kill.S
+
+  - test: cvxif_trigger_head
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/cv_xif/cvxif_trigger_head.S
+
+  - test: cvxif_reject_flush
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/cv_xif/cvxif_reject_flush.S
 
   - test: cvxif_raw_unread
     <<: *common_test_config
