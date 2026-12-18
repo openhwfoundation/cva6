@@ -1223,6 +1223,7 @@ Run every test of a testlist on one simulator.
 
 **Optional:**
 - `-s, --simulator [verilator|vcs|questa|xcelium]` - (default: `verilator`)
+- `-n, --testname TEXT` - Run only this test of the testlist (repeatable)
 - `--trace-mode`, `--sim-timeout` - Passed to each run
 - `--uvm-verbosity` - Passed to the event-driven simulators, ignored by Verilator (default: `LOW`)
 
@@ -1231,7 +1232,9 @@ Each entry of the testlist runs as `<test>_<iteration>`, the name
 
 **Output:** one directory per test as for the run recipes, and the
 result table in
-`build/<target>/simulation/testharness_<simulator>_<testlist>/cook_report.yml`
+`build/<target>/simulation/testharness_<simulator>_<testlist>/cook_report.yml`.
+Each row points to the `cook_report.yml` of its run.
+`merge-reports` attaches it to the testlist report as a child.
 
 #### Example
 
