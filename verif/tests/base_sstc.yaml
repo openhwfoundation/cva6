@@ -1,0 +1,95 @@
+# Copyright 2026 Thales France
+# SPDX-License-Identifier: SHL-0.51
+#
+# Copyright and related rights are licensed under the Solderpad Hardware License, Version 0.51
+# (the "License"); you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at http://solderpad.org/licenses/SHL-0.51.
+# Unless required by applicable law or agreed to in writing, software, hardware and materials
+# distributed under this License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+# CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language
+# governing permissions and limitations under the License.
+#
+# Contributors:
+#   Téo Biton, Thales - Original Author
+#
+#   Sstc (supervisor timer compare: stimecmp, vstimecmp, menvcfg/henvcfg.STCE),
+#   for the targets with SstcEn, RVS and RVU, on RV32 or RV64.
+#
+#   The sstc_h_* tests also need RVH, on RV64: they pass without running
+#   anything when misa.H is 0 or on RV32, so the whole list can run on any
+#   Sstc target.
+#
+#   The tests use the riscv-tests p environment and report through tohost:
+#   on failure, TESTNUM (written in the header of each test) names the check.
+# ------------------------------------------------------------------------------
+
+p_test_config: &p_test_config
+  path_var: TESTS_PATH
+  gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -I<path_var>/riscv-tests/isa/macros/scalar/ -I<path_var>/riscv-tests/env/p/ -I<path_var>/riscv-tests/riscv-target/spike/"
+
+testlist:
+  - test: sstc_m_mode
+    <<: *p_test_config
+    description: >
+      stimecmp seen from M-mode: accessible whatever menvcfg.STCE says,
+      stimecmph on RV32 only, vstimecmp with H only. With STCE=1, mip.STIP is
+      set exactly when time >= stimecmp (64-bit, equality included) and is
+      read-only; with STCE=0 it is a software bit that the comparator no
+      longer drives.
+    iterations: 1
+    asm_tests: <path_var>/custom/sstc/sstc_m_mode.S
+
+  - test: sstc_csr_access
+    <<: *p_test_config
+    description: >
+      Access to stimecmp/stimecmph from S-mode and U-mode for the four
+      combinations of menvcfg.STCE and mcounteren.TM: illegal instruction
+      unless both are set (S-mode), always illegal from U-mode; a trapping
+      write leaves the register unchanged.
+    iterations: 1
+    asm_tests: <path_var>/custom/sstc/sstc_csr_access.S
+
+  - test: sstc_interrupt
+    <<: *p_test_config
+    description: >
+      Supervisor timer interrupt from stimecmp, delegated to S-mode:
+      sip.STIP follows the comparison and is read-only, the interrupt is
+      masked by sstatus.SIE and sie.STIE, taken with scause 5, cleared by a
+      stimecmp write, and taken from U-mode even with sstatus.SIE=0.
+    iterations: 1
+    asm_tests: <path_var>/custom/sstc/sstc_interrupt.S
+
+  - test: sstc_h_csr_access
+    <<: *p_test_config
+    description: >
+      With RVH, access to stimecmp, vstimecmp, stimecmph and vstimecmph from
+      HS, U, VS and VU modes under six enable combinations: illegal instruction
+      for menvcfg.STCE or mcounteren.TM cleared and for the RV64 high halves,
+      virtual instruction for henvcfg.STCE or hcounteren.TM cleared, for
+      vstimecmp from VS-mode and for VU-mode. From VS-mode, stimecmp reads and
+      writes vstimecmp. Skipped without RVH or on RV32.
+    iterations: 1
+    asm_tests: <path_var>/custom/sstc/sstc_h_csr_access.S
+
+  - test: sstc_h_vstip
+    <<: *p_test_config
+    description: >
+      With RVH, from M-mode: henvcfg.STCE is read-only zero while
+      menvcfg.STCE=0; hip.VSTIP is hvip.VSTIP OR the vstimecmp comparison,
+      read-only in hip, and falls back to hvip.VSTIP when either STCE bit is
+      cleared; no cross-talk between the S and VS comparators; htimedelta is
+      added (64-bit wrap) to the VS comparison only, when implemented. Skipped
+      without RVH or on RV32.
+    iterations: 1
+    asm_tests: <path_var>/custom/sstc/sstc_h_vstip.S
+
+  - test: sstc_h_vs_mode
+    <<: *p_test_config
+    description: >
+      With RVH, from VS-mode: stimecmp is vstimecmp, sip.STIP is hip.VSTIP and
+      read-only, the VS timer interrupt delegated through hideleg is masked by
+      vsstatus.SIE, taken in VS-mode with vscause 5 and cleared by a stimecmp
+      write, and taken from VU-mode even with vsstatus.SIE=0. Skipped without
+      RVH or on RV32.
+    iterations: 1
+    asm_tests: <path_var>/custom/sstc/sstc_h_vs_mode.S
