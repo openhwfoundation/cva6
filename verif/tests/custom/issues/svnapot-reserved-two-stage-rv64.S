@@ -188,7 +188,8 @@ vs_done:
   li      t1, LOAD_GUEST_PAGE_FAULT
   bne     t3, t1, finish
   li      a0, 10
-  beqz    t4, pass
+  beqz    t4, finish
+  li      a0, 11
   li      t1, PTE_READ_TINST
   bne     s1, t1, finish
 
