@@ -112,12 +112,44 @@ its uncommitted changes, then run git-dependencies again:
 Save your own uncommitted changes in the submodule first (a commit on a
 branch of the submodule, or `git diff > file`).
 
+## Patches of the vendored Spike
+
+Spike is built from `verif/core-v-verif/vendor/riscv/riscv-isa-sim`, so a
+patch touching that directory only takes effect once Spike is rebuilt.
+`./verif/regress/spike-key.sh` (after `git-dependencies`) prints the key
+of the Spike a checkout needs: the short core-v-verif commit, followed by
+a hash of the lines of the patch record whose patch touches the vendored
+Spike when there are any (e.g. `b137fd25-263ce4ef`). `install-spike.sh`
+records the key it built in `<install dir>/spike_key`.
+
+- **Local Spike**: `tools/spike` is a directory built by
+  `./verif/regress/install-spike.sh`. It reuses an existing install, so
+  after a change of the Spike patches remove `tools/spike` and run it
+  again.
+- **Shared Spike**: the CI builds one Spike per key in
+  `$SPIKE_PATH/<key>/spike` (`build spike` job) and links it as
+  `tools/spike`. Users with access to `$SPIKE_PATH` do the same:
+
+  ```bash
+  # Use the shared Spike of this checkout (built by the CI or by a user)
+  ln -sfn $SPIKE_PATH/$(verif/regress/spike-key.sh)/spike tools/spike
+  # Or build it there when it does not exist yet (~3 GB of build tree)
+  SPIKE_INSTALL_DIR=$SPIKE_PATH/$(verif/regress/spike-key.sh)/spike ./verif/regress/install-spike.sh
+  ```
+
+When the `spike_key` of the installed Spike is missing or differs from
+the key of the checkout, `install-spike.sh`, `./cook.py self-check` and
+the `*-uvm-run` recipes with `--tandem-enabled` print a warning
+(`tools/spike was built for <X>, this checkout needs <Y>: ...`): tandem
+mismatches may then come from a Spike without the expected patches.
+
 ## In the CI
 
 The GitLab runner resets the submodules before every job
 (`git clean -ffdx` and `git reset --hard` in each of them), and the GitHub
 workflows start from a fresh checkout: every job finds clean submodules,
-and `full-regression` runs `git-dependencies` first.
+and `full-regression` runs `git-dependencies` first. `build spike` runs
+`git-dependencies --submodules-only` before building Spike.
 
 ## Adding or updating a patch
 

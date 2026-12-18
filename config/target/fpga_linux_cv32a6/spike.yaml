@@ -22,7 +22,7 @@ spike_param_tree:
   core_configs:
     -
       isa: rv32imac_zicsr_zbkb_zifencei
-      extensions: cv32a60x,cvxif
+      extensions: cv32a60x
       boot_addr: 2147483648
       marchid_override_mask: 0xFFFFFFFF
       marchid_override_value: 0x3

@@ -271,19 +271,7 @@ See util/toolchain-builder/README.md for details
 Build and install the toolchain
 See util/toolchain-builder/README.md for instructions
 
-3. **Install Spike**
-
-To speed up compilation and elaboration, you can set the `NUM_JOBS`
-
-```bash
-#Prerequisites (Debian based example)
-sudo apt-get install cmake help2man device-tree-compiler
-export NUM_JOBS=8  # Use 8 parallel jobs (cmake)
-# Install SPIKE (RISC-V ISA simulator)
-./verif/regress/install-spike.sh
-```
-
-4. **Install external git dependencies**
+3. **Install external git dependencies**
 
 The test suites the `base_*` testlists run (riscv-tests, riscv-compliance,
 riscv-arch-test) are not submodules and have to be cloned. The same recipe
@@ -298,6 +286,35 @@ also applies the patches declared on the Git submodules, so run it after
 Running it again is harmless: an existing clone is kept and a patch already
 applied is skipped. Run it again after a pull that brings a new submodule
 patch: until then, `cook.py` stops with the list of the patches not applied.
+
+4. **Install Spike**
+
+Spike is built from the patched sources of `verif/core-v-verif`: run
+`git-dependencies` first.
+
+To speed up compilation and elaboration, you can set the `NUM_JOBS`
+
+```bash
+#Prerequisites (Debian based example)
+sudo apt-get install cmake help2man device-tree-compiler
+export NUM_JOBS=8  # Use 8 parallel jobs (cmake)
+# Install SPIKE (RISC-V ISA simulator)
+./verif/regress/install-spike.sh
+```
+
+`./verif/regress/spike-key.sh` prints the key of the Spike this checkout
+needs (core-v-verif commit and Spike patches); `install-spike.sh` records
+it in `tools/spike/spike_key`. With a shared Spike root (`$SPIKE_PATH`, as
+the CI), link or build the Spike of that key instead of a local one:
+
+```bash
+ln -sfn $SPIKE_PATH/$(verif/regress/spike-key.sh)/spike tools/spike
+SPIKE_INSTALL_DIR=$SPIKE_PATH/$(verif/regress/spike-key.sh)/spike ./verif/regress/install-spike.sh
+```
+
+`install-spike.sh`, `self-check` and the tandem runs warn when the key of
+`tools/spike` is missing or differs from the one of the checkout. See
+[Patches of the vendored Spike](../tutorials/developer/submodule_patches.md#patches-of-the-vendored-spike).
 
 ## cook.py configuration
 
@@ -763,6 +780,7 @@ Compile and elaborate the VCS UVM simulation.
   - `compact`: Minimal traces
   - `notrace`: No waveform generation
 - `--tandem-enabled / --no-tandem-enabled` - Enable SPIKE tandem verification (default: disabled)
+- `--cvxif-rtl-copro / --no-cvxif-rtl-copro` - Instantiate the coprocessor of the target (`CoproType`) in the testbench; the CV-X-IF agent then only monitors it. By default the agent emulates a CV-X-IF v1.0.0 coprocessor (default: disabled)
 - `--sim-profile / --no-sim-profile` - Enable simulation profiling (default: disabled)
 
 **Example:**
@@ -2297,6 +2315,8 @@ check.
 **Optional:**
 - `-r, --repo TEXT` - Install only this dependency, repeatable (default: all)
 - `-f, --force` - Re-clone even if the destination already exists
+- `--submodules-only` - Only patch the submodules, clone nothing (exclusive
+  with `--repo`): the CI builds Spike this way
 - `-q, --quiet` - Suppress output (errors only)
 
 **Generated files:**
@@ -2313,6 +2333,9 @@ check.
 
 # Re-clone one dependency from scratch
 ./cook.py git-dependencies --repo riscv-tests --force
+
+# Only patch the submodules
+./cook.py git-dependencies --submodules-only
 ```
 
 To declare a patch on a submodule, add it to `flows/repo_config/dependencies.yml` with the
@@ -2480,7 +2503,10 @@ one directory per run. The whole tree is described in
 
 - **simulation.log**: Simulator console output
 - **trace_rvfi_hart_00.dasm**: RTL simulation trace (RVFI)
-- **spike_dasm.log**: RTL simulation trace disassembled (from trace_rvfi_hart_00.dasm)
+- **spike_dasm.log**: RTL simulation trace disassembled (from trace_rvfi_hart_00.dasm,
+  by `spike-dasm` with the `--isa` of the sw-compile march and one `--extension` per
+  extension of the target `spike.yaml` (`core_configs[*].extensions`), so custom
+  instructions such as the CV-X-IF example coprocessor ones are named)
 - **tandem.log**: Spike Reference model trace (if tandem_mode enabled)
 - **tandem_report.yml**: Tandem mismatchs  if any (if tandem_mode enabled)
 - **timing_GLOBAL_PATTERN_end**: Time when ELF symbol timing_GLOBAL_PATTERN is detected

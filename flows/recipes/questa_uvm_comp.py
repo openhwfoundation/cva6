@@ -20,9 +20,11 @@ from flows.utils.autocompletion import (
     TraceMode,
     autocompletion_target,
 )
+from flows.utils.uvm_testbench import core_v_verif_defines
 from flows.utils.target_config import (
     UVM_HIERS,
     dut_hier,
+    read_config_or_exit_rtl_param,
     read_config_or_exit_testbench_cfg,
 )
 
@@ -46,6 +48,11 @@ def questa_uvm_comp(
     comp_mode: CompMode = typer.Option(CompMode.rtl, help="Hardware compilation mode"),
     trace_mode: TraceMode = typer.Option(TraceMode.notrace, help="Trace mode"),
     tandem_enabled: bool = typer.Option(False, help="Enable spike tandem"),
+    cvxif_rtl_copro: bool = typer.Option(
+        False,
+        help="Instantiate the coprocessor of the target (CoproType) in the testbench, "
+        "the CV-X-IF agent only monitors it",
+    ),
     quiet: bool = typer.Option(
         False, "--quiet", "-q", help="Suppress output (errors only)"
     ),
@@ -61,6 +68,7 @@ def questa_uvm_comp(
             "comp_mode": comp_mode,
             "trace_mode": trace_mode,
             "tandem_enabled": tandem_enabled,
+            "cvxif_rtl_copro": cvxif_rtl_copro,
         },
         quiet=quiet,
     )
@@ -101,6 +109,10 @@ def questa_uvm_comp(
     # Get testbench config
     # l15 (OpenPiton L1.5) has no UVM agent: refused here
     cva6_hier = read_config_or_exit_testbench_cfg(target, report, supported=UVM_HIERS)
+    xlen = read_config_or_exit_rtl_param(target, "XLEN", report, repo_dir)
+    nr_scoreboard_entries = read_config_or_exit_rtl_param(
+        target, "NrScoreboardEntries", report, repo_dir
+    )
 
     # ==========================================================
     # CHECK PREREQUISITES
@@ -252,9 +264,11 @@ def questa_uvm_comp(
         "UVM",
         "HPDCACHE_ASSERT_OFF=1",
         f"SPIKE_TANDEM={int(tandem_enabled)}",
+        f"CVXIF_RTL_COPRO={int(cvxif_rtl_copro)}",
         "UNSUPPORTED_WITH",
         "QUESTA",
     ]
+    defines += core_v_verif_defines(xlen, nr_scoreboard_entries)
 
     # ==========================================================
     # STEP 1: CREATE LIBRARY (vlib)
@@ -467,6 +481,7 @@ def questa_uvm_comp(
             "comp_mode": comp_mode,
             "trace_mode": trace_mode,
             "tandem_enabled": tandem_enabled,
+            "cvxif_rtl_copro": cvxif_rtl_copro,
         },
         report=report,
     )

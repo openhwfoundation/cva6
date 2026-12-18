@@ -1332,6 +1332,7 @@ def _job_elab(target, comp_mode, quiet):
         comp_mode=comp_mode,
         trace_mode=TraceMode.notrace,
         tandem_enabled=True,
+        cvxif_rtl_copro=False,
         sim_profile=False,
         quiet=quiet,
     )
@@ -1748,6 +1749,7 @@ def _build_graph(
             git_dependencies,
             repo=["riscv-tests", "riscv-pk", "zephyr"],
             force=False,
+            submodules_only=False,
             quiet=quiet,
         ),
         build / "git_dependencies",

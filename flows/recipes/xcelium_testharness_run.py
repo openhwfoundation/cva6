@@ -43,6 +43,7 @@ from flows.utils.manifest import (
 from flows.utils.pk_run import HarnessProgram
 from flows.utils.recipe_report import RecipeReport
 from flows.utils.run_cmd import run_cmd
+from flows.utils.tandem import spike_extensions
 
 app = typer.Typer()
 
@@ -344,7 +345,9 @@ def xcelium_testharness_run(
                 cmd=[
                     str(spike_dasm),
                     f"--isa={get_manifest_option(compile_manifest, 'march')}",
-                ],
+                ]
+                # The custom extensions add the disassembly of their instructions
+                + [f"--extension={e}" for e in spike_extensions(spike_yaml, report)],
                 report=report,
                 cwd=simulation_dir,
                 stdin=source,

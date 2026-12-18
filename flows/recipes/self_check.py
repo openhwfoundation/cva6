@@ -17,6 +17,7 @@ import typer
 from flows.recipes.git_dependencies import patches_applied, submodule_patch_series
 from flows.utils.config_loader import load_techno_config, load_compiler_config
 from flows.utils.run_cmd import run_cmd
+from flows.utils.tandem import check_spike_key
 from flows.utils.tmp_dir import scratch_dir
 from flows.utils.recipe_report import RecipeReport
 from flows.utils.docs_manual import (
@@ -302,6 +303,7 @@ def self_check(
                 f"{p}: Not found, see verif/regress/install-spike.sh (MANDATORY)",
                 env=True,
             )
+    check_spike_key(Path.cwd(), report)
 
     # Submodules
     report.step("Submodules of CVA6 repositoy")

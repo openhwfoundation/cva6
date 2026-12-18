@@ -27,6 +27,14 @@ parameter uvme_cva6_debug_default_clk_period = 10_000; // 10ns
 parameter XLEN = 32;
 parameter ILEN = 32;
 
+// The coprocessor of the target (CoproType) is instantiated in the testbench
+// (cva6_tb_wrapper) and drives the CV-X-IF interface
+`ifndef CVXIF_RTL_COPRO
+  `define CVXIF_RTL_COPRO 0
+`endif
+parameter bit CVXIF_RTL_COPRO = `CVXIF_RTL_COPRO && RTLCVA6Cfg.CvxifEn
+                                && RTLCVA6Cfg.CoproType == config_pkg::COPRO_EXAMPLE;
+
 
 // Control how often to print core scoreboard checked heartbeat messages
 parameter PC_CHECKED_HEARTBEAT = 10_000;

@@ -91,6 +91,7 @@ package uvme_cva6_pkg;
    `include "uvma_cva6_core_cntrl_cntxt.sv"
    `include "uvme_cva6_cfg.sv"
    `include "uvme_cva6_cntxt.sv"
+   `include "uvme_cvxif_example_model.sv"
 
    // Predictor
    `include "uvme_cva6_prd.sv"
@@ -113,6 +114,7 @@ package uvme_cva6_pkg;
    `include "uvme_cva6_config_covg.sv"
    `include "uvme_axi_covg.sv"
    `include "uvme_axi_ext_covg.sv"
+   `include "uvme_cvxif_covg.sv"
    `include "uvme_cva6_cov_model.sv"
    `include "uvme_cva6_env.sv"
 

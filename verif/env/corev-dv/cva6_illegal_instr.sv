@@ -61,6 +61,57 @@ class cva6_illegal_instr_c extends riscv_illegal_instr;
     }
   }
 
+  // With +enable_x_extension, part of the illegal instructions are custom-3
+  // encodings the CV-X-IF example coprocessor rejects
+  bit      x_extension;
+  rand bit cvxif_reject;
+
+  // Never generate an encoding the CV-X-IF example coprocessor accepts
+  // (core/cvxif_example/include/cvxif_instr_pkg.sv): with a coprocessor it
+  // is not illegal, Spike (cvxif extension) executes it.
+  constraint cvxif_legal_c {
+    solve exception before instr_bin;
+    solve opcode before instr_bin;
+    solve compressed before instr_bin;
+    if (compressed) {
+      // CUS_CNOP / CUS_CADD (quadrant 0, funct3 = 3'b111)
+      !((instr_bin[1:0] == 2'b00) && (instr_bin[15:13] == 3'b111));
+    } else {
+      // CUS_NOP, CUS_ADD..CUS_ADD_RS3_RTYPE, CUS_ACC_SET..CUS_WAIT
+      (instr_bin[6:0] == 7'b1111011) -> !(
+        ((instr_bin[14:12] == 3'd0) && (instr_bin[31:25] == 7'd0)) ||
+        ((instr_bin[14:12] == 3'd1) && (instr_bin[31:25] <= 7'd4)) ||
+        ((instr_bin[14:12] == 3'd2) && (instr_bin[31:25] <= 7'd5)));
+      // CUS_ADD_RS3_{MADD,MSUB,NMSUB,NMADD}
+      (instr_bin[6:0] inside {7'b1000011, 7'b1000111, 7'b1001011, 7'b1001111}) ->
+        !((instr_bin[14:12] == 3'd0) && (instr_bin[26:25] == 2'b00));
+    }
+  }
+
+  constraint cvxif_reject_c {
+    if (!x_extension) {
+      cvxif_reject == 1'b0;
+    } else {
+      cvxif_reject dist {1'b1 := 1, 1'b0 := 1};
+    }
+    if (cvxif_reject) {
+      exception == kIllegalOpcode;
+      compressed == 1'b0;
+      opcode == 7'b1111011;
+    }
+  }
+
+  // init() of riscv_illegal_instr is not virtual: read the option here
+  function void pre_randomize();
+    cva6_instr_gen_config_c cfg_cva6;
+    x_extension = (cfg != null) && $cast(cfg_cva6, cfg) && cfg_cva6.enable_x_extension;
+  endfunction
+
+  function void post_randomize();
+    super.post_randomize();
+    if (cvxif_reject) comment = {comment, " cvxif_rejected"};
+  endfunction
+
   // Invalid SYSTEM instructions
   constraint system_instr_c {
     if (!(SUPERVISOR_MODE inside {supported_privileged_mode})) {
