@@ -473,7 +473,8 @@ module cva6_ptw
           // Invalid PTE
           // -------------
           // If pte.v = 0, or if pte.r = 0 and pte.w = 1, or if pte.reserved !=0 in sv39 and sv39x4, stop and raise a page-fault exception.
-          if (!pte.v || (!pte.r && pte.w) || (|pte.reserved && CVA6Cfg.IS_XLEN64) || (!CVA6Cfg.SvnapotEn && pte.n) || (CVA6Cfg.SvnapotEn && !(pte.r || pte.x) && pte.n))
+          // With Svnapot, pte.n = 1 is reserved except on a 4 KiB leaf with PPN[3:0] = 1000 (64 KiB page).
+          if (!pte.v || (!pte.r && pte.w) || (|pte.reserved && CVA6Cfg.IS_XLEN64) || (!CVA6Cfg.SvnapotEn && pte.n) || (CVA6Cfg.SvnapotEn && pte.n && (!(pte.r || pte.x) || (pte.ppn[3:0] != 4'b1000) || (ptw_lvl_q[0] != 2))))
             state_d = PROPAGATE_ERROR;
           // -----------
           // Valid PTE
@@ -487,11 +488,6 @@ module cva6_ptw
               if (CVA6Cfg.SvnapotEn && pte.n) begin
                 // Svnapot: Check if the leaf PTE represents a 64KiB NAPOT page
                 is_napot_64k = (pte.ppn[3:0] == 4'b1000) && (ptw_lvl_q[0] == 2);
-                // Svnapot: Any other encoding with the N-bit set is a reserved format and must cause a page fault
-                // Additionally, fault if N is set on a megapage or gigapage
-                if (!is_napot_64k) begin
-                  state_d = PROPAGATE_ERROR;
-                end
               end
               if (CVA6Cfg.RVH) begin
                 case (ptw_stage_q)
@@ -571,10 +567,6 @@ module cva6_ptw
                   if (CVA6Cfg.RVH) ptw_stage_d = ptw_stage_q;
                 end
               end
-
-              //  A napot PTE whose range is not the 64 KiB one Svnapot defines
-              //  must not reach the TLB: the entry would cover the wrong span.
-              if (CVA6Cfg.SvnapotEn && pte.n && !is_napot_64k) shared_tlb_update_o.valid = 1'b0;
 
               //if there is a misaligned page, propagate error
               if (|misaligned_page) begin
