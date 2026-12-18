@@ -143,7 +143,7 @@ vs_entry:
   la      a1, vs_entry
   li      t0, 0x80000000
   add     a1, a1, t0
-  ld      a2, 0(a1)
+  lbu     a2, 0(a1)
   jalr    zero, 0(a1)
 
 vs_done:
