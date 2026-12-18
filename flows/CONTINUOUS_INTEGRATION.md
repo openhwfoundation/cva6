@@ -384,7 +384,7 @@ or a testlist is a change in the macro, not in `.gitlab-ci.yml`.**
 
 | Stage | Job | Role |
 | --- | --- | --- |
-| `build` | `build spike` | Builds the tandem reference model, once per core-v-verif commit into a shared directory |
+| `build` | `build spike` | Patches the submodules (`git-dependencies --submodules-only`) and builds the tandem reference model from the patched core-v-verif, once per core-v-verif commit and set of Spike patches (lines of the git-dependencies patch record whose patch touches `vendor/riscv/riscv-isa-sim`, key computed by `verif/regress/spike-key.sh`) into the shared directory `$SPIKE_PATH/<key>/spike`, which `full regression` links as `tools/spike` |
 | `regression` | `full regression` | Runs the macro, which is the whole pipeline, FPGA images included |
 | `deploy` | `pages` | Publishes the dashboard, `when: always` |
 

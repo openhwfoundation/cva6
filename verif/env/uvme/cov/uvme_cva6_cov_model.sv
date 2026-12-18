@@ -37,6 +37,7 @@ class uvme_cva6_cov_model_c extends uvm_component;
    uvme_axi_covg_c                   axi_covg;
    uvme_axi_ext_covg_c               axi_ext_covg;
    uvme_interrupt_covg_c             interrupt_covg;
+   uvme_cvxif_covg_c                 cvxif_covg;
    
    //
    uvm_analysis_export#(uvma_clknrst_mon_trn_c)  reset_export;
@@ -129,6 +130,11 @@ function void uvme_cva6_cov_model_c::build_phase(uvm_phase phase);
       interrupt_covg   = uvme_interrupt_covg_c::type_id::create("interrupt_covg", this);
       uvm_config_db#(uvme_cva6_cfg_c)::set(this, "interrupt_covg", "cfg", cfg);
       uvm_config_db#(uvme_cva6_cntxt_c)::set(this, "interrupt_covg", "cntxt", cntxt);
+   end
+
+   if (RTLCVA6Cfg.CvxifEn && cfg.cvxif_cfg.cov_model_enabled) begin
+      cvxif_covg = uvme_cvxif_covg_c::type_id::create("cvxif_covg", this);
+      uvm_config_db#(uvme_cva6_cfg_c)::set(this, "cvxif_covg", "cfg", cfg);
    end
 
 endfunction : build_phase

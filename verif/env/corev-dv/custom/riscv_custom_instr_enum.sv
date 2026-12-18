@@ -12,14 +12,26 @@
 // Add custom instruction name enum
 CUSTOM_1,
 
-//Custom instruction for CVXIF
-CUS_ADD,
-CUS_ADD_MULTI,
+//Custom instructions of the CV-X-IF example coprocessor
+//(core/cvxif_example/include/cvxif_instr_pkg.sv)
 CUS_NOP,
-CUS_ADD_RS3,
-CUS_EXC,
-CUS_U_ADD,
-CUS_S_ADD,
+CUS_ADD,
+CUS_DOUBLE_RS1,
+CUS_DOUBLE_RS2,
+CUS_ADD_MULTI,
+CUS_ADD_RS3_RTYPE,
+CUS_ADD_RS3_MADD,
+CUS_ADD_RS3_MSUB,
+CUS_ADD_RS3_NMADD,
+CUS_ADD_RS3_NMSUB,
+CUS_ACC_SET,
+CUS_ACC_ADD,
+CUS_ACC_GET,
+CUS_MUL_LONG,
+CUS_MACC_LONG,
+CUS_WAIT,
+CUS_CNOP,
+CUS_CADD,
 
 //Zicond extension
 CZERO_EQZ,

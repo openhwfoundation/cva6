@@ -542,14 +542,52 @@ module cva6_tb_wrapper import uvmt_cva6_pkg::*; #(
   logic [  CVA6Cfg.AxiDataWidth-1:0] rdata;
   logic [  CVA6Cfg.AxiUserWidth-1:0] ruser;
 
-  //CVXIF Response structs
-  assign cvxif_resp.compressed_ready = cvxif_if.compressed_ready;
-  assign cvxif_resp.compressed_resp  = cvxif_if.compressed_resp;
-  assign cvxif_resp.issue_ready      = cvxif_if.issue_ready;
-  assign cvxif_resp.issue_resp       = cvxif_if.issue_resp;
-  assign cvxif_resp.register_ready   = cvxif_if.register_ready;
-  assign cvxif_resp.result_valid     = cvxif_if.result_valid;
-  assign cvxif_resp.result           = cvxif_if.result;
+`ifndef CVXIF_RTL_COPRO
+  `define CVXIF_RTL_COPRO 0
+`endif
+  // CV-X-IF responses: from the coprocessor of the target (CoproType) when
+  // CVXIF_RTL_COPRO = 1, the CV-X-IF agent then only monitors the interface;
+  // from the agent otherwise.
+  if (`CVXIF_RTL_COPRO && CVA6Cfg.CvxifEn
+      && CVA6Cfg.CoproType == config_pkg::COPRO_EXAMPLE) begin : gen_rtl_copro
+    cvxif_example_coprocessor #(
+        .NrRgprPorts        (CVA6Cfg.NrRgprPorts),
+        .XLEN               (CVA6Cfg.XLEN),
+        .readregflags_t     (readregflags_t),
+        .writeregflags_t    (writeregflags_t),
+        .id_t               (id_t),
+        .hartid_t           (hartid_t),
+        .x_compressed_req_t (x_compressed_req_t),
+        .x_compressed_resp_t(x_compressed_resp_t),
+        .x_issue_req_t      (x_issue_req_t),
+        .x_issue_resp_t     (x_issue_resp_t),
+        .x_register_t       (x_register_t),
+        .x_commit_t         (x_commit_t),
+        .x_result_t         (x_result_t),
+        .cvxif_req_t        (cvxif_req_t),
+        .cvxif_resp_t       (cvxif_resp_t)
+    ) i_cvxif_coprocessor (
+        .clk_i       (clk_i),
+        .rst_ni      (rst_ni),
+        .cvxif_req_i (cvxif_req),
+        .cvxif_resp_o(cvxif_resp)
+    );
+    assign cvxif_if.compressed_ready = cvxif_resp.compressed_ready;
+    assign cvxif_if.compressed_resp  = cvxif_resp.compressed_resp;
+    assign cvxif_if.issue_ready      = cvxif_resp.issue_ready;
+    assign cvxif_if.issue_resp       = cvxif_resp.issue_resp;
+    assign cvxif_if.register_ready   = cvxif_resp.register_ready;
+    assign cvxif_if.result_valid     = cvxif_resp.result_valid;
+    assign cvxif_if.result           = cvxif_resp.result;
+  end else begin : gen_agent_copro
+    assign cvxif_resp.compressed_ready = cvxif_if.compressed_ready;
+    assign cvxif_resp.compressed_resp  = cvxif_if.compressed_resp;
+    assign cvxif_resp.issue_ready      = cvxif_if.issue_ready;
+    assign cvxif_resp.issue_resp       = cvxif_if.issue_resp;
+    assign cvxif_resp.register_ready   = cvxif_if.register_ready;
+    assign cvxif_resp.result_valid     = cvxif_if.result_valid;
+    assign cvxif_resp.result           = cvxif_if.result;
+  end
 
   // Request structs
   assign cvxif_if.compressed_valid   = cvxif_req.compressed_valid;

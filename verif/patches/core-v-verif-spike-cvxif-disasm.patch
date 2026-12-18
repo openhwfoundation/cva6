@@ -1,0 +1,104 @@
+diff --git a/vendor/riscv/riscv-isa-sim/customext/cvxif.cc b/vendor/riscv/riscv-isa-sim/customext/cvxif.cc
+index aa9252d7..999d7ad1 100644
+--- a/vendor/riscv/riscv-isa-sim/customext/cvxif.cc
++++ b/vendor/riscv/riscv-isa-sim/customext/cvxif.cc
+@@ -111,6 +111,26 @@ static reg_t c##n(processor_t* p, insn_t insn, reg_t pc) \
+     return cvxif_##name(insn); \
+   }
+ 
++// Operands of the disassembled instructions (local names: cflush.cc and
++// libdisasm define their own xrd/xrs1...).
++namespace {
++struct : public arg_t {
++  std::string to_string(insn_t insn) const { return xpr_name[insn.rd()]; }
++} cvxif_xrd;
++struct : public arg_t {
++  std::string to_string(insn_t insn) const { return xpr_name[insn.rs1()]; }
++} cvxif_xrs1;
++struct : public arg_t {
++  std::string to_string(insn_t insn) const { return xpr_name[insn.rs2()]; }
++} cvxif_xrs2;
++struct : public arg_t {
++  std::string to_string(insn_t insn) const { return xpr_name[insn.rs3()]; }
++} cvxif_xrs3;
++struct : public arg_t {
++  std::string to_string(insn_t insn) const { return xpr_name[insn.rvc_rs2()]; }
++} cvxif_rvc_rs2;
++}
++
+ // funct7 of the custom3 instructions with funct3 = 2 (stateful / long latency).
+ enum Func7S {
+   CUS_ACC_SET = 0, CUS_ACC_ADD = 1, CUS_ACC_GET = 2,
+@@ -513,6 +533,72 @@ class cvxif_t : public cvxif_extn_t
+     return insns;
+   }
+ 
++  // Disassembly of the instructions of the example coprocessor, named and
++  // with the operands of the macros of verif/tests/custom/cv_xif/cvxif_macros.h
++  // (Spike prints '_' as '.': cus.add, cus.acc.set...).  Entries added here
++  // take precedence over the base disassembler, so the MADD-family and
++  // compressed ones follow the conditions of get_instructions(); without an
++  // openhw::Processor (spike-dasm --extension=cvxif), the ISA of the hart is
++  // unknown and they are left out, so that fmadd.s & co., c.fsw and c.sd
++  // keep their names.
++  std::vector<disasm_insn_t*> get_disasms()
++  {
++    // custom3 R-type: opcode, funct3 and funct7.
++    const uint32_t mask_r = 0xfe00707f;
++#define CVXIF_CUSTOM3(funct3, funct7) \
++    ((uint32_t)(funct7) << 25 | (uint32_t)(funct3) << 12 | 0x7b)
++
++    std::vector<disasm_insn_t*> insns;
++    insns.push_back(new disasm_insn_t("cus_nop", CVXIF_CUSTOM3(0, 0), mask_r, {}));
++    insns.push_back(new disasm_insn_t("cus_add", CVXIF_CUSTOM3(1, 0), mask_r,
++                                      {&cvxif_xrd, &cvxif_xrs1, &cvxif_xrs2}));
++    insns.push_back(new disasm_insn_t("cus_double_rs1", CVXIF_CUSTOM3(1, 1), mask_r,
++                                      {&cvxif_xrd, &cvxif_xrs1, &cvxif_xrs2}));
++    insns.push_back(new disasm_insn_t("cus_double_rs2", CVXIF_CUSTOM3(1, 2), mask_r,
++                                      {&cvxif_xrd, &cvxif_xrs1, &cvxif_xrs2}));
++    insns.push_back(new disasm_insn_t("cus_add_multi", CVXIF_CUSTOM3(1, 3), mask_r,
++                                      {&cvxif_xrd, &cvxif_xrs1, &cvxif_xrs2}));
++    // rs3 is in the rd field, which is also the destination.
++    insns.push_back(new disasm_insn_t("cus_add_rs3_rtype", CVXIF_CUSTOM3(1, 4), mask_r,
++                                      {&cvxif_xrs1, &cvxif_xrs2, &cvxif_xrd}));
++    insns.push_back(new disasm_insn_t("cus_acc_set", CVXIF_CUSTOM3(2, Func7S::CUS_ACC_SET),
++                                      mask_r, {&cvxif_xrs1}));
++    insns.push_back(new disasm_insn_t("cus_acc_add", CVXIF_CUSTOM3(2, Func7S::CUS_ACC_ADD),
++                                      mask_r, {&cvxif_xrd, &cvxif_xrs1}));
++    insns.push_back(new disasm_insn_t("cus_acc_get", CVXIF_CUSTOM3(2, Func7S::CUS_ACC_GET),
++                                      mask_r, {&cvxif_xrd}));
++    insns.push_back(new disasm_insn_t("cus_mul_long", CVXIF_CUSTOM3(2, Func7S::CUS_MUL_LONG),
++                                      mask_r, {&cvxif_xrd, &cvxif_xrs1, &cvxif_xrs2}));
++    insns.push_back(new disasm_insn_t("cus_macc_long", CVXIF_CUSTOM3(2, Func7S::CUS_MACC_LONG),
++                                      mask_r, {&cvxif_xrd, &cvxif_xrs1, &cvxif_xrs2}));
++    insns.push_back(new disasm_insn_t("cus_wait", CVXIF_CUSTOM3(2, Func7S::CUS_WAIT),
++                                      mask_r, {&cvxif_xrd, &cvxif_xrs1, &cvxif_xrs2}));
++#undef CVXIF_CUSTOM3
++
++    if (proc && !proc->get_isa().extension_enabled('F')) {
++      insns.push_back(new disasm_insn_t("cus_add_rs3_madd", MATCH_CVXIF_CUS_ADD_RS3_MADD,
++                                        MASK_CVXIF_CUS_ADD_RS3_MADD,
++                                        {&cvxif_xrd, &cvxif_xrs1, &cvxif_xrs2, &cvxif_xrs3}));
++      insns.push_back(new disasm_insn_t("cus_add_rs3_msub", MATCH_CVXIF_CUS_ADD_RS3_MSUB,
++                                        MASK_CVXIF_CUS_ADD_RS3_MSUB,
++                                        {&cvxif_xrd, &cvxif_xrs1, &cvxif_xrs2, &cvxif_xrs3}));
++      insns.push_back(new disasm_insn_t("cus_add_rs3_nmadd", MATCH_CVXIF_CUS_ADD_RS3_NMADD,
++                                        MASK_CVXIF_CUS_ADD_RS3_NMADD,
++                                        {&cvxif_xrd, &cvxif_xrs1, &cvxif_xrs2, &cvxif_xrs3}));
++      insns.push_back(new disasm_insn_t("cus_add_rs3_nmsub", MATCH_CVXIF_CUS_ADD_RS3_NMSUB,
++                                        MASK_CVXIF_CUS_ADD_RS3_NMSUB,
++                                        {&cvxif_xrd, &cvxif_xrs1, &cvxif_xrs2, &cvxif_xrs3}));
++      if (proc->get_isa().get_max_xlen() == 32) {
++        insns.push_back(new disasm_insn_t("cus_cnop", MATCH_CVXIF_CUS_CNOP,
++                                          MASK_CVXIF_CUS_CNOP, {}));
++        // cus_cadd rs1, rs2: rs1 is also the destination.
++        insns.push_back(new disasm_insn_t("cus_cadd", MATCH_CVXIF_CUS_CADD,
++                                          MASK_CVXIF_CUS_CADD, {&cvxif_xrd, &cvxif_rvc_rs2}));
++      }
++    }
++    return insns;
++  }
++
+ private:
+   // State variables go here.
+   uint64_t x_num_rs = 0;

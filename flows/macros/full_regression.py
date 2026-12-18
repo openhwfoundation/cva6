@@ -744,6 +744,10 @@ SIM_CYCLE_TIMEOUT = 200000
 # test, through the MMU and the memory stalls. Twice the longest that passes.
 SIM_CYCLE_TIMEOUT_V = 600000
 
+# Cycle budget of the riscv-dv generated tests: their length depends on the
+# random seed, and a sub-program test runs about 200 000 cycles on OBI.
+SIM_CYCLE_TIMEOUT_GEN = 300000
+
 # Benchmarks are long: they keep the default recipe timeout
 BENCHMARK_SIM_TIMEOUT = 3000
 
@@ -1328,6 +1332,7 @@ def _job_elab(target, comp_mode, quiet):
         comp_mode=comp_mode,
         trace_mode=TraceMode.notrace,
         tandem_enabled=True,
+        cvxif_rtl_copro=False,
         sim_profile=False,
         quiet=quiet,
     )
@@ -1424,12 +1429,13 @@ def _job_cvxif_compile(target, quiet):
     )
 
 
-def _job_testlist_run(target, testlists, tandem, quiet):
+def _job_testlist_run(target, testlists, tandem, quiet, cycle_timeout=None):
     """
     Run the given testlists of the target, one testlist after the other.
 
     `tandem` compares every test with Spike: needed by the tests that do
-    not check their own result (the generated ones).
+    not check their own result (the generated ones). `cycle_timeout`
+    overrides the cycle budget of every testlist.
     """
     failed = []
     for testlist in testlists:
@@ -1451,9 +1457,8 @@ def _job_testlist_run(target, testlists, tandem, quiet):
                 run_opts=[],
                 uvm_seed=str(random.getrandbits(31)),
                 sim_timeout=SIM_TIMEOUT,
-                cycle_timeout=(
-                    SIM_CYCLE_TIMEOUT_V if name.endswith("_v") else SIM_CYCLE_TIMEOUT
-                ),
+                cycle_timeout=cycle_timeout
+                or (SIM_CYCLE_TIMEOUT_V if name.endswith("_v") else SIM_CYCLE_TIMEOUT),
                 quiet=quiet,
             )
         except JobFailure:
@@ -1691,6 +1696,7 @@ def _add_uvm_regression(scheduler, target, elab_job, deps_job, fpga, altera, qui
                 testlists=[generated],
                 tandem=True,
                 quiet=quiet,
+                cycle_timeout=SIM_CYCLE_TIMEOUT_GEN,
             ),
             target_dir / "simulation" / "sim_rtl" / Path(generated).stem,
             deps=[elab_job, gen_compile],
@@ -1743,6 +1749,7 @@ def _build_graph(
             git_dependencies,
             repo=["riscv-tests", "riscv-pk", "zephyr"],
             force=False,
+            submodules_only=False,
             quiet=quiet,
         ),
         build / "git_dependencies",

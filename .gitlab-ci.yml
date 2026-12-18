@@ -20,9 +20,11 @@
 # in the macro, not in this file.
 #
 # Three stages:
-#   build       build spike       tandem reference model, shared between
+#   build       build spike       tandem reference model, built from the
+#                                 patched core-v-verif, shared between
 #                                 pipelines and keyed by the core-v-verif
-#                                 commit, so it is a no-op once built
+#                                 commit and its Spike patches, so it is a
+#                                 no-op once built
 #   regression  full regression   the macro, hence the whole pipeline. Every
 #                                 recipe writes its own build/**/cook_report.yml
 #                                 and the macro ends with merge-reports +
@@ -125,21 +127,49 @@ stages:
 # BUILD
 # ==========================================================
 
-# Spike is the tandem reference model. It is built once per core-v-verif
-# commit into a shared directory, so this job is a no-op (and takes a few
-# seconds) as soon as another pipeline already built that commit.
+# The flows need Python 3.12, whatever the Python of the image: uv creates
+# the virtual environment with an interpreter of its own, downloaded once
+# into its cache on the runner.
+.python_venv: &python_venv
+  - command -v uv || pip3 install --user uv
+  - export PATH=$HOME/.local/bin:$PATH
+  - uv venv --allow-existing -p 3.12 .venv
+  - . .venv/bin/activate
+  - uv pip install -r flows/requirements.txt
+
+# Spike is the tandem reference model, built from the sources vendored in
+# verif/core-v-verif once patched by git-dependencies. It is built once per
+# core-v-verif commit and set of Spike patches into a shared directory, so
+# `build spike` is a no-op (and takes a few seconds) as soon as another
+# pipeline already built them. The key is the core-v-verif commit, plus a
+# hash of the lines of the patch record of git-dependencies (end of
+# verif/core-v-verif/.gitignore) whose patch touches the vendored Spike:
+# changing such a patch builds a new Spike, and a commit without any keeps
+# the bare commit hash. verif/regress/spike-key.sh computes it (users
+# get the same key to link or build a shared Spike). Run after
+# `./cook.py git-dependencies`.
+.spike_key: &spike_key
+  - SPIKE_KEY=$(verif/regress/spike-key.sh)
+  - echo "Spike key $SPIKE_KEY"
+
+# The runner reuses its checkout (GIT_STRATEGY fetch) but cleans and
+# resets every submodule before the next job, so the patched core-v-verif
+# left behind does not need to be reset here.
 build spike:
   stage: build
   tags: [$TAGS_MC_RUNNER_SIMU]
   needs: []
   before_script:
     - source $CONFIG_DIR/setenv.sh
+    - *python_venv
   script:
     - echo NUMJOB=$NUM_JOBS
     - source $SYN_VCS_BASHRC
     - "export ROOT_PROJECT=$(pwd)"
     - mkdir -p tools/
-    - SPIKE_INSTALL_DIR=$SPIKE_PATH/$(git -C verif/core-v-verif/ log -1 --pretty=tformat:%h --abbrev=8)/spike/
+    - ./cook.py git-dependencies --submodules-only
+    - *spike_key
+    - SPIKE_INSTALL_DIR=$SPIKE_PATH/$SPIKE_KEY/spike/
       source verif/regress/install-spike.sh
 
 # ==========================================================
@@ -185,20 +215,17 @@ full regression:
     # restore a consistent VCS_HOME (a mismatch makes VCS abort at
     # elaboration without writing anything to its log).
     - source $SYN_VCS_BASHRC
-    # The flows need Python 3.12, whatever the Python of the image: uv
-    # creates the virtual environment with an interpreter of its own,
-    # downloaded once into its cache on the runner.
-    - command -v uv || pip3 install --user uv
-    - export PATH=$HOME/.local/bin:$PATH
-    - uv venv --allow-existing -p 3.12 .venv
-    - . .venv/bin/activate
-    - uv pip install -r flows/requirements.txt
+    - *python_venv
     # Point at the Spike built by the `build spike` job: it lives in a
-    # shared directory keyed by the core-v-verif commit, so nothing has to
-    # transit through artifacts.
+    # shared directory keyed by the core-v-verif commit and the Spike
+    # patches (same key as the build job), so nothing has to transit
+    # through artifacts. The key is read from the patch record, hence the
+    # submodules are patched first (the git-dependencies of the macro then
+    # skips the recorded series).
     - mkdir -p tools/
-    - ln -sfn $SPIKE_PATH/$(git -C verif/core-v-verif/ log -1 --pretty=tformat:%h --abbrev=8)/spike
-      tools/
+    - ./cook.py git-dependencies --submodules-only
+    - *spike_key
+    - ln -sfn $SPIKE_PATH/$SPIKE_KEY/spike tools/
   script:
     - ./cook.py full-regression
       --jobs $MY_JOBS
