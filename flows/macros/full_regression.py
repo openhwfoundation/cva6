@@ -208,6 +208,8 @@ TARGETS = [
 #                  RVZiCbom
 #   testlist_sdtrig  Sdtrig
 #   testlist_sdtrig_h  Sdtrig and RVH
+#   base_long_instr  48-bit custom instructions
+#   base_long_instr_64  64-bit custom instructions
 TESTLISTS = {
     "cv32a60x": ["base_rv32_p", "base_csr", "base_le", "base_obi"],
     "cv32a65x": [
@@ -419,6 +421,7 @@ TESTLISTS = {
         "base_rv32_ma_fetch",
         "base_csr",
         "base_le",
+        "base_long_instr_64",
     ],
     "summit_pizpalue": [
         "base_rv32_p",
@@ -440,6 +443,8 @@ TESTLISTS = {
         "base_zcmt",
         "base_le",
         "testlist_sdtrig",
+        "base_long_instr",
+        "base_long_instr_64",
     ],
     "summit_galenstock": [
         "base_rv32_p",
@@ -450,6 +455,7 @@ TESTLISTS = {
         "base_le",
         "dcache_ecc",
         "testlist_sdtrig",
+        "base_long_instr",
     ],
     "summit_dammastock": [
         "base_rv32_p",
@@ -469,6 +475,7 @@ TESTLISTS = {
         "base_be",
         "base_obi",
         "testlist_sdtrig",
+        "base_long_instr",
     ],
     "summit_dom": [
         "base_rv64_p",
@@ -506,6 +513,8 @@ TESTLISTS = {
         "base_zicbom_h",
         "dcache_wt",
         "testlist_sdtrig_h",
+        "base_long_instr",
+        "base_long_instr_64",
     ],
     "summit_matterhorn": [
         "base_rv64_p",
@@ -625,6 +634,8 @@ TESTLISTS = {
         "base_le",
         "base_obi",
         "testlist_sdtrig_h",
+        "base_long_instr",
+        "base_long_instr_64",
     ],
     "summit_grandparadis": [
         "base_rv64_p",
@@ -695,6 +706,25 @@ GTECH_TARGETS = [
     "cv32a65x",
 ]
 
+# CV-X-IF directed tests of verif/tests/testlist_cvxif.yaml, on the Verilator
+# TestHarness: they drive the example coprocessor (gen_COPRO_EXAMPLE of
+# corev_apu/src/ariane.sv), which the UVM testbench does not instantiate.
+# Targets with CvxifEn and CoproType COPRO_EXAMPLE, AXI (TestHarness only):
+# - summit_saentis: superscalar RV32.
+# - summit_dom: scalar RV64.
+CVXIF_TESTLIST = "testlist_cvxif"
+CVXIF_TESTS_COMMON = [
+    "cvxif_add_nop",
+    "cvxif_stateful_long",
+    "cvxif_reject_collision",
+    "cvxif_raw_unread",
+]
+CVXIF_TESTS_SDTRIG = []
+CVXIF_TESTHARNESS_TARGETS = {
+    "summit_saentis": CVXIF_TESTS_COMMON + CVXIF_TESTS_SDTRIG,
+    "summit_dom": CVXIF_TESTS_COMMON,
+}
+
 # Values of the --<category>-targets options other than a list of targets
 ALL_TARGETS = "all"
 NO_TARGET = "none"
@@ -715,6 +745,10 @@ SIM_CYCLE_TIMEOUT = 200000
 # their environment builds the page tables and walks every page before the
 # test, through the MMU and the memory stalls. Twice the longest that passes.
 SIM_CYCLE_TIMEOUT_V = 600000
+
+# Cycle budget of the riscv-dv generated tests: their length depends on the
+# random seed, and a sub-program test runs about 200 000 cycles on OBI.
+SIM_CYCLE_TIMEOUT_GEN = 300000
 
 # Benchmarks are long: they keep the default recipe timeout
 BENCHMARK_SIM_TIMEOUT = 3000
@@ -1300,6 +1334,7 @@ def _job_elab(target, comp_mode, quiet):
         comp_mode=comp_mode,
         trace_mode=TraceMode.notrace,
         tandem_enabled=True,
+        cvxif_rtl_copro=False,
         sim_profile=False,
         quiet=quiet,
     )
@@ -1382,12 +1417,27 @@ def _job_testlist_compile(target, testlists, quiet):
         raise JobFailure(f"failed testlist(s): {', '.join(failed)}")
 
 
-def _job_testlist_run(target, testlists, tandem, quiet):
+def _job_cvxif_compile(target, quiet):
+    "Compile the CV-X-IF testlist of the target, for the TestHarness runs"
+    _recipe(
+        sw_compile_testlist,
+        target=target,
+        toolchain=_target_toolchain(target),
+        testlist=f"verif/tests/{CVXIF_TESTLIST}.yaml",
+        test_name=CVXIF_TESTHARNESS_TARGETS[target],
+        march=None,
+        mabi=None,
+        quiet=quiet,
+    )
+
+
+def _job_testlist_run(target, testlists, tandem, quiet, cycle_timeout=None):
     """
     Run the given testlists of the target, one testlist after the other.
 
     `tandem` compares every test with Spike: needed by the tests that do
-    not check their own result (the generated ones).
+    not check their own result (the generated ones). `cycle_timeout`
+    overrides the cycle budget of every testlist.
     """
     failed = []
     for testlist in testlists:
@@ -1409,9 +1459,8 @@ def _job_testlist_run(target, testlists, tandem, quiet):
                 run_opts=[],
                 uvm_seed=str(random.getrandbits(31)),
                 sim_timeout=SIM_TIMEOUT,
-                cycle_timeout=(
-                    SIM_CYCLE_TIMEOUT_V if name.endswith("_v") else SIM_CYCLE_TIMEOUT
-                ),
+                cycle_timeout=cycle_timeout
+                or (SIM_CYCLE_TIMEOUT_V if name.endswith("_v") else SIM_CYCLE_TIMEOUT),
                 quiet=quiet,
             )
         except JobFailure:
@@ -1649,6 +1698,7 @@ def _add_uvm_regression(scheduler, target, elab_job, deps_job, fpga, altera, qui
                 testlists=[generated],
                 tandem=True,
                 quiet=quiet,
+                cycle_timeout=SIM_CYCLE_TIMEOUT_GEN,
             ),
             target_dir / "simulation" / "sim_rtl" / Path(generated).stem,
             deps=[elab_job, gen_compile],
@@ -1701,6 +1751,7 @@ def _build_graph(
             git_dependencies,
             repo=["riscv-tests", "riscv-pk", "zephyr"],
             force=False,
+            submodules_only=False,
             quiet=quiet,
         ),
         build / "git_dependencies",
@@ -1921,6 +1972,29 @@ def _build_graph(
                         / ZEPHYR_TEST,
                         deps=[comp_job, zephyr_compile],
                         resource=resource,
+                    )
+            if target in CVXIF_TESTHARNESS_TARGETS:
+                # One job per test, so a failing test fails its own job
+                cvxif_compile = scheduler.add(
+                    f"cvxif-compile:{target}",
+                    partial(_job_cvxif_compile, target=target, quiet=quiet),
+                    target_dir / "compile" / CVXIF_TESTLIST,
+                    deps=[deps_job],
+                )
+                for test in CVXIF_TESTHARNESS_TARGETS[target]:
+                    scheduler.add(
+                        f"verilator-testharness-run:{target}:{test}",
+                        partial(
+                            _job_verilator_run,
+                            target=target,
+                            test_name=f"{test}_0",
+                            quiet=quiet,
+                        ),
+                        target_dir
+                        / "simulation"
+                        / "sim_rtl_verilator_testharness"
+                        / f"{test}_0",
+                        deps=[verilator_comp, cvxif_compile],
                     )
         elif _hier(target) == "obi" and not open_source:
             scheduler.add(

@@ -50,6 +50,10 @@ submodule_patches:
       - "verif/patches/core-v-verif-axi5-atomic-read-data.patch"
       - "verif/patches/core-v-verif-axi5-exclusive-monitor.patch"
       - "verif/patches/core-v-verif-obi-slave-flush-sideband.patch"
+      - "verif/patches/core-v-verif-cvxif-widths.patch"
+      - "verif/patches/core-v-verif-cvxif-coprocessor.patch"
+      - "verif/patches/core-v-verif-spike-cvxif-example-copro.patch"
+      - "verif/patches/core-v-verif-spike-cvxif-disasm.patch"
     reason: >
       uvma_axi_amo_synchronizer passes the memory value between the read and the
       write halves of an atomic through a non persistent SystemVerilog event.
@@ -89,6 +93,42 @@ submodule_patches:
       gntpar is derived in the interface from the gnt actually driven, forced
       grant included (OBI R-15). +obi_fetch_flush_ignore models a slave that
       ignores it. It is not an OBI signal and has no upstream counterpart.
+      The CV-X-IF agent fixes its interface widths (32-bit registers and
+      hartid, 3-bit id), which differ from the core on RV64 targets and on
+      targets with a 4-entry scoreboard (2-bit id); the packed structures are
+      then misaligned, and on RV64 the core hangs at the first offloaded
+      instruction. The patch makes them parameters, which the testbench sets
+      with UVMA_CVXIF_* defines.
+      The CV-X-IF agent answers an offloaded instruction from the request of a
+      single cycle and returns its result with the issue response, which fails
+      as soon as the commit transaction comes later than the issue (allowed by
+      CV-X-IF, and done by a processor executing speculatively). The patch
+      replaces its driver by a coprocessor that implements the protocol of
+      CV-X-IF v1.0.0 (commit and kill of every issued instruction, in batches
+      and for ids it never accepted, one result per committed instruction,
+      never before its commit, held until result_ready, any order, split or
+      joint issue and register interfaces) and takes the instructions from a
+      model object the environment provides; a passive agent only monitors a
+      coprocessor of the design.
+      The cvxif extension of Spike, the reference of the tandem, does not
+      match the example coprocessor of CVA6: each instruction checks
+      EXT_XCVXIF, which only 'Xcvxif' in the ISA string sets while the
+      targets enable the extension with 'extensions: cvxif', so every
+      offloaded instruction trapped; cus_nop fell through to an illegal
+      instruction; cus_add_rs3_rtype was decoded on the MADD opcode instead
+      of custom-3; the compressed and MADD-family entries shadowed c.sd,
+      c.fsw and fmadd.s & co. on targets with RV64 or F, which the core
+      executes itself. The patch fixes these and models the stateful and
+      long-latency instructions of funct3 = 2 (accumulator per hart, reset
+      to 0), with the write-back flags of cvxif_instr_pkg::CoproInstr.
+      The cvxif extension of Spike provides no disassembly: the custom-3
+      instructions of the example coprocessor are printed as "unknown", and
+      the R4/compressed entries of disasm.cc are only enabled by EXT_XCVXIF,
+      which the targets leave clear. The patch makes the extension provide
+      get_disasms() with the names and operands of cvxif_macros.h, the
+      R4-type and compressed ones only where get_instructions() decodes them
+      (no F, RV32), so that fmadd.s, c.fsw and c.sd keep their names.
+      Generated on top of the cvxif-example-copro patch.
       All are still present on core-v-verif master: drop each patch once
       fixed upstream.
   core/cache_subsystem/hpdcache:

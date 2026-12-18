@@ -85,11 +85,6 @@ module uvmt_cva6_dut_wrap # (
          .rvfi_o                 ( rvfi_o                         )
 );
 
-   assign cvxif_vif.compressed_resp      = '0;
-   assign cvxif_vif.issue_resp           = '0;
-   assign cvxif_vif.result               = '0;
-   assign cvxif_vif.compressed_ready     = '0;
-   assign cvxif_vif.issue_ready          = '0;
-   assign cvxif_vif.register_ready       = cvxif_vif.issue_ready;
+   // The responses of the coprocessor are driven by the CV-X-IF agent
 
 endmodule

@@ -322,12 +322,22 @@ when it is missing (see
 | `read_config_or_exit_isa` | `isa.yml` | the `(march, mabi)` pair |
 | `read_config_or_exit_flist` | `Flist.cva6*` | the source files, includes followed |
 | `read_config_or_exit_rtl_cfg` | `rtl_cfg_pkg.sv` | the RTL parameters, resolved |
+| `read_config_or_exit_rtl_param` | `rtl_cfg_pkg.sv` | one RTL parameter, resolved |
 | `read_config_or_exit_doc` | `doc.yml` | the documentation header fields |
 | `read_config_expected_value(s)` | `expected_values.yml` | the KPI baselines, or `None` |
 | `target_dir(target)` | — | the directory itself |
 
 Never build those paths by hand in a recipe: the layout of
 `config/target/` has moved before, and these are what moved with it.
+
+### `uvm_testbench` — compiling the UVM testbench
+
+`core_v_verif_defines()` turns RTL parameters of the target into the
+defines that give the generic core-v-verif agents the widths of the core
+under test (CV-X-IF interface widths). It is pure: the recipe
+reads the parameters with `read_config_or_exit_rtl_param` and passes the
+defines to its simulator, so the three `*-uvm-comp` recipes build the
+same testbench.
 
 ### `autocompletion` — option types and shell completion
 

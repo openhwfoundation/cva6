@@ -143,7 +143,9 @@ module mult
 
   // Result multiplexer
   // if it was a signed word operation the bit will be set and the result will be sign extended accordingly
-  assign div_result = (CVA6Cfg.IS_XLEN64 && word_op_q) ? $signed(result) : result;
+  assign div_result = (CVA6Cfg.IS_XLEN64 && word_op_q) ? CVA6Cfg.XLEN'($signed(
+      result[31:0]
+  )) : result;
 
   // ---------------------
   // Registers

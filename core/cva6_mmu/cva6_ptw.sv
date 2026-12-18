@@ -49,6 +49,9 @@ module cva6_ptw
     input logic v_i,  // current virtualization mode bit
     input logic ld_st_v_i,  // load/store virtualization mode bit
     input logic hlvx_inst_i,  // is a HLVX load/store instruction
+    input riscv::priv_lvl_t priv_lvl_i,  // privilege level of instruction fetches
+    input riscv::priv_lvl_t ld_st_priv_lvl_i,  // privilege level of loads and stores
+    input logic vs_sum_i,  // vsstatus.SUM
     input logic mbe_i,  // data endianness of the processor
 
     input  logic             lsu_is_store_i,     // this translation was triggered by a store
@@ -157,6 +160,19 @@ module cva6_ptw
 
   // is this an instruction page table walk?
   logic is_instr_ptw_q, is_instr_ptw_n;
+
+  // U and SUM check of a VS-stage leaf PTE that is followed by the G-stage
+  // translation of its GPA. The MMU checks U and SUM on TLB hits only, but a
+  // G-stage fault of the GPA must not hide this VS-stage page fault.
+  logic vs_u_err;
+  always_comb begin
+    vs_u_err = 1'b0;
+    if (CVA6Cfg.RVH && ptw_stage_q == S_STAGE &&
+        (is_instr_ptw_q ? enable_g_translation_i : en_ld_st_g_translation_i)) begin
+      if (is_instr_ptw_q) vs_u_err = (priv_lvl_i == riscv::PRIV_LVL_U) ? !pte.u : pte.u;
+      else vs_u_err = (ld_st_priv_lvl_i == riscv::PRIV_LVL_U) ? !pte.u : (pte.u && !vs_sum_i);
+    end
+  end
   // Translation enables of the walk being started or in progress: the instruction side or the
   // load/store side. An instruction walk can overlap a load/store (such as an HLV) in another
   // virtualization mode, so the two sides must not be mixed.
@@ -397,11 +413,15 @@ module cva6_ptw
               (CVA6Cfg.PtLevels)'(0)
             };
             gptw_pptr_n = pptr;
-            ptw_pptr_n = {
-              hgatp_ppn_i[CVA6Cfg.PPNW-1:2],
-              pptr[CVA6Cfg.SV+HYP_EXT*2-1:CVA6Cfg.SV-(CVA6Cfg.VpnLen/CVA6Cfg.PtLevels)],
-              (CVA6Cfg.PtLevels)'(0)
-            };
+            // Sv39x4 GPA is GPLEN bits: refuse vsatp roots with PPN bits above GPPNW-1
+            // (same check as S_STAGE PTE.ppn). Without this, ptw_pptr_n truncates silently.
+            if ((vsatp_ppn_i >> CVA6Cfg.GPPNW) == '0) begin
+              ptw_pptr_n = {
+                hgatp_ppn_i[CVA6Cfg.PPNW-1:2],
+                pptr[CVA6Cfg.SV+HYP_EXT*2-1:CVA6Cfg.SV-(CVA6Cfg.VpnLen/CVA6Cfg.PtLevels)],
+                (CVA6Cfg.PtLevels)'(0)
+              };
+            end
           end else if ((walk_en_g && !walk_en_s) && CVA6Cfg.RVH) begin
             ptw_stage_d = G_FINAL_STAGE;
             gpaddr_n = shared_tlb_vaddr_i[CVA6Cfg.SV+HYP_EXT*2-1:0];
@@ -428,7 +448,9 @@ module cva6_ptw
 
           is_instr_ptw_n    = itlb_req_i;
           vaddr_n           = shared_tlb_vaddr_i;
-          state_d           = WAIT_GRANT;
+          if ((walk_en_s && walk_en_g) && CVA6Cfg.RVH && ((vsatp_ppn_i >> CVA6Cfg.GPPNW) != '0))
+            state_d = PROPAGATE_ERROR;
+          else state_d = WAIT_GRANT;
           shared_tlb_miss_o = 1'b1;
 
           if (itlb_req_i) begin
@@ -535,7 +557,7 @@ module cva6_ptw
                 // doesn't put a useless entry into the TLB. The same idea applies
                 // to the access flag since we let the access flag be managed by SW.
                 if ((!pte.x && (!CVA6Cfg.RVH || ptw_stage_q != G_INTERMED_STAGE)) || !pte.a
-                    || (CVA6Cfg.RVH && ptw_stage_q == G_INTERMED_STAGE && !pte.r)) begin
+                    || (CVA6Cfg.RVH && ptw_stage_q == G_INTERMED_STAGE && !pte.r) || vs_u_err) begin
                   state_d = PROPAGATE_ERROR;
                   if (CVA6Cfg.RVH) ptw_stage_d = ptw_stage_q;
                 end else if ((CVA6Cfg.RVH && ((ptw_stage_q == G_FINAL_STAGE) || !enable_g_translation_i)) || !CVA6Cfg.RVH)
@@ -557,6 +579,7 @@ module cva6_ptw
                     // the same applies if the dirty flag is not set
                     // g-intermediate nodes however never need write-permission
                     && (!lsu_is_store_i || (pte.w && pte.d) || (ptw_stage_q == G_INTERMED_STAGE && CVA6Cfg.RVH))
+                    && !vs_u_err
                 ) begin
                   if ((CVA6Cfg.RVH && ((ptw_stage_q == G_FINAL_STAGE) || !en_ld_st_g_translation_i)) || !CVA6Cfg.RVH)
                     shared_tlb_update_o.valid = 1'b1;
@@ -577,9 +600,9 @@ module cva6_ptw
                 shared_tlb_update_o.valid = 1'b0;
               end
 
-              // check if 63:41 are all zeros
+              // check if 63:41 are all zeros, unless a VS-stage fault came first
               if (CVA6Cfg.RVH) begin
-                if (((v_i && is_instr_ptw_q) || (ld_st_v_i && !is_instr_ptw_q)) && ptw_stage_q == S_STAGE && ((pte.ppn >> CVA6Cfg.GPPNW) != '0)) begin
+                if (((v_i && is_instr_ptw_q) || (ld_st_v_i && !is_instr_ptw_q)) && ptw_stage_q == S_STAGE && state_d != PROPAGATE_ERROR && ((pte.ppn >> CVA6Cfg.GPPNW) != '0)) begin
                   state_d = PROPAGATE_ERROR;
                   ptw_stage_d = G_FINAL_STAGE;
                   shared_tlb_update_o.valid = 1'b0;
@@ -641,9 +664,9 @@ module cva6_ptw
 
               end
 
-              // check if 63:41 are all zeros
+              // check if 63:41 are all zeros, unless a VS-stage fault came first
               if (CVA6Cfg.RVH) begin
-                if (((v_i && is_instr_ptw_q) || (ld_st_v_i && !is_instr_ptw_q)) && ptw_stage_q == S_STAGE && ((pte.ppn >> CVA6Cfg.GPPNW) != '0)) begin
+                if (((v_i && is_instr_ptw_q) || (ld_st_v_i && !is_instr_ptw_q)) && ptw_stage_q == S_STAGE && state_d != PROPAGATE_ERROR && ((pte.ppn >> CVA6Cfg.GPPNW) != '0)) begin
                   state_d = PROPAGATE_ERROR;
                   ptw_stage_d = G_FINAL_STAGE;
                 end

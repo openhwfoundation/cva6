@@ -13,15 +13,30 @@ include::config_define.adoc[]
 
 ifeval::[{SuperscalarEn} == true]
 :ifetch-len: 64
-:instr-per-fetch: 4
 :issue-width: 2
 :commit-width: 2
 endif::[]
 ifeval::[{SuperscalarEn} == false]
 :ifetch-len: 32
-:instr-per-fetch: 2
 :issue-width: 1
 :commit-width: {NrCommitPorts}
+endif::[]
+// Instructions of minimal size a fetch block holds: 16-bit with C, else 32-bit
+ifeval::[{RVC} == true]
+ifeval::[{SuperscalarEn} == true]
+:instr-per-fetch: 4
+endif::[]
+ifeval::[{SuperscalarEn} == false]
+:instr-per-fetch: 2
+endif::[]
+endif::[]
+ifeval::[{RVC} == false]
+ifeval::[{SuperscalarEn} == true]
+:instr-per-fetch: 2
+endif::[]
+ifeval::[{SuperscalarEn} == false]
+:instr-per-fetch: 1
+endif::[]
 endif::[]
 :SpeculativeSb: {SuperscalarEn}
 

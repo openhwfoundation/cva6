@@ -155,6 +155,25 @@ class cva6_unsupported_instr_c extends uvm_object;
 
   // unsupported system instructions
   // sfence.vma instruction
+  // Never generate an encoding the CV-X-IF example coprocessor accepts
+  // (core/cvxif_example/include/cvxif_instr_pkg.sv): on a target with this
+  // coprocessor it is not illegal, Spike (cvxif extension) executes it.
+  constraint cvxif_legal_c {
+    solve opcode before instr_bin;
+    solve func2 before instr_bin;
+    solve func3 before instr_bin;
+    solve c_op before instr_bin;
+    solve c_msb before instr_bin;
+    if (compressed) {
+      // CUS_CNOP / CUS_CADD (quadrant 0, funct3 = 3'b111)
+      !((instr_bin[1:0] == 2'b00) && (instr_bin[15:13] == 3'b111));
+    } else {
+      // CUS_ADD_RS3_{MADD,MSUB,NMSUB,NMADD}
+      (instr_bin[6:0] inside {7'b1000011, 7'b1000111, 7'b1001011, 7'b1001111}) ->
+        !((instr_bin[14:12] == 3'd0) && (instr_bin[26:25] == 2'b00));
+    }
+  }
+
   constraint sys_instr_c {
     if (unsupported_instr == sys_instr) {
          compressed == 0;
