@@ -27,6 +27,7 @@ config/target/<target>/expected_values.yml.
 """
 
 from pathlib import Path
+import json
 import re
 import shutil
 
@@ -62,7 +63,7 @@ LATCH = re.compile(r"^\$_(DLATCH|SR)")
 
 
 def _script(flist, top, stat_file):
-    "Yosys script of the synthesis"
+    "Yosys script of the synthesis: stat_file gets the statistics as JSON"
     defines = " ".join(f"-D{d}" for d in YOSYS_DEFINES)
     return "\n".join(
         [
@@ -71,7 +72,8 @@ def _script(flist, top, stat_file):
             f"--top {top} --timescale 1ns/1ps {defines}",
             f"hierarchy -top {top}",
             f"synth -top {top}",
-            f"tee -o {stat_file} stat",
+            f"tee -o {stat_file.with_suffix('.txt')} stat",
+            f"tee -q -o {stat_file} stat -json",
             "",
         ]
     )
@@ -79,24 +81,25 @@ def _script(flist, top, stat_file):
 
 def _modules(stat_file):
     """
-    {module: (cells by type, sub-modules by name)} of a Yosys stat report.
+    {module: (cells by type, sub-modules by name)} of a Yosys `stat -json`
+    report. Its layout is the same in Yosys 0.51 to 0.69, unlike the one of
+    the text report, which changed in Yosys 0.57.
 
     A cell whose type is another module of the report is a sub-module: its
     cells are not leaf cells of the module that holds it.
     """
-    text = stat_file.read_text(encoding="utf-8", errors="replace")
-    text = text.split("=== design hierarchy ===")[0]
-    parts = re.split(r"^=== (.+?) ===$", text, flags=re.MULTILINE)
-    names = set(parts[1::2])
+    report = json.loads(stat_file.read_text(encoding="utf-8"))["modules"]
+    # Module names are escaped identifiers (\name), cell types are not
+    names = {name.removeprefix("\\") for name in report}
     modules = {}
-    for name, body in zip(parts[1::2], parts[2::2]):
+    for name, stat in report.items():
         cells, subs = {}, {}
-        for cell, count in re.findall(r"^\s+(\S+)\s+(\d+)$", body, re.MULTILINE):
+        for cell, count in stat.get("num_cells_by_type", {}).items():
             if cell in names:
                 subs[cell] = subs.get(cell, 0) + int(count)
             elif cell.startswith("$"):
                 cells[cell] = cells.get(cell, 0) + int(count)
-        modules[name] = (cells, subs)
+        modules[name.removeprefix("\\")] = (cells, subs)
     return modules
 
 
@@ -225,7 +228,7 @@ def yosys_synth(
 
     report.step("Yosys")
     script = synth_dir / "synth.ys"
-    stat_file = synth_dir / "stat.txt"
+    stat_file = synth_dir / "stat.json"
     script.write_text(_script(flist, top, stat_file), encoding="utf-8")
     log_file = synth_dir / "yosys.log"
     run_cmd(
@@ -296,7 +299,7 @@ def yosys_synth(
         [
             str(p.relative_to(repo_dir))
             for p in sorted(synth_dir.glob("*"))
-            if p.suffix in (".ys", ".log", ".txt")
+            if p.suffix in (".ys", ".log", ".txt", ".json")
         ],
     )
     report.end("Completed")
