@@ -347,6 +347,9 @@ module cva6_mmu
       .v_i,
       .ld_st_v_i,
       .hlvx_inst_i           (hlvx_inst_i),
+      .priv_lvl_i,
+      .ld_st_priv_lvl_i,
+      .vs_sum_i,
 
       .lsu_is_store_i   (lsu_is_store_i),
       // PTW memory interface
@@ -476,7 +479,8 @@ module cva6_mmu
         // --------//
         // if we hit the ITLB output the request signal immediately
         fetch_arsp_o.fetch_valid = fetch_areq_i.fetch_req;
-        if (CVA6Cfg.RVH && i_g_st_access_err) begin
+        // a VS-stage page fault comes before a G-stage fault
+        if (CVA6Cfg.RVH && i_g_st_access_err && !iaccess_err) begin
           fetch_arsp_o.fetch_exception.cause = riscv::INSTR_GUEST_PAGE_FAULT;
           fetch_arsp_o.fetch_exception.valid = 1'b1;
           if (CVA6Cfg.TvalEn)
