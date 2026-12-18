@@ -1529,9 +1529,10 @@ CVA6Cfg.NrCommitPorts
         riscv::CSR_SCAUSE:
         if (CVA6Cfg.RVS) scause_d = csr_wdata;
         else update_access_exception = 1'b1;
-        riscv::CSR_STVAL:
-        if (CVA6Cfg.RVS && CVA6Cfg.TvalEn) stval_d = csr_wdata;
-        else update_access_exception = 1'b1;
+        riscv::CSR_STVAL: begin
+          if (!CVA6Cfg.RVS) update_access_exception = 1'b1;
+          else if (CVA6Cfg.TvalEn) stval_d = csr_wdata;
+        end
         // supervisor address translation and protection
         riscv::CSR_SATP: begin
           if (CVA6Cfg.RVS) begin
