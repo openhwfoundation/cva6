@@ -65,6 +65,8 @@ module load_unit
     output logic                                      hs_ld_st_inst_o,
     // Hyp load store with execute permissions - MMU
     output logic                                      hlvx_inst_o,
+    // Load accesses guest memory - CSR_REGFILE
+    input  logic                                      ld_st_v_i,
     // Physical address - MMU/PMP
     input  logic          [         CVA6Cfg.PLEN-1:0] paddr_i,
     // Excepted which appears before load - MMU/PMP
@@ -101,6 +103,7 @@ module load_unit
     logic [CVA6Cfg.TRANS_ID_BITS-1:0] trans_id;   // scoreboard identifier
     logic [CVA6Cfg.VLEN-1:0]          vaddr;      // virtual address
     fu_op                             operation;  // type of load
+    logic                             gva;        // guest virtual address
   } ldbuf_t;
 
 
@@ -226,6 +229,11 @@ module load_unit
         ldbuf_q[ldbuf_windex].vaddr     <= lsu_ctrl_i.vaddr;
         ldbuf_q[ldbuf_windex].operation <= lsu_ctrl_i.operation;
       end
+      //  The load is in s1 the cycle after its write, where the MMU checks it
+      //  with ld_st_v_i: keep that bit for a response error.
+      if (CVA6Cfg.RVH && ldbuf_w_q) begin
+        ldbuf_q[ldbuf_windex_q].gva <= ld_st_v_i;
+      end
     end
   end
 
@@ -263,9 +271,15 @@ module load_unit
   // The load data trigger break is added after the output register of the
   // load store unit, see load_store_unit.
   assign ex_o.timing = 1'b0;
-  assign ex_o.tval2 = CVA6Cfg.RVH ? ex_s1_src.tval2 : '0;
-  assign ex_o.tinst = CVA6Cfg.RVH ? ex_s1_src.tinst : '0;
-  assign ex_o.gva = CVA6Cfg.RVH ? ex_s1_src.gva : 1'b0;
+  //  On a response the other fields also belong to the load of the load
+  //  buffer entry, not to the load in s1. GVA is set when tval holds a guest
+  //  virtual address, except for a hardware error.
+  assign ex_o.tval2 = !CVA6Cfg.RVH ? '0 : data_rvalid ? '0 : ex_s1_src.tval2;
+  assign ex_o.tinst = !CVA6Cfg.RVH ? '0 : data_rvalid ? '0 : ex_s1_src.tinst;
+  assign ex_o.gva = !CVA6Cfg.RVH ? 1'b0 :
+                    data_rvalid ? ldbuf_rdata.gva &&
+                                  !(RSP_ERR_MAY_BE_CORRUPTION && ypb_load_rsp_i.err) :
+                                  ex_s1_src.gva;
 
   logic [CVA6Cfg.PLEN-1:0] paddr;
 

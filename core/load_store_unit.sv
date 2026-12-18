@@ -515,6 +515,7 @@ module load_store_unit
       .tinst_o              (ld_tinst),
       .hs_ld_st_inst_o      (ld_hs_ld_st_inst),
       .hlvx_inst_o          (ld_hlvx_inst),
+      .ld_st_v_i            (ld_st_v_i),
       .paddr_i              (ld_paddr),
       .ex_i                 (ld_ex_s1),
       .dtlb_hit_i           (dtlb_hit),
