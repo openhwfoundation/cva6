@@ -187,13 +187,36 @@ the TestHarness: `zephyr-hello-world`, built with the `zephyr-sdk`
 toolchain, then the run on fpga_linux_cv32a6 on Verilator and on
 fpga_linux_cv64a6 on VCS.
 
-The targets of `CVXIF_TESTHARNESS_TARGETS` run the CV-X-IF directed tests
-of `verif/tests/testlist_cvxif.yaml` on the Verilator TestHarness, the only
-bench that instantiates the example coprocessor: `cvxif-compile:<target>`
-compiles the testlist with the toolchain of the target, then one
-`verilator-testharness-run:<target>:<test>` job per test, so a failing test
-fails its own job. summit_saentis (superscalar RV32) and summit_dom
-(scalar RV64) run the four tests.
+The CV-X-IF directed tests run in three modes. There is one testlist per
+needed feature, so each target runs the lists it can:
+- `verif/tests/testlist_cvxif.yaml`: common tests.
+- `verif/tests/testlist_cvxif_rvc.yaml`: needs the C extension.
+
+The mapping is `CVXIF_TH_TESTLISTS` (mode 1) and `CVXIF_UVM_TESTLISTS`
+(modes 2 and 3).
+
+| Mode | Bench | Targets and testlists |
+| --- | --- | --- |
+| 1 | Verilator TestHarness, with the example coprocessor | summit_saentis (superscalar RV32, no RVC), summit_dom (scalar RV64): `testlist_cvxif` |
+| 2 | VCS UVM, the CV-X-IF agent emulates the coprocessor, Spike in tandem | cv32a65x: `testlist_cvxif` |
+| 3 | VCS UVM with the RTL coprocessor (`--cvxif-rtl-copro`), the agent only monitors it, Spike in tandem | cv32a65x: `testlist_cvxif` |
+
+`testlist_cvxif_rvc` runs on no target yet. Its test does not build for
+RV64 (`c.jal`). On cv32a65x, RVFI gives the instruction after a compressed
+CV-X-IF one the wrong encoding, and Spike in tandem fails.
+
+| Job | Recipe | Needs |
+| --- | --- | --- |
+| `cvxif-compile:<target>` | `sw-compile-testlist` of each CV-X-IF testlist of the target, once for all modes | `git-dependencies` |
+| `cvxif-th-run:<target>` | `testharness-run-testlist` (Verilator) of each mode 1 testlist | `verilator-testharness-comp`, `cvxif-compile` |
+| `cvxif-uvm-run:<target>` | `uvm-run-testlist --tandem-enabled` | `elab`, `cvxif-compile` |
+| `cvxif-copro-elab:<target>` | `vcs-uvm-comp --tandem-enabled --cvxif-rtl-copro`, in `build/<target>/elab/sim_rtl_cvxif_copro` | `git-dependencies` |
+| `cvxif-copro-run:<target>` | `uvm-run-testlist --tandem-enabled --cvxif-rtl-copro` | `cvxif-copro-elab`, `cvxif-compile` |
+
+Mode 1 also runs in open-source mode. Modes 2 and 3 need VCS. The
+dashboard shows each testlist under the Testlists of its target, one test
+per row. Mode 3 runs have their own group, `<testlist> (RTL copro)`. Each
+group shows the compilation of the testlist.
 
 The bitstreams of the `FPGA_TARGETS` configurations, `fpga_linux_cv32a6`
 and `fpga_linux_cv64a6` on the Genesys 2, are built once the RTL of their target
@@ -258,6 +281,7 @@ licence, no FPGA board.
 | `sw-compile:<target>` (hello-world) | AXI targets | |
 | `verilator-testharness-comp:<target>` | AXI targets | `git-dependencies` |
 | `verilator-testharness-run:<target>` (hello-world) | AXI targets | comp, `sw-compile` |
+| `cvxif-compile:<target>`, `cvxif-th-run:<target>` | `CVXIF_TH_TESTLISTS` | `git-dependencies`; comp, `cvxif-compile` |
 | `docs:<target>` | `--docs-targets` (default `DOCS_TARGETS`) | |
 
 The jobs are the ones of the full mode, declared once: the open-source

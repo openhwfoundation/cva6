@@ -72,6 +72,10 @@ from flows.recipes.self_check import self_check
 from flows.recipes.spyglass_design_read import spyglass_design_read
 from flows.recipes.spyglass_run import spyglass_run, RunType
 from flows.recipes.sw_compile_testlist import sw_compile_testlist
+from flows.recipes.testharness_run_testlist import (
+    Simulator as ThSimulator,
+    testharness_run_testlist,
+)
 from flows.recipes.uvm_run_testlist import uvm_run_testlist, Simulator
 from flows.recipes.vcs_generator_comp import vcs_generator_comp
 from flows.recipes.vcs_generator_run_testlist import vcs_generator_run_testlist
@@ -90,6 +94,7 @@ from flows.utils.fpga_board import is_altera_board
 from flows.utils.recipe_report import RecipeReport
 from flows.utils.rtl_config import parse_rtl_cfg
 from flows.utils.target_config import target_dir as config_dir
+from flows.utils.uvm_testbench import uvm_sim_dir
 from flows.utils.uart_boot import DEFAULT_EXPECT
 from flows.utils.autocompletion import (
     AlteraBoard,
@@ -706,24 +711,33 @@ GTECH_TARGETS = [
     "cv32a65x",
 ]
 
-# CV-X-IF directed tests of verif/tests/testlist_cvxif.yaml, on the Verilator
-# TestHarness: they drive the example coprocessor (gen_COPRO_EXAMPLE of
-# corev_apu/src/ariane.sv), which the UVM testbench does not instantiate.
-# Targets with CvxifEn and CoproType COPRO_EXAMPLE, AXI (TestHarness only):
-# - summit_saentis: superscalar RV32.
-# - summit_dom: scalar RV64.
-CVXIF_TESTLIST = "testlist_cvxif"
-CVXIF_TESTS_COMMON = [
-    "cvxif_add_nop",
-    "cvxif_stateful_long",
-    "cvxif_reject_collision",
-    "cvxif_raw_unread",
-]
-CVXIF_TESTS_SDTRIG = []
-CVXIF_TESTHARNESS_TARGETS = {
-    "summit_saentis": CVXIF_TESTS_COMMON + CVXIF_TESTS_SDTRIG,
-    "summit_dom": CVXIF_TESTS_COMMON,
+# CV-X-IF directed tests. One testlist per needed feature, so each target
+# runs the lists it can.
+# - testlist_cvxif: for every target with CvxifEn and COPRO_EXAMPLE.
+# - testlist_cvxif_rvc: needs the C extension (summit_saentis has RVC=0).
+#   No target yet. Its test uses c.jal (RV32 only), so it does not build
+#   for summit_dom (RV64). On cv32a65x, RVFI gives the instruction after a
+#   compressed CV-X-IF one the wrong encoding, and Spike in tandem fails.
+# The Sdtrig tests will have their own testlist (not on main yet).
+# Each file name contains "cvxif", so uvm-run-testlist adds +enabled_cvxif.
+#
+# Three modes:
+# 1. Verilator TestHarness. It has the example coprocessor
+#    (gen_COPRO_EXAMPLE in corev_apu/src/ariane.sv). AXI targets only.
+#    Also runs in open-source mode.
+#    - summit_saentis: superscalar RV32, no RVC.
+#    - summit_dom: scalar RV64.
+CVXIF_TH_TESTLISTS = {
+    "summit_saentis": ["testlist_cvxif"],
+    "summit_dom": ["testlist_cvxif"],
 }
+# 2. VCS UVM. The CV-X-IF agent emulates the coprocessor. Spike in tandem.
+# 3. VCS UVM with the RTL coprocessor (--cvxif-rtl-copro, its own elab).
+#    The agent only monitors it. Spike in tandem.
+CVXIF_UVM_TESTLISTS = {
+    "cv32a65x": ["testlist_cvxif"],
+}
+
 
 # Values of the --<category>-targets options other than a list of targets
 ALL_TARGETS = "all"
@@ -1423,18 +1437,41 @@ def _job_testlist_compile(target, testlists, quiet):
         raise JobFailure(f"failed testlist(s): {', '.join(failed)}")
 
 
-def _job_cvxif_compile(target, quiet):
-    "Compile the CV-X-IF testlist of the target, for the TestHarness runs"
-    _recipe(
-        sw_compile_testlist,
-        target=target,
-        toolchain=_target_toolchain(target),
-        testlist=f"verif/tests/{CVXIF_TESTLIST}.yaml",
-        test_name=CVXIF_TESTHARNESS_TARGETS[target],
-        march=None,
-        mabi=None,
-        quiet=quiet,
-    )
+def _cvxif_testlists(target, open_source):
+    """
+    Paths of the CV-X-IF testlists a target compiles, each once.
+    TestHarness lists, plus the UVM lists in full mode.
+    """
+    names = list(CVXIF_TH_TESTLISTS.get(target, []))
+    if not open_source:
+        names += [n for n in CVXIF_UVM_TESTLISTS.get(target, []) if n not in names]
+    return [f"verif/tests/{name}.yaml" for name in names]
+
+
+def _job_th_testlist_run(target, testlists, quiet):
+    """
+    Run the given testlists on the Verilator TestHarness, one after the
+    other. A failing testlist does not stop the others.
+    """
+    failed = []
+    for testlist in testlists:
+        try:
+            _recipe(
+                testharness_run_testlist,
+                simulator=ThSimulator.verilator,
+                target=target,
+                testlist=testlist,
+                test_name=None,
+                comp_mode=CompMode.rtl,
+                trace_mode=TraceMode.notrace,
+                sim_timeout=SIM_TIMEOUT,
+                uvm_verbosity=UvmVerbosity.low,
+                quiet=quiet,
+            )
+        except JobFailure:
+            failed.append(Path(testlist).stem)
+    if failed:
+        raise JobFailure(f"failed testlist(s): {', '.join(failed)}")
 
 
 def _job_testlist_run(
@@ -1723,6 +1760,97 @@ def _add_uvm_regression(scheduler, target, elab_job, deps_job, fpga, altera, qui
         _add_fpga_jobs(scheduler, target, board, elab_job, deps_job, quiet)
 
 
+def _add_cvxif_jobs(
+    scheduler, target, deps_job, verilator_comp, elab_job, open_source, quiet
+):
+    """
+    CV-X-IF directed tests of a target, in its modes (see
+    CVXIF_TH_TESTLISTS and CVXIF_UVM_TESTLISTS). The UVM modes need VCS,
+    so they are skipped in open-source mode.
+
+    One compile job serves the three modes. They run the same binaries.
+    Two jobs would write the same build/<target>/compile/<test> directory.
+    """
+    testlists = _cvxif_testlists(target, open_source)
+    if not testlists:
+        return
+    target_dir = Path.cwd() / "build" / target
+    cvxif_compile = scheduler.add(
+        f"cvxif-compile:{target}",
+        partial(_job_testlist_compile, target=target, testlists=testlists, quiet=quiet),
+        target_dir / "compile",
+        deps=[deps_job],
+    )
+
+    # --- 1. Verilator TestHarness, RTL example coprocessor --------
+    # The TestHarness is AXI only. Otherwise verilator_comp is None.
+    th_lists = CVXIF_TH_TESTLISTS.get(target, [])
+    if th_lists and verilator_comp:
+        scheduler.add(
+            f"cvxif-th-run:{target}",
+            partial(
+                _job_th_testlist_run,
+                target=target,
+                testlists=[f"verif/tests/{name}.yaml" for name in th_lists],
+                quiet=quiet,
+            ),
+            target_dir / "simulation",
+            deps=[verilator_comp, cvxif_compile],
+        )
+
+    uvm_lists = CVXIF_UVM_TESTLISTS.get(target, [])
+    if open_source or not uvm_lists:
+        return
+    uvm_paths = [f"verif/tests/{name}.yaml" for name in uvm_lists]
+
+    # --- 2. VCS UVM, coprocessor emulated by the CV-X-IF agent ----
+    # Uses the RTL elab of the target, built with Spike in tandem
+    scheduler.add(
+        f"cvxif-uvm-run:{target}",
+        partial(
+            _job_testlist_run,
+            target=target,
+            testlists=uvm_paths,
+            tandem=True,
+            quiet=quiet,
+        ),
+        target_dir / "simulation" / uvm_sim_dir(CompMode.rtl),
+        deps=[elab_job, cvxif_compile],
+        resource=VCS,
+    )
+
+    # --- 3. VCS UVM, RTL coprocessor monitored by the agent -------
+    # Its own elab, in its own directory (uvm_sim_dir)
+    copro_dir = uvm_sim_dir(CompMode.rtl, cvxif_rtl_copro=True)
+    copro_elab = scheduler.add(
+        f"cvxif-copro-elab:{target}",
+        partial(
+            _job_elab,
+            target=target,
+            comp_mode=CompMode.rtl,
+            cvxif_rtl_copro=True,
+            quiet=quiet,
+        ),
+        target_dir / "elab" / copro_dir,
+        deps=[deps_job],  # the submodule patches must be applied first
+        resource=VCS,
+    )
+    scheduler.add(
+        f"cvxif-copro-run:{target}",
+        partial(
+            _job_testlist_run,
+            target=target,
+            testlists=uvm_paths,
+            tandem=True,
+            cvxif_rtl_copro=True,
+            quiet=quiet,
+        ),
+        target_dir / "simulation" / copro_dir,
+        deps=[copro_elab, cvxif_compile],
+        resource=VCS,
+    )
+
+
 def _build_graph(
     scheduler, targets, techno, period, fpga, altera, quiet, selection, open_source
 ):
@@ -1882,6 +2010,7 @@ def _build_graph(
         # - OBI: VCS again, against the memory stalls the OBI agent
         #   randomises and the run above turns off. The TestHarness is
         #   AXI only.
+        verilator_comp = None
         if _hier(target) == "axi":
             vcs_th_comp = None
             if not open_source:
@@ -1983,29 +2112,6 @@ def _build_graph(
                         deps=[comp_job, zephyr_compile],
                         resource=resource,
                     )
-            if target in CVXIF_TESTHARNESS_TARGETS:
-                # One job per test, so a failing test fails its own job
-                cvxif_compile = scheduler.add(
-                    f"cvxif-compile:{target}",
-                    partial(_job_cvxif_compile, target=target, quiet=quiet),
-                    target_dir / "compile" / CVXIF_TESTLIST,
-                    deps=[deps_job],
-                )
-                for test in CVXIF_TESTHARNESS_TARGETS[target]:
-                    scheduler.add(
-                        f"verilator-testharness-run:{target}:{test}",
-                        partial(
-                            _job_verilator_run,
-                            target=target,
-                            test_name=f"{test}_0",
-                            quiet=quiet,
-                        ),
-                        target_dir
-                        / "simulation"
-                        / "sim_rtl_verilator_testharness"
-                        / f"{test}_0",
-                        deps=[verilator_comp, cvxif_compile],
-                    )
         elif _hier(target) == "obi" and not open_source:
             scheduler.add(
                 f"run-sim-stall:{target}",
@@ -2025,6 +2131,10 @@ def _build_graph(
                 deps=[elab_job, compile_job],
                 resource=VCS,
             )
+
+        _add_cvxif_jobs(
+            scheduler, target, deps_job, verilator_comp, elab_job, open_source, quiet
+        )
 
         if not open_source:
             _add_uvm_regression(

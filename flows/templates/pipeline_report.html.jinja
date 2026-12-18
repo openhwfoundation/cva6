@@ -707,15 +707,9 @@ function matrixStageCell(jobs, statusOnly) {
  * badge per testlist made the row wrap on the targets running many. */
 function matrixTestlistCell(jobs) {
   if (!jobs.length) return `<td class="cell-status">${STATUS_BADGE.none}</td>`;
-  const byList = new Map();
-  for (const j of jobs) {
-    const name = String((j.context && j.context.testlist) || "")
-      .split("/").pop().replace(/\.ya?ml$/, "").replace(/^base_/, "");
-    if (!byList.has(name)) byList.set(name, []);
-    byList.get(name).push(j);
-  }
-  const lists = [...byList.entries()].sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([name, js]) => [name, worstStatus(js)]);
+  const lists = [...testlistGroups(jobs).entries()]
+    .map(([name, js]) => [name.replace(/^base_/, ""), worstStatus(js)])
+    .sort((a, b) => a[0].localeCompare(b[0]));
   /* pass-tandem counts as a pass, as it does in the matrix elsewhere; the
    * colour is the worst testlist, ENV when one only failed on its setup */
   const nPass = lists.filter(([, st]) => st.startsWith("pass")).length;
@@ -1172,6 +1166,35 @@ function testlistName(j) {
   const tl = (j.context && j.context.testlist) || "";
   return tl ? tl.split("/").pop().replace(/\.[^.]*$/, "") : "custom";
 }
+/* Group of a testlist job. It is the testlist name, plus the bench when one
+ * testlist runs on two benches of a target. Rows are keyed by test name, so
+ * the runs would merge otherwise. Used by the CV-X-IF lists: agent bench and
+ * RTL coprocessor bench (--cvxif-rtl-copro). */
+function testlistKey(j) {
+  const variant = j.context && j.context.cvxif_rtl_copro ? " (RTL copro)" : "";
+  return testlistName(j) + variant;
+}
+/* Testlist jobs of a target, by group (testlistKey). The compilation has no
+ * bench, so it goes in every group of its testlist. A testlist that was only
+ * compiled is its own group. The CI dashboard (other repository) does the
+ * same. */
+function testlistGroups(jobs) {
+  const groups = new Map();  /* group key -> jobs[] */
+  const add = (key, j) => {
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(j);
+  };
+  const comps = jobs.filter((j) => j._class === "testlist_comp");
+  for (const j of jobs) if (j._class !== "testlist_comp") add(testlistKey(j), j);
+  for (const j of comps) {
+    const name = testlistName(j);
+    const keys = [...groups.keys()].filter((k) =>
+      groups.get(k).some((g) => testlistName(g) === name));
+    if (!keys.length) keys.push(name);
+    for (const k of keys) add(k, j);
+  }
+  return groups;
+}
 function entryStatus(e) {  /* per-test comp/run entry: doc wins over row */
   if (e.doc && e.doc.status === "pass" && e.doc.context && e.doc.context.tandem_mismatch)
     return "pass-tandem";
@@ -1228,14 +1251,8 @@ function testlistCards(jobs) {
   const tlJobs = jobs.filter((j) =>
     ["testlist_gen", "testlist_comp", "testlist_run"].includes(j._class));
   if (!tlJobs.length) return plainCard(sectionHead(null, "Testlists"));
-  const groups = new Map();  /* testlist name -> jobs[] */
-  for (const j of tlJobs) {
-    const n = testlistName(j);
-    if (!groups.has(n)) groups.set(n, []);
-    groups.get(n).push(j);
-  }
   let html = "";
-  for (const [name, js] of groups) {
+  for (const [name, js] of testlistGroups(tlJobs)) {
     const tests = testlistTests(js);
     let body = "";
     for (const [test, e] of tests) {
