@@ -2328,18 +2328,19 @@ CVA6Cfg.NrCommitPorts
                                     riscv::ENV_CALL_MMODE
                                   })) || ex_i.cause[CVA6Cfg.XLEN-1]) ? '0 : ex_i.tval;
           if (CVA6Cfg.RVH) begin
-            htinst_d       = ((ariane_pkg::ZERO_TVAL
-                              && (ex_i.cause inside {
-                                riscv::INSTR_ACCESS_FAULT,
-                                riscv::ILLEGAL_INSTR,
-                                riscv::BREAKPOINT,
-                                riscv::ENV_CALL_UMODE,
-                                riscv::ENV_CALL_SMODE,
-                                riscv::ENV_CALL_MMODE,
-                                riscv::INSTR_PAGE_FAULT,
-                                riscv::INSTR_GUEST_PAGE_FAULT,
-                                riscv::VIRTUAL_INSTRUCTION
-                              })) || ex_i.cause[CVA6Cfg.XLEN-1]) ? '0 : {{CVA6Cfg.XLEN - 32 {1'b0}}, ex_i.tinst};
+            // Same rule as mtinst: preserve the instruction guest-page-fault
+            // pseudoinstruction of the MMU.
+            htinst_d = (ex_i.cause inside {
+                riscv::INSTR_ADDR_MISALIGNED,
+                riscv::INSTR_ACCESS_FAULT,
+                riscv::ILLEGAL_INSTR,
+                riscv::BREAKPOINT,
+                riscv::ENV_CALL_UMODE,
+                riscv::ENV_CALL_SMODE,
+                riscv::ENV_CALL_MMODE,
+                riscv::INSTR_PAGE_FAULT,
+                riscv::VIRTUAL_INSTRUCTION
+              } || ex_i.cause[CVA6Cfg.XLEN-1]) ? '0 : {{CVA6Cfg.XLEN - 32 {1'b0}}, ex_i.tinst};
             hstatus_d.spvp = v_q ? priv_lvl_q[0] : hstatus_d.spvp;
             htval_d = {{CVA6Cfg.XLEN - CVA6Cfg.GPLEN + 2{1'b0}}, ex_i.tval2[CVA6Cfg.GPLEN-1:2]};
             hstatus_d.gva = ex_i.gva;
