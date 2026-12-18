@@ -100,6 +100,17 @@ testlist:
       firing only when both match.
     iterations: 1
     asm_tests: <path_var>/custom/sdtrig/sdtrig_chain.S
+
+  - test: sdtrig_hit_chain
+    <<: *common_test_config
+    description: >
+      hit1:hit0 of the two links of a chain of load triggers: the last link
+      that matches alone is held back by the chain and keeps hit 0, the first
+      link that matches alone sets hit0, and both set hit0 when the chain
+      fires.
+    iterations: 1
+    asm_tests: <path_var>/custom/sdtrig/sdtrig_hit_chain.S
+
   - test: sdtrig_itrigger
     <<: *common_test_config
     description: >
