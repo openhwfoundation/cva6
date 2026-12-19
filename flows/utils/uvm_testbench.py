@@ -48,3 +48,32 @@ def core_v_verif_defines(xlen, nr_scoreboard_entries):
         "UVMA_CVXIF_X_NUM_RS=2",
         "UVMA_CVXIF_X_ISSUE_REGISTER_SPLIT=0",
     ]
+
+
+# Directory of each compilation mode, in build/<target>/elab and
+# build/<target>/simulation
+_COMP_MODE_DIRS = {
+    "rtl": "sim_rtl",
+    "coverage": "sim_cov",
+    "gate_wc_timing": "sim_gate_wc_timing",
+    "gate_wc_power": "sim_gate_wc_power",
+}
+
+
+def uvm_sim_dir(comp_mode, cvxif_rtl_copro=False):
+    """
+    Name of the elab and simulation directory of the UVM bench.
+    None for an unknown compilation mode.
+
+    Args:
+        comp_mode: compilation mode (CompMode or its value)
+        cvxif_rtl_copro: bench with the RTL coprocessor (--cvxif-rtl-copro)
+
+    The RTL coprocessor bench gets its own directory (`sim_rtl_cvxif_copro`).
+    So it does not replace the default bench, where the CV-X-IF agent
+    emulates the coprocessor.
+    """
+    name = _COMP_MODE_DIRS.get(getattr(comp_mode, "value", comp_mode))
+    if name is not None and cvxif_rtl_copro:
+        name += "_cvxif_copro"
+    return name

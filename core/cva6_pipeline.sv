@@ -495,6 +495,9 @@ module cva6_pipeline
   logic icache_en_csr;
   logic debug_mode;
   logic single_step_csr_commit;
+  // Trigger trap pending on the head, and offloaded head - COMMIT <-> ISSUE
+  logic head_trigger_pending_commit_id;
+  logic x_head_offloaded_id_commit;
   riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg;
   logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr;
   logic [31:0] mcountinhibit_csr_perf;
@@ -566,6 +569,7 @@ CVA6Cfg.NrCommitPorts
   lsu_ctrl_t rvfi_lsu_ctrl;
   logic [CVA6Cfg.PLEN-1:0] rvfi_mem_paddr;
   logic [CVA6Cfg.NrIssuePorts-1:0] rvfi_is_compressed;
+  logic [CVA6Cfg.NrIssuePorts-1:0] rvfi_decoded_valid;
   rvfi_probes_csr_t rvfi_csr;
 
   // --------------
@@ -665,6 +669,7 @@ CVA6Cfg.NrCommitPorts
       .is_ctrl_flow_o      (is_ctrl_fow_id_issue),
       .issue_instr_ack_i   (issue_instr_issue_id),
       .rvfi_is_compressed_o(rvfi_is_compressed),
+      .rvfi_decoded_valid_o(rvfi_decoded_valid),
       .priv_lvl_i          (priv_lvl),
       .v_i                 (v),
       .fs_i                (fs),
@@ -799,9 +804,9 @@ CVA6Cfg.NrCommitPorts
       .alu_valid_o           (alu_valid_id_ex),
       .aes_valid_o           (aes_valid_id_ex),
       // Branches and Jumps
-      .branch_valid_o        (branch_valid_id_ex),            // branch is valid
-      .branch_predict_o      (branch_predict_id_ex),          // branch predict to ex
-      .resolve_branch_i      (resolve_branch_ex_id),          // in order to resolve the branch
+      .branch_valid_o        (branch_valid_id_ex),              // branch is valid
+      .branch_predict_o      (branch_predict_id_ex),            // branch predict to ex
+      .resolve_branch_i      (resolve_branch_ex_id),            // in order to resolve the branch
       // LSU
       .lsu_ready_i           (lsu_ready_ex_id),
       .lsu_valid_o           (lsu_valid_id_ex),
@@ -828,6 +833,8 @@ CVA6Cfg.NrCommitPorts
       .x_register_o          (x_register),
       .x_commit_valid_o      (x_commit_valid),
       .x_commit_o            (x_commit),
+      .head_trigger_pending_i(head_trigger_pending_commit_id),
+      .x_head_offloaded_o    (x_head_offloaded_id_commit),
       // Commit
       .trans_id_i            (trans_id_ex_id),
       .resolved_branch_i     (resolved_branch),
@@ -1078,7 +1085,10 @@ CVA6Cfg.NrCommitPorts
       .sdtrig_commit_icount_valid_i(sdtrig_commit_icount_valid),
       .sdtrig_commit_icount_nr_instr_i(sdtrig_commit_icount_nr_instr),
       .sdtrig_commit_action_i(sdtrig_commit_action),
-      .sdtrig_commit_std_exception_valid_i(sdtrig_commit_std_exception_valid)
+      .sdtrig_commit_std_exception_valid_i(sdtrig_commit_std_exception_valid),
+      // CVXIF
+      .head_trigger_pending_o(head_trigger_pending_commit_id),
+      .x_head_offloaded_i(x_head_offloaded_id_commit)
   );
 
   if (CVA6Cfg.SpeculativeSb) begin
@@ -1488,6 +1498,8 @@ CVA6Cfg.NrCommitPorts
       .flush_i            (flush_ctrl_if),
       .issue_instr_ack_i  (issue_instr_issue_id),
       .fetch_entry_valid_i(fetch_valid_if_id),
+      .fetch_entry_ready_i(fetch_ready_id_if),
+      .decoded_valid_i    (rvfi_decoded_valid),
       .instruction_i      (rvfi_fetch_instr),
       .is_compressed_i    (rvfi_is_compressed),
 
@@ -1501,10 +1513,11 @@ CVA6Cfg.NrCommitPorts
       .rs1_i(rvfi_rs1),
       .rs2_i(rvfi_rs2),
 
-      .commit_instr_i(commit_instr_id_commit),
-      .commit_drop_i (commit_drop_id_commit),
-      .ex_commit_i   (ex_commit),
-      .priv_lvl_i    (priv_lvl),
+      .commit_instr_i    (commit_instr_id_commit),
+      .commit_drop_i     (commit_drop_id_commit),
+      .x_head_offloaded_i(x_head_offloaded_id_commit),
+      .ex_commit_i       (ex_commit),
+      .priv_lvl_i        (priv_lvl),
 
       .lsu_ctrl_i  (rvfi_lsu_ctrl),
       .wbdata_i    (wbdata_ex_id),

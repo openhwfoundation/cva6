@@ -111,6 +111,7 @@ DOCUMENTED_MODULES = [
     "core/store_unit.sv",
     "core/lsu_bypass.sv",
     "core/cvxif_fu.sv",
+    "core/cvxif_commit_ctrl.sv",
     "core/cache_subsystem/cva6_hpdcache_subsystem.sv",
 ]
 

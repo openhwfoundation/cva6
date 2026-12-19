@@ -15,6 +15,7 @@ from flows.recipes.sw_compile_testlist import sw_compile_testlist
 from flows.recipes.vcs_generator_run_testlist import vcs_generator_run_testlist
 from flows.recipes.uvm_run_testlist import Simulator, uvm_run_testlist
 from flows.utils.recipe_report import RecipeReport
+from flows.utils.uvm_testbench import uvm_sim_dir
 from flows.utils.autocompletion import (
     CompMode,
     ToolchainOption,
@@ -130,12 +131,7 @@ def macro_vcs_generator_testlist(
     sw_compile_report = (
         repo_dir / "build" / target / "compile" / testlist_name / "cook_report.yml"
     )
-    inout_dir = {
-        CompMode.rtl: "sim_rtl",
-        CompMode.coverage: "sim_cov",
-        CompMode.gate_wc_timing: "sim_gate_wc_timing",
-        CompMode.gate_wc_power: "sim_gate_wc_power",
-    }[comp_mode]
+    inout_dir = uvm_sim_dir(comp_mode)
     uvm_run_report = (
         repo_dir
         / "build"
@@ -206,6 +202,7 @@ def macro_vcs_generator_testlist(
             trace_mode=trace_mode,
             uvm_verbosity=uvm_verbosity,
             tandem_enabled=tandem_enabled,
+            cvxif_rtl_copro=False,
             tb_performance_mode=tb_performance_mode,
             sim_profile=sim_profile,
             interactive_gui=False,

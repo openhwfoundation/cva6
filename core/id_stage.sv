@@ -58,6 +58,8 @@ module id_stage #(
     // Handshake's acknowledge between decode and issue - ISSUE
     input logic [CVA6Cfg.NrIssuePorts-1:0] issue_instr_ack_i,
     output logic [CVA6Cfg.NrIssuePorts-1:0] rvfi_is_compressed_o,
+    // Valid bit written in the issue slot, per fetch port - RVFI
+    output logic [CVA6Cfg.NrIssuePorts-1:0] rvfi_decoded_valid_o,
     // Current privilege level - CSR_REGFILE
     input riscv::priv_lvl_t priv_lvl_i,
     // Current virtualization mode - CSR_REGFILE
@@ -360,6 +362,7 @@ module id_stage #(
   end
 
   assign rvfi_is_compressed_o = is_compressed_rvc;
+  assign rvfi_decoded_valid_o = decoded_instruction_valid;
 
   // A custom instruction longer than 32 bits replaces the output of the
   // compressed, macro and coprocessor decoders
