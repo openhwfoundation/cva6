@@ -311,14 +311,13 @@ module ex_stage
   always_comb begin
     // data silence operation
     one_cycle_data = one_cycle_select[0] ? fu_data_i[0] : '0;
+    // Fences are only issued on port 0, which has the CSR unit
     rs1_forwarding = rs1_forwarding_i[0];
     rs2_forwarding = rs2_forwarding_i[0];
 
     if (CVA6Cfg.SuperscalarEn) begin
       if (one_cycle_select[CVA6Cfg.NrIssuePorts-1]) begin
         one_cycle_data = fu_data_i[CVA6Cfg.NrIssuePorts-1];
-        rs1_forwarding = rs1_forwarding_i[CVA6Cfg.NrIssuePorts-1];
-        rs2_forwarding = rs2_forwarding_i[CVA6Cfg.NrIssuePorts-1];
       end
     end
   end
