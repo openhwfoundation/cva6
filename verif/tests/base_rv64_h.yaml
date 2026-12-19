@@ -42,6 +42,8 @@
 #       taken into HS-mode writes zero to htinst.
 #     - vs-stage-fault-priority: under two-stage translation, a VS-stage
 #       page fault comes before a G-stage fault of the leaf's GPA.
+#     - interrupt-gva: an interrupt taken where V=1 code would raise an
+#       exception writes zero to GVA and to htval or mtval2.
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -183,3 +185,8 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/vs-stage-fault-priority-rv64.S
+
+  - test: interrupt-gva
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/interrupt-gva-rv64.S
