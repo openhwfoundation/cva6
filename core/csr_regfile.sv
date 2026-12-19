@@ -1466,7 +1466,7 @@ CVA6Cfg.NrCommitPorts
             if (!CVA6Cfg.FpPresent) begin
               mstatus_d.fs = riscv::Off;
             end
-            // SUM is read-only zero when satp.MODE is (no MMU)
+            // Without an MMU, satp.MODE is read-only zero, which makes SUM read-only zero
             if (!CVA6Cfg.MmuPresent) begin
               mstatus_d.sum = riscv::Off;
             end
@@ -1745,7 +1745,7 @@ CVA6Cfg.NrCommitPorts
             mstatus_d.tvm  = riscv::Off;
             mstatus_d.tsr  = riscv::Off;
           end
-          // SUM is read-only zero when satp.MODE is (no MMU)
+          // Without an MMU, satp.MODE is read-only zero, which makes SUM read-only zero
           if (!CVA6Cfg.MmuPresent) begin
             mstatus_d.sum = riscv::Off;
           end
