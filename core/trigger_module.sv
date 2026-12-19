@@ -233,6 +233,26 @@ CVA6Cfg.NrCommitPorts
   assign tdata1_w = 64'(tdata1_i);
   assign tdata3_w = 64'(tdata3_i);
 
+  // match is WARL: a reserved value, or one this configuration does not
+  // support, reads back as 0 (equal).
+  function automatic logic [3:0] legal_match(input logic [3:0] match_type);
+    logic supported;
+    unique case (match_type)
+      4'd0: supported = CVA6Cfg.SdtrigSupportedMatch[0];
+      4'd1: supported = CVA6Cfg.SdtrigSupportedMatch[1];
+      4'd2: supported = CVA6Cfg.SdtrigSupportedMatch[2];
+      4'd3: supported = CVA6Cfg.SdtrigSupportedMatch[3];
+      4'd4: supported = CVA6Cfg.SdtrigSupportedMatch[4];
+      4'd5: supported = CVA6Cfg.SdtrigSupportedMatch[5];
+      4'd8: supported = CVA6Cfg.SdtrigSupportedMatch[6];
+      4'd9: supported = CVA6Cfg.SdtrigSupportedMatch[7];
+      4'd12: supported = CVA6Cfg.SdtrigSupportedMatch[8];
+      4'd13: supported = CVA6Cfg.SdtrigSupportedMatch[9];
+      default: supported = 1'b0;
+    endcase
+    return supported ? match_type : 4'd0;
+  endfunction
+
   always_comb begin : write_path
     // defaults: tdata3 is tied to zero without textra support
     for (int i = 0; i < CVA6Cfg.SdtrigNrTriggers; i++) begin
@@ -848,7 +868,7 @@ CVA6Cfg.NrCommitPorts
             trigger_32_tdata1_d[tselect_q].mc6_type.size = tdata1_i[18:16];
             trigger_32_tdata1_d[tselect_q].mc6_type.action = tdata1_i[15:12];
             trigger_32_tdata1_d[tselect_q].mc6_type.chain = tdata1_i[11];
-            trigger_32_tdata1_d[tselect_q].mc6_type.match = tdata1_i[10:7];
+            trigger_32_tdata1_d[tselect_q].mc6_type.match = legal_match(tdata1_i[10:7]);
             trigger_32_tdata1_d[tselect_q].mc6_type.m = tdata1_i[6];
             trigger_32_tdata1_d[tselect_q].mc6_type.uncertainen = 0;
             trigger_32_tdata1_d[tselect_q].mc6_type.s = tdata1_i[4];
@@ -914,7 +934,7 @@ CVA6Cfg.NrCommitPorts
           trigger_32_tdata1_d[tselect_q].mc6_type.size = tdata1_w[18:16];
           trigger_32_tdata1_d[tselect_q].mc6_type.action = tdata1_w[15:12];
           trigger_32_tdata1_d[tselect_q].mc6_type.chain = tdata1_w[11];
-          trigger_32_tdata1_d[tselect_q].mc6_type.match = tdata1_w[10:7];
+          trigger_32_tdata1_d[tselect_q].mc6_type.match = legal_match(tdata1_w[10:7]);
           trigger_32_tdata1_d[tselect_q].mc6_type.m = tdata1_w[6];
           trigger_32_tdata1_d[tselect_q].mc6_type.uncertainen = 0;
           trigger_32_tdata1_d[tselect_q].mc6_type.s = tdata1_w[4];
