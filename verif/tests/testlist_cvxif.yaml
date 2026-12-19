@@ -36,22 +36,42 @@ testlist:
     iterations: 1
     asm_tests: <path_var>/custom/cv_xif/cvxif_add_nop.S
 
-  - test: cvxif_compressed_size
-    <<: *common_test_config
-    iterations: 1
-    asm_tests: <path_var>/custom/cv_xif/cvxif_compressed_size.S
-
   - test: cvxif_stateful_long
     <<: *common_test_config
     iterations: 1
     asm_tests: <path_var>/custom/cv_xif/cvxif_stateful_long.S
+
+  - test: cvxif_spec_kill
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/cv_xif/cvxif_spec_kill.S
+
+  - test: cvxif_spec_branch
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/cv_xif/cvxif_spec_branch.S
+
+  - test: cvxif_early_commit
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/cv_xif/cvxif_early_commit.S
 
   - test: cvxif_reject_collision
     <<: *common_test_config
     iterations: 1
     asm_tests: <path_var>/custom/cv_xif/cvxif_reject_collision.S
 
+  - test: cvxif_reject_flush
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/cv_xif/cvxif_reject_flush.S
+
   - test: cvxif_raw_unread
     <<: *common_test_config
     iterations: 1
     asm_tests: <path_var>/custom/cv_xif/cvxif_raw_unread.S
+
+  - test: cvxif_loop_throughput
+    <<: *common_test_config
+    iterations: 1
+    asm_tests: <path_var>/custom/cv_xif/cvxif_loop_throughput.S

@@ -20,6 +20,7 @@ from flows.recipes.xcelium_uvm_run import xcelium_uvm_run
 from flows.recipes.questa_uvm_run import questa_uvm_run
 from flows.utils.manifest import require_prerequisite
 from flows.utils.recipe_report import RecipeReport
+from flows.utils.uvm_testbench import uvm_sim_dir
 from flows.utils.autocompletion import (
     CompMode,
     TraceMode,
@@ -81,6 +82,11 @@ def uvm_run_testlist(
     trace_mode: TraceMode = typer.Option(TraceMode.notrace, help="Trace mode"),
     uvm_verbosity: UvmVerbosity = typer.Option(UvmVerbosity.none, help="UVM verbosity"),
     tandem_enabled: bool = typer.Option(False, help="Enable spike tandem"),
+    cvxif_rtl_copro: bool = typer.Option(
+        False,
+        help="Run on the testbench elaborated with --cvxif-rtl-copro (coprocessor "
+        "of the target, the CV-X-IF agent only monitors it)",
+    ),
     tb_performance_mode: bool = typer.Option(False, help="Enable tb perf mode"),
     sim_profile: bool = typer.Option(
         False, help="Enable simulation profiling (VCS only)"
@@ -122,6 +128,7 @@ def uvm_run_testlist(
             "comp_mode": comp_mode,
             "trace_mode": trace_mode,
             "tandem_enabled": tandem_enabled,
+            "cvxif_rtl_copro": cvxif_rtl_copro,
             "uvm_seed": uvm_seed,
             "sim_timeout": sim_timeout,
             "cycle_timeout": cycle_timeout,
@@ -145,15 +152,9 @@ def uvm_run_testlist(
     # ==========================================================
     # CHECK PREREQUISITES (fail fast before looping on testlist)
     # ==========================================================
-    if comp_mode == CompMode.rtl:
-        inout_dir = "sim_rtl"
-    elif comp_mode == CompMode.coverage:
-        inout_dir = "sim_cov"
-    elif comp_mode == CompMode.gate_wc_timing:
-        inout_dir = "sim_gate_wc_timing"
-    elif comp_mode == CompMode.gate_wc_power:
-        inout_dir = "sim_gate_wc_power"
-    else:
+    # Elaboration and simulation directories (see flows/utils/uvm_testbench.py)
+    inout_dir = uvm_sim_dir(comp_mode, cvxif_rtl_copro)
+    if inout_dir is None:
         report.error_exit("Unknown comp_mode", env=True)
 
     elab_dir = repo_dir / "build" / target / "elab" / inout_dir
@@ -171,7 +172,8 @@ def uvm_run_testlist(
     require_prerequisite(
         elab_artifact,
         f"{simulator.value} elaborated design (comp mode '{comp_mode.value}')",
-        f"./cook.py {simulator.value}-uvm-comp -t {target} --comp-mode {comp_mode.value}",
+        f"./cook.py {simulator.value}-uvm-comp -t {target} --comp-mode {comp_mode.value}"
+        + (" --cvxif-rtl-copro" if cvxif_rtl_copro else ""),
         report=report,
     )
 
@@ -229,6 +231,7 @@ def uvm_run_testlist(
                         trace_mode=trace_mode,
                         uvm_verbosity=uvm_verbosity,
                         tandem_enabled=tandem_enabled,
+                        cvxif_rtl_copro=cvxif_rtl_copro,
                         tb_performance_mode=tb_performance_mode,
                         interactive_gui=interactive_gui,
                         sim_profile=sim_profile,
@@ -254,6 +257,7 @@ def uvm_run_testlist(
                         trace_mode=trace_mode,
                         uvm_verbosity=uvm_verbosity,
                         tandem_enabled=tandem_enabled,
+                        cvxif_rtl_copro=cvxif_rtl_copro,
                         tb_performance_mode=tb_performance_mode,
                         interactive_gui=interactive_gui,
                         run_opts=test_run_opts,

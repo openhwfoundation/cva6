@@ -26,6 +26,8 @@ module cva6_rvfi_probes
     input logic                                  flush_i,
     input logic [CVA6Cfg.NrIssuePorts-1:0]       issue_instr_ack_i,
     input logic [CVA6Cfg.NrIssuePorts-1:0]       fetch_entry_valid_i,
+    input logic [CVA6Cfg.NrIssuePorts-1:0]       fetch_entry_ready_i,
+    input logic [CVA6Cfg.NrIssuePorts-1:0]       decoded_valid_i,
     input logic [CVA6Cfg.NrIssuePorts-1:0][31:0] instruction_i,
     input logic [CVA6Cfg.NrIssuePorts-1:0]       is_compressed_i,
 
@@ -41,6 +43,9 @@ module cva6_rvfi_probes
 
     input scoreboard_entry_t [CVA6Cfg.NrCommitPorts-1:0] commit_instr_i,
     input logic [CVA6Cfg.NrCommitPorts-1:0] commit_drop_i,
+    // The head is an offloaded CV-X-IF instruction waiting for its commit. A trigger can trap
+    // it at commit, before it is valid
+    input logic x_head_offloaded_i,
     input exception_t ex_commit_i,
     input riscv::priv_lvl_t priv_lvl_i,
 
@@ -70,6 +75,8 @@ module cva6_rvfi_probes
     instr.flush = flush_i;
     instr.issue_instr_ack = issue_instr_ack_i;
     instr.fetch_entry_valid = fetch_entry_valid_i;
+    instr.fetch_entry_ready = fetch_entry_ready_i;
+    instr.decoded_valid = decoded_valid_i;
     instr.instruction = instruction_i;
     instr.is_compressed = is_compressed_i;
 
@@ -111,7 +118,8 @@ module cva6_rvfi_probes
       instr.commit_instr_rs2[i] = commit_instr_i[i].rs2;
       instr.commit_instr_rd[i] = commit_instr_i[i].rd;
       instr.commit_instr_result[i] = commit_instr_i[i].result;
-      instr.commit_instr_valid[i] = commit_instr_i[i].valid;
+      instr.commit_instr_valid[i] = commit_instr_i[i].valid ||
+          (i == 0 && CVA6Cfg.CvxifEn && x_head_offloaded_i);
     end
 
     instr.commit_drop = commit_drop_i;

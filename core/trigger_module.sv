@@ -71,6 +71,8 @@ module trigger_module
     output logic [CVA6Cfg.XLEN-1:0] sdtrig_store_action_o,
 
     output logic sdtrig_commit_std_exception_valid_o,
+    // A trigger may trap any instruction when it retires
+    output logic retire_trap_armed_o,
     output logic sdtrig_commit_icount_valid_o,
     output logic [CVA6Cfg.XLEN-1:0] sdtrig_commit_action_o,
     output logic [(CVA6Cfg.NrCommitPorts > 1 ? $clog2(
@@ -1073,6 +1075,22 @@ CVA6Cfg.NrCommitPorts
     assign etrigger_context_mtval_o = '0;
   end
   assign sdtrig_load_cancel_o = sdtrig_load_cancel_q;
+
+  // Traps at retirement that the scoreboard does not see. Only registers are used.
+  // An icount trigger enabled in any mode may fire on any retiring instruction.
+  // A matched etrigger/itrigger raises its break on the next instruction at the
+  // head, whatever it is.
+  logic [CVA6Cfg.SdtrigNrTriggers-1:0] icount_armed;
+  for (genvar i = 0; i < CVA6Cfg.SdtrigNrTriggers; i++) begin : gen_icount_armed
+    assign icount_armed[i] = CVA6Cfg.SdtrigIcount && trigger_type_q[i] == 4'd3 &&
+        (trigger_32_tdata1_q[i].icount_type.m || trigger_32_tdata1_q[i].icount_type.s ||
+         trigger_32_tdata1_q[i].icount_type.u || trigger_32_tdata1_q[i].icount_type.vs ||
+         trigger_32_tdata1_q[i].icount_type.vu || trigger_32_tdata1_q[i].icount_type.pending);
+  end
+  assign retire_trap_armed_o = (|icount_armed) ||
+      ((CVA6Cfg.SdtrigEtrigger || CVA6Cfg.SdtrigItrigger) &&
+       (e_matched_q || sdtrig_commit_std_exception_valid_q));
+
   if (!CVA6Cfg.SdtrigIcount) begin
     assign in_trap_handler_q = '0;
     assign in_trap_handler_d = '0;
