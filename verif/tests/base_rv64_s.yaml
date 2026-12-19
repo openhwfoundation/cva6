@@ -16,7 +16,7 @@
 #     - stval-write: writes to stval do not trap, also with TvalEn = 0.
 #     - instr-access-fault-cause: a fetch outside the execute regions
 #       raises an instruction access fault, also without PMP entries
-#       (needs an MMU: passes at once without one).
+#       (the S-mode and U-mode fetches need an MMU).
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config

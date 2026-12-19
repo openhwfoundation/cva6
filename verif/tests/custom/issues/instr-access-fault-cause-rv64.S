@@ -10,8 +10,8 @@
 # U-mode through an Sv39 gigapage that maps a physical address outside
 # the execute regions. Each trap must report mcause 1, mepc the fetch
 # address, mtval zero or the fetch address, and the privilege of the
-# fetch in mstatus.MPP. A first fetch from an unmapped page checks that
-# translation is on; without an MMU the test ends there and passes.
+# fetch in mstatus.MPP. After the M-mode fetch, a fetch from an unmapped
+# page checks that translation is on; without an MMU the test ends there.
 #
 # Exit code: 0 on success, else the number of the failing check.
 
@@ -80,6 +80,13 @@ main:
   csrw    satp, t0
   sfence.vma
 
+  # M-mode, translation off.
+  la      t6, 1f
+  li      t0, NO_EXEC_M
+  jr      t0
+1:
+  CHECK_TRAP 1, INSTR_ACCESS_FAULT, NO_EXEC_M, MSTATUS_MPP_MASK
+
   # S-mode fetch of a page the table does not map: a page fault with an
   # MMU. Without one, s_no_mmu runs and its ecall ends the test.
   la      a1, s_no_mmu
@@ -87,16 +94,9 @@ main:
   jal     ra, enter
   li      t1, ECALL_FROM_S
   beq     s2, t1, pass
-  li      a0, 1
+  li      a0, 5
   li      t1, INSTR_PAGE_FAULT
   bne     s2, t1, finish
-
-  # M-mode, translation off.
-  la      t6, 1f
-  li      t0, NO_EXEC_M
-  jr      t0
-1:
-  CHECK_TRAP 2, INSTR_ACCESS_FAULT, NO_EXEC_M, MSTATUS_MPP_MASK
 
   # S-mode, through the gigapage without U.
   li      a1, NO_EXEC_VA_S

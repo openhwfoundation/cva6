@@ -127,6 +127,8 @@ module frontend_fetch_vipt
   // the execute regions and the page table walk raise it.
   localparam bit DecodeGuestFault = CVA6Cfg.MmuPresent && CVA6Cfg.RVH;
   localparam bit DecodeAccessFault = CVA6Cfg.MmuPresent;
+  // Without an MMU, fetch faults come from PMP entries or execute regions
+  localparam bit FetchCheckFaults = CVA6Cfg.NrPMPEntries != 0 || CVA6Cfg.NrExecuteRegionRules != 0;
   localparam int unsigned Tval2Bits = CVA6Cfg.RVH ? CVA6Cfg.GPLEN : 1;
   localparam int unsigned TinstBits = CVA6Cfg.RVH ? 32 : 1;
   typedef struct packed {
@@ -158,10 +160,10 @@ module frontend_fetch_vipt
   // rsp_ex_valid_o tells whether the exception is raised.
   function automatic exception_t to_exception(fetch_fault_t fault);
     to_exception = '0;
-    to_exception.valid = (CVA6Cfg.MmuPresent || CVA6Cfg.NrPMPEntries != 0);
+    to_exception.valid = (CVA6Cfg.MmuPresent || FetchCheckFaults);
     if (fault.guest_page_fault) begin
       to_exception.cause = riscv::INSTR_GUEST_PAGE_FAULT;
-    end else if (CVA6Cfg.MmuPresent ? fault.access_fault : CVA6Cfg.NrPMPEntries != 0) begin
+    end else if (CVA6Cfg.MmuPresent ? fault.access_fault : FetchCheckFaults) begin
       to_exception.cause = riscv::INSTR_ACCESS_FAULT;
     end else begin
       to_exception.cause = riscv::INSTR_PAGE_FAULT;
@@ -420,9 +422,9 @@ module frontend_fetch_vipt
   assign itlb_faulted = itlb_state_q[2] && itlb_state_q[0];
   // The translation waited for faults, from the registered result of the walk
   assign itlb_fault_valid = itlb_faulted && !flush_all && !flush_last_i && fault_state_q != FAULT_SENT;
-  // Without an MMU nor PMP entries no fetch fault exists. A fault already
+  // Without an MMU nor fetch checks no fetch fault exists. A fault already
   // returned ends the fetch stream: no later tag phase returns a fault.
-  assign tag_fault_found = (CVA6Cfg.MmuPresent || CVA6Cfg.NrPMPEntries != 0) &&
+  assign tag_fault_found = (CVA6Cfg.MmuPresent || FetchCheckFaults) &&
       fault_state_q != FAULT_SENT && (tag_state_q == TAG_HIT && tag_ex.valid || itlb_faulted);
   assign tag_fault = tag_fault_found && !flush_all && !flush_last_i;
   assign tag_fault_pending = tag_fault || fault_state_q == FAULT_HELD;

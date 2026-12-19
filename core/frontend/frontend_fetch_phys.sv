@@ -91,6 +91,8 @@ module frontend_fetch_phys
 
   // The translation response, with the access check of the fetch
   fetch_arsp_t arsp;
+  // Without an MMU, fetch faults come from PMP entries or execute regions
+  localparam bit FetchCheckFaults = CVA6Cfg.NrPMPEntries != 0 || CVA6Cfg.NrExecuteRegionRules != 0;
 
   // The exception of a fetch: a fault of the translation first, then the
   // access fault of its physical address. tval is not set here: the
@@ -465,7 +467,7 @@ module frontend_fetch_phys
   assign inflight_vaddr_o = inflight_vaddr_q;
   assign rsp_data_o = rsp_is_fault ? '0 : ypb_fetch_rsp_i.rdata;
   // Without an MMU, the access fault comes with the fetch block
-  assign rsp_ex_valid_o = rsp_is_fault || (!CVA6Cfg.MmuPresent && CVA6Cfg.NrPMPEntries != 0 &&
+  assign rsp_ex_valid_o = rsp_is_fault || (!CVA6Cfg.MmuPresent && FetchCheckFaults &&
                                         inflight_access_fault_q);
 
   // pragma translate_off
@@ -512,11 +514,11 @@ module frontend_fetch_phys
   // regions and the page table walk raise it.
   always_comb begin
     rsp_ex_o = '0;
-    rsp_ex_o.valid = (CVA6Cfg.MmuPresent || CVA6Cfg.NrPMPEntries != 0);
+    rsp_ex_o.valid = (CVA6Cfg.MmuPresent || FetchCheckFaults);
     if (CVA6Cfg.MmuPresent && CVA6Cfg.RVH && fault_ex.cause == riscv::INSTR_GUEST_PAGE_FAULT) begin
       rsp_ex_o.cause = riscv::INSTR_GUEST_PAGE_FAULT;
     end else if (CVA6Cfg.MmuPresent ? fault_ex.cause == riscv::INSTR_ACCESS_FAULT :
-        CVA6Cfg.NrPMPEntries != 0) begin
+        FetchCheckFaults) begin
       // Without an MMU, the only fetch exception is the access fault
       rsp_ex_o.cause = riscv::INSTR_ACCESS_FAULT;
     end else begin
