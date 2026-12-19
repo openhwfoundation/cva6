@@ -190,20 +190,18 @@ fpga_linux_cv64a6 on VCS.
 The CV-X-IF directed tests run in three modes. There is one testlist per
 needed feature, so each target runs the lists it can:
 - `verif/tests/testlist_cvxif.yaml`: common tests.
-- `verif/tests/testlist_cvxif_rvc.yaml`: needs the C extension.
+- `verif/tests/testlist_cvxif_rvc.yaml`: compressed CV-X-IF instructions.
+  Needs RVC, on RV32 without F. On RV64 and RV32F, the compressed
+  encodings of the example coprocessor are `c.sd` and `c.fsw`.
 
 The mapping is `CVXIF_TH_TESTLISTS` (mode 1) and `CVXIF_UVM_TESTLISTS`
 (modes 2 and 3).
 
 | Mode | Bench | Targets and testlists |
 | --- | --- | --- |
-| 1 | Verilator TestHarness, with the example coprocessor | summit_saentis (superscalar RV32, no RVC), summit_dom (scalar RV64): `testlist_cvxif` |
-| 2 | VCS UVM, the CV-X-IF agent emulates the coprocessor, Spike in tandem | cv32a65x: `testlist_cvxif` |
-| 3 | VCS UVM with the RTL coprocessor (`--cvxif-rtl-copro`), the agent only monitors it, Spike in tandem | cv32a65x: `testlist_cvxif` |
-
-`testlist_cvxif_rvc` runs on no target yet. Its test does not build for
-RV64 (`c.jal`). On cv32a65x, RVFI gives the instruction after a compressed
-CV-X-IF one the wrong encoding, and Spike in tandem fails.
+| 1 | Verilator TestHarness, with the example coprocessor | summit_saentis (superscalar RV32, no RVC), summit_dom (scalar RV64): `testlist_cvxif`; summit_titlis (superscalar RV32C): `testlist_cvxif_rvc` |
+| 2 | VCS UVM, the CV-X-IF agent emulates the coprocessor, Spike in tandem | cv32a65x: `testlist_cvxif`, `testlist_cvxif_rvc` |
+| 3 | VCS UVM with the RTL coprocessor (`--cvxif-rtl-copro`), the agent only monitors it, Spike in tandem | cv32a65x: `testlist_cvxif`, `testlist_cvxif_rvc` |
 
 | Job | Recipe | Needs |
 | --- | --- | --- |

@@ -714,10 +714,10 @@ GTECH_TARGETS = [
 # CV-X-IF directed tests. One testlist per needed feature, so each target
 # runs the lists it can.
 # - testlist_cvxif: for every target with CvxifEn and COPRO_EXAMPLE.
-# - testlist_cvxif_rvc: needs the C extension (summit_saentis has RVC=0).
-#   No target yet. Its test uses c.jal (RV32 only), so it does not build
-#   for summit_dom (RV64). On cv32a65x, RVFI gives the instruction after a
-#   compressed CV-X-IF one the wrong encoding, and Spike in tandem fails.
+# - testlist_cvxif_rvc: compressed CV-X-IF instructions. Needs RVC, on
+#   RV32 without F. On RV64 and RV32F, the compressed encodings of the
+#   example coprocessor are c.sd and c.fsw, which the core runs itself.
+#   (summit_saentis has RVC=0, summit_dom is RV64.)
 # The Sdtrig tests will have their own testlist (not on main yet).
 # Each file name contains "cvxif", so uvm-run-testlist adds +enabled_cvxif.
 #
@@ -727,15 +727,17 @@ GTECH_TARGETS = [
 #    Also runs in open-source mode.
 #    - summit_saentis: superscalar RV32, no RVC.
 #    - summit_dom: scalar RV64.
+#    - summit_titlis: superscalar RV32C, no F. For the compressed tests.
 CVXIF_TH_TESTLISTS = {
     "summit_saentis": ["testlist_cvxif"],
     "summit_dom": ["testlist_cvxif"],
+    "summit_titlis": ["testlist_cvxif_rvc"],
 }
 # 2. VCS UVM. The CV-X-IF agent emulates the coprocessor. Spike in tandem.
 # 3. VCS UVM with the RTL coprocessor (--cvxif-rtl-copro, its own elab).
 #    The agent only monitors it. Spike in tandem.
 CVXIF_UVM_TESTLISTS = {
-    "cv32a65x": ["testlist_cvxif"],
+    "cv32a65x": ["testlist_cvxif", "testlist_cvxif_rvc"],
 }
 
 
