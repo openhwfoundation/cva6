@@ -14,6 +14,9 @@
 #     - irq_csr_write_flush: an interrupt made pending and enabled by a
 #       write of mie or mip is taken before the next instruction runs.
 #     - stval-write: writes to stval do not trap, also with TvalEn = 0.
+#     - instr-access-fault-cause: a fetch outside the execute regions
+#       raises an instruction access fault, also without PMP entries
+#       (the S-mode and U-mode fetches need an MMU).
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -45,3 +48,8 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/stval-write-rv64.S
+
+  - test: instr-access-fault-cause
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/instr-access-fault-cause-rv64.S
