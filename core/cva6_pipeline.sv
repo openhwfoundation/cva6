@@ -566,6 +566,7 @@ CVA6Cfg.NrCommitPorts
   lsu_ctrl_t rvfi_lsu_ctrl;
   logic [CVA6Cfg.PLEN-1:0] rvfi_mem_paddr;
   logic [CVA6Cfg.NrIssuePorts-1:0] rvfi_is_compressed;
+  logic [CVA6Cfg.NrIssuePorts-1:0] rvfi_decoded_valid;
   rvfi_probes_csr_t rvfi_csr;
 
   // --------------
@@ -665,6 +666,7 @@ CVA6Cfg.NrCommitPorts
       .is_ctrl_flow_o      (is_ctrl_fow_id_issue),
       .issue_instr_ack_i   (issue_instr_issue_id),
       .rvfi_is_compressed_o(rvfi_is_compressed),
+      .rvfi_decoded_valid_o(rvfi_decoded_valid),
       .priv_lvl_i          (priv_lvl),
       .v_i                 (v),
       .fs_i                (fs),
@@ -1488,6 +1490,8 @@ CVA6Cfg.NrCommitPorts
       .flush_i            (flush_ctrl_if),
       .issue_instr_ack_i  (issue_instr_issue_id),
       .fetch_entry_valid_i(fetch_valid_if_id),
+      .fetch_entry_ready_i(fetch_ready_id_if),
+      .decoded_valid_i    (rvfi_decoded_valid),
       .instruction_i      (rvfi_fetch_instr),
       .is_compressed_i    (rvfi_is_compressed),
 
