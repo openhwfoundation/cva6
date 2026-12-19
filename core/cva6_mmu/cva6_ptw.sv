@@ -421,6 +421,9 @@ module cva6_ptw
                 pptr[CVA6Cfg.SV+HYP_EXT*2-1:CVA6Cfg.SV-(CVA6Cfg.VpnLen/CVA6Cfg.PtLevels)],
                 (CVA6Cfg.PtLevels)'(0)
               };
+            end else begin
+              // htval and mtval2 cannot hold this GPA: report zero
+              gptw_pptr_n = '0;
             end
           end else if ((walk_en_g && !walk_en_s) && CVA6Cfg.RVH) begin
             ptw_stage_d = G_FINAL_STAGE;
@@ -606,6 +609,8 @@ module cva6_ptw
                   state_d = PROPAGATE_ERROR;
                   ptw_stage_d = G_FINAL_STAGE;
                   shared_tlb_update_o.valid = 1'b0;
+                  // htval and mtval2 cannot hold this GPA: report zero
+                  gpaddr_n = '0;
                 end
               end
               // this is a pointer to the next TLB level

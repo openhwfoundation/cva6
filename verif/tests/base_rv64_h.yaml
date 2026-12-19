@@ -14,6 +14,8 @@
 #       execute-only at the G stage.
 #     - htval-mtval2-warl, hgatp-mode-warl, envcfg-fiom, mret-mpv, i3317-reg-write: CSR
 #       write rules and trap causes in and around V=1.
+#     - htval-gpa-out-of-range: a guest-page fault on a GPA wider than
+#       Sv39x4 writes zero or that GPA to mtval2.
 #     - mstatus-wpri-h: reserved mstatus fields read as zero, MPV and GVA
 #       being writable.
 #     - mprv-mpv-vsatp: with MPRV=1 and MPV=1, vsatp controls the VS stage
@@ -74,6 +76,11 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/htval-mtval2-warl-rv64.S
+
+  - test: htval-gpa-out-of-range
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/htval-gpa-out-of-range-rv64.S
 
   - test: rv64h-p-hgatp-mode-warl
     iterations: 1
