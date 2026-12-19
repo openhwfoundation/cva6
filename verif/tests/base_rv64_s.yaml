@@ -11,6 +11,8 @@
 #   Supervisor mode tests, for the cv64 targets with RVS.
 #     - xret-mprv-clear: MRET to S-mode and SRET to U-mode clear
 #       mstatus.MPRV, MRET to M-mode keeps it.
+#     - sfence-vma-operands: SFENCE.VMA flushes by its own operands, also
+#       when the next instruction is issued beside it.
 #     - irq_csr_write_flush: an interrupt made pending and enabled by a
 #       write of mie or mip is taken before the next instruction runs.
 #     - stval-write: writes to stval do not trap, also with TvalEn = 0.
@@ -26,6 +28,11 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/xret-mprv-clear-rv64.S
+
+  - test: sfence-vma-operands
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/sfence-vma-operands-rv64.S
 
   - test: irq_csr_write_flush
     iterations: 1
