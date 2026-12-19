@@ -382,7 +382,7 @@ build/
 │   │       ├── <test>.size      # Size report
 │   │       └── cook_manifest.yml # Build manifest (options, symbols, march)
 │   ├── elab/                    # RTL elaboration
-│   │   └── <compilation mode>/  # e.g., sim_rtl
+│   │   └── <compilation mode>/  # e.g., sim_rtl, sim_rtl_cvxif_copro
 │   │       ├── compilation.log
 │   │       ├── simv             # Simulation executable
 │   │       └── cook_manifest.yml

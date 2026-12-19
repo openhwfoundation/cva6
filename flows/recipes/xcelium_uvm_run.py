@@ -23,6 +23,7 @@ from flows.utils.manifest import (
     get_manifest_option,
 )
 from flows.utils.recipe_report import RecipeReport
+from flows.utils.uvm_testbench import uvm_sim_dir
 from flows.utils.run_cmd import run_cmd
 from flows.utils.rvfi_timing import extract_rvfi_timing, benchmark_window
 from flows.utils.tandem import (
@@ -67,6 +68,11 @@ def xcelium_uvm_run(
     trace_mode: TraceMode = typer.Option(TraceMode.notrace, help="Trace mode"),
     uvm_verbosity: UvmVerbosity = typer.Option(UvmVerbosity.none, help="UVM verbosity"),
     tandem_enabled: bool = typer.Option(False, help="Enable spike tandem"),
+    cvxif_rtl_copro: bool = typer.Option(
+        False,
+        help="Run on the testbench elaborated with --cvxif-rtl-copro (coprocessor "
+        "of the target, the CV-X-IF agent only monitors it)",
+    ),
     tb_performance_mode: bool = typer.Option(False, help="Enable tb perf mode"),
     interactive_gui: bool = typer.Option(
         False, help="Launch GUI for interactive simulation"
@@ -111,6 +117,7 @@ def xcelium_uvm_run(
             "trace_mode": trace_mode,
             "uvm_verbosity": uvm_verbosity,
             "tandem_enabled": tandem_enabled,
+            "cvxif_rtl_copro": cvxif_rtl_copro,
             "tb_performance_mode": tb_performance_mode,
             "interactive_gui": interactive_gui,
             "run_opts": run_opts,
@@ -128,16 +135,9 @@ def xcelium_uvm_run(
     else:
         report.error_exit("xrun: Not found", env=True)
 
-    # Mode dir
-    if comp_mode == CompMode.rtl:
-        inout_dir = "sim_rtl"
-    elif comp_mode == CompMode.coverage:
-        inout_dir = "sim_cov"
-    elif comp_mode == CompMode.gate_wc_timing:
-        inout_dir = "sim_gate_wc_timing"
-    elif comp_mode == CompMode.gate_wc_power:
-        inout_dir = "sim_gate_wc_power"
-    else:
+    # Mode dir (see flows/utils/uvm_testbench.py)
+    inout_dir = uvm_sim_dir(comp_mode, cvxif_rtl_copro)
+    if inout_dir is None:
         report.error_exit("Unknown comp_mode", env=True)
 
     # Create files and folder paths
@@ -171,7 +171,8 @@ def xcelium_uvm_run(
     require_prerequisite(
         elab_dir / "xcelium.d",
         f"Xcelium elaborated design (comp mode '{comp_mode.value}')",
-        f"./cook.py xcelium-uvm-comp -t {target} --comp-mode {comp_mode.value}",
+        f"./cook.py xcelium-uvm-comp -t {target} --comp-mode {comp_mode.value}"
+        + (" --cvxif-rtl-copro" if cvxif_rtl_copro else ""),
         report=report,
     )
 
@@ -218,6 +219,19 @@ def xcelium_uvm_run(
             manifest_dir=elab_dir,
         )
         check_spike_key(repo_dir, report)
+
+    # Check the elab was made for this bench. An old manifest without the
+    # option means the agent bench.
+    require_manifest_option(
+        elab_manifest,
+        "cvxif_rtl_copro",
+        [True] if cvxif_rtl_copro else [False, None],
+        "--cvxif-rtl-copro must match the option of the elaboration",
+        f"./cook.py xcelium-uvm-comp -t {target} --comp-mode {comp_mode.value}"
+        + (" --cvxif-rtl-copro" if cvxif_rtl_copro else ""),
+        report=report,
+        manifest_dir=elab_dir,
+    )
 
     report.success("Prerequisites OK")
 
@@ -594,6 +608,7 @@ def xcelium_uvm_run(
             "trace_mode": trace_mode,
             "uvm_verbosity": uvm_verbosity,
             "tandem_enabled": tandem_enabled,
+            "cvxif_rtl_copro": cvxif_rtl_copro,
             "tb_performance_mode": tb_performance_mode,
             "run_opts": run_opts,
             "uvm_seed": uvm_seed,
