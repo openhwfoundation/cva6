@@ -18,11 +18,13 @@
 // (up to CustomInstrWidth) as addi rd, rs1, 0; the decoder takes imm_o as
 // its I-type immediate. One instance per issue port, in id_stage.
 //
-// 48-bit format, bits [5:0] = 011111 (rs1 is rd, or x0):
+// 48-bit format, with RVC only, bits [5:0] = 011111 (rs1 is rd, or x0):
 //   [6]     0: addi32 rd, rd, imm32    1: li32 rd, imm32 (rs1 = x0)
 //   [11:7]  rd
 //   [15:12] reserved, zero
 //   [47:16] imm32
+// Without C, instructions are 32-bit aligned: such a word is a 32-bit
+// instruction for the decoder, illegal unless a coprocessor accepts it.
 //
 // 64-bit format, bits [6:0] = 0111111:
 //   [11:7]  rd
@@ -62,7 +64,7 @@ module custom_long_decoder #(
     rs1       = '0;
     imm32     = '0;
 
-    if (CVA6Cfg.CustomInstrWidth >= 48 && instr[5:0] == 6'b011111) begin
+    if (CVA6Cfg.CustomInstrWidth >= 48 && CVA6Cfg.RVC && instr[5:0] == 6'b011111) begin
       valid_o = 1'b1;
       rs1 = instr[6] ? 5'd0 : rd;
       imm32 = instr[47:16];
