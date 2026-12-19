@@ -632,22 +632,12 @@ module ex_stage
       .sdtrig_load_data_o,
       .sdtrig_load_data_action_i,
       .sdtrig_store_stall_i   (sdtrig_store_stall_i),
-      .sdtrig_store_action_i  (sdtrig_store_action_i)
+      .sdtrig_store_action_i  (sdtrig_store_action_i),
+      .sdtrig_lsu_vaddr_o     (sdtrig_lsu_inputs_operand_a_o),
+      .sdtrig_lsu_data_o      (sdtrig_lsu_inputs_operand_c_o),
+      .sdtrig_lsu_we_o        (sdtrig_lsu_inputs_we_o),
+      .sdtrig_lsu_valid_o     (sdtrig_lsu_inputs_valid_o)
   );
-
-  //Sdtrig: the address and the value an access carries, tapped before the LSU
-  //consumes them, so a trigger can compare either one.
-  if (CVA6Cfg.SdtrigMcontrol6Store || CVA6Cfg.SdtrigMcontrol6LoadAddr || CVA6Cfg.SdtrigMcontrol6LoadData) begin : gen_sdtrig_lsu_taps
-    assign sdtrig_lsu_inputs_operand_a_o = CVA6Cfg.VLEN'(lsu_data.operand_a + lsu_data.imm);
-    assign sdtrig_lsu_inputs_operand_c_o = lsu_data.operand_b;
-    assign sdtrig_lsu_inputs_we_o = lsu_data.fu == STORE;
-    assign sdtrig_lsu_inputs_valid_o = |lsu_valid_i;
-  end else begin : gen_no_sdtrig_lsu_taps
-    assign sdtrig_lsu_inputs_operand_a_o = '0;
-    assign sdtrig_lsu_inputs_operand_c_o = '0;
-    assign sdtrig_lsu_inputs_we_o = '0;
-    assign sdtrig_lsu_inputs_valid_o = '0;
-  end
 
   // The CV-X-IF result interface carries no exception (no memory interface)
   assign x_exception_o = '0;

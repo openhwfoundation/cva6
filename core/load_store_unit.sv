@@ -179,7 +179,12 @@ module load_store_unit
     output logic      [CVA6Cfg.XLEN-1:0] sdtrig_load_data_o,
     input  logic      [CVA6Cfg.XLEN-1:0] sdtrig_load_data_action_i,
     input  logic                         sdtrig_store_stall_i,
-    input  logic      [CVA6Cfg.XLEN-1:0] sdtrig_store_action_i
+    input  logic      [CVA6Cfg.XLEN-1:0] sdtrig_store_action_i,
+    // the access the load and store units hold, for the trigger module
+    output logic      [CVA6Cfg.VLEN-1:0] sdtrig_lsu_vaddr_o,
+    output logic      [CVA6Cfg.XLEN-1:0] sdtrig_lsu_data_o,
+    output logic                         sdtrig_lsu_we_o,
+    output logic                         sdtrig_lsu_valid_o
 );
 
   // data is misaligned
@@ -839,6 +844,32 @@ module load_store_unit
       .lsu_ctrl_o(lsu_ctrl),
       .ready_o   (lsu_ready_o)
   );
+
+  // Sdtrig: the load and store units take the trigger action on the access
+  // they hold (lsu_ctrl), which is older than the request coming in while
+  // they are busy, so the trigger module compares that access, in every
+  // cycle they hold it until they report it: a store stays held while its
+  // trigger stalls it, and a load stops being compared once the load unit
+  // has reported it, so that no load cancel is pending when the exception
+  // flushes the load.
+  if (CVA6Cfg.SdtrigMcontrol6Store || CVA6Cfg.SdtrigMcontrol6LoadAddr || CVA6Cfg.SdtrigMcontrol6LoadData) begin : gen_sdtrig_lsu_taps
+    logic sdtrig_ld_reported_q;
+    always_ff @(posedge clk_i or negedge rst_ni) begin
+      if (!rst_ni) sdtrig_ld_reported_q <= 1'b0;
+      else if (flush_i || pop_ld || pop_st) sdtrig_ld_reported_q <= 1'b0;
+      else if (ld_valid && ld_ex.valid && lsu_ctrl.valid && ld_trans_id == lsu_ctrl.trans_id)
+        sdtrig_ld_reported_q <= 1'b1;
+    end
+    assign sdtrig_lsu_vaddr_o = lsu_ctrl.vaddr;
+    assign sdtrig_lsu_data_o  = lsu_ctrl.data;
+    assign sdtrig_lsu_we_o    = lsu_ctrl.fu == STORE;
+    assign sdtrig_lsu_valid_o = lsu_ctrl.valid && (lsu_ctrl.fu == STORE || !sdtrig_ld_reported_q);
+  end else begin : gen_no_sdtrig_lsu_taps
+    assign sdtrig_lsu_vaddr_o = '0;
+    assign sdtrig_lsu_data_o  = '0;
+    assign sdtrig_lsu_we_o    = 1'b0;
+    assign sdtrig_lsu_valid_o = 1'b0;
+  end
 
   assign rvfi_lsu_ctrl_o  = lsu_ctrl;
   // Probe only: the translated address of the access currently presented to
