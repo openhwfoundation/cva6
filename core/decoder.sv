@@ -1441,6 +1441,10 @@ module decoder
               default: illegal_instr = 1'b1;
             endcase
 
+            // Without XF16, fmt=10 only encodes FP16ALT (rm=101)
+            if (~CVA6Cfg.XF16 && instr.r4type.funct2 == 2'b10 && instr.r4type.funct3 != 3'b101)
+              illegal_instr = 1'b1;
+
             // check rounding mode
             if (check_fprm) begin
               unique case (instr.rftype.rm) inside
@@ -1595,6 +1599,13 @@ module decoder
               2'b11:   if (~CVA6Cfg.XF8) illegal_instr = 1'b1;
               default: illegal_instr = 1'b1;
             endcase
+
+            // Without XF16, fmt=10 only encodes FP16ALT: rm[2]=1 where rm
+            // selects the operation, rm=101 elsewhere
+            if (~CVA6Cfg.XF16 && instr.rftype.fmt == 2'b10) begin
+              if (check_fprm ? instr.rftype.rm != 3'b101 : ~instr.rftype.rm[14])
+                illegal_instr = 1'b1;
+            end
 
             // The FP16ALT variants selected by the top rm bit only exist with fmt=10
             if (CVA6Cfg.XF16ALT) begin

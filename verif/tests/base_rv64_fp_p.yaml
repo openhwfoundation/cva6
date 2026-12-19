@@ -12,6 +12,8 @@
 #   targets with an FPU.
 #     - fs-dirty-wrong-path: an FPU instruction on the wrong path of a
 #       mispredicted branch does not set mstatus.FS to Dirty.
+#     - fp16-no-xf16: without XF16, FP16 encodings trap as illegal
+#       instructions and do not hang on the wrong path.
 # ------------------------------------------------------------------------------
 
 common_test_config: &common_test_config
@@ -143,3 +145,8 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/fs-dirty-wrong-path.S
+
+  - test: fp16-no-xf16
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/fp16-no-xf16.S
