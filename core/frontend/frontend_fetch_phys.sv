@@ -28,8 +28,8 @@ module frontend_fetch_phys
 #(
     parameter config_pkg::cva6_cfg_t CVA6Cfg = config_pkg::cva6_cfg_empty,
     parameter type exception_t = logic,
-    parameter type fetch_areq_t = logic,
-    parameter type fetch_arsp_t = logic,
+    parameter type mmu_areq_t = logic,
+    parameter type mmu_arsp_t = logic,
     parameter type ypb_fetch_req_t = logic,
     parameter type ypb_fetch_rsp_t = logic
 ) (
@@ -68,9 +68,9 @@ module frontend_fetch_phys
     // The realigner takes the response, a fetch block not taken is replayed - FRONTEND
     input logic rsp_ready_i,
     // Address translation response channel, the access check is done here - EXECUTE
-    input fetch_arsp_t arsp_i,
+    input mmu_arsp_t arsp_i,
     // Address translation request channel - EXECUTE
-    output fetch_areq_t areq_o,
+    output mmu_areq_t areq_o,
     // Privilege level of the fetch - CSR
     input riscv::priv_lvl_t priv_lvl_i,
     // Virtualization mode of the fetch - CSR
@@ -90,7 +90,7 @@ module frontend_fetch_phys
   // ---------------
 
   // The translation response, with the access check of the fetch
-  fetch_arsp_t arsp;
+  mmu_arsp_t arsp;
 
   // The exception of a fetch: a fault of the translation first, then the
   // access fault of its physical address. tval is not set here: the
@@ -185,8 +185,8 @@ module frontend_fetch_phys
   pmp_fetch_check #(
       .CVA6Cfg(CVA6Cfg)
   ) i_pmp_fetch_check (
-      .check_i(arsp_i.fetch_valid),
-      .paddr_i(arsp_i.fetch_paddr),
+      .check_i(arsp_i.valid),
+      .paddr_i(arsp_i.paddr),
       .priv_lvl_i,
       .pmpcfg_i,
       .pmpaddr_i,
@@ -194,7 +194,7 @@ module frontend_fetch_phys
   );
   always_comb begin
     arsp = arsp_i;
-    arsp.fetch_exception = add_access_fault(arsp_i.fetch_exception, req_access_fault, v_i);
+    arsp.exception = add_access_fault(arsp_i.exception, req_access_fault, v_i);
   end
 
   // ---------------
@@ -231,17 +231,17 @@ module frontend_fetch_phys
   assign flush_all = flush_i || replay;
 
   assign flush_any = flush_all || flush_last_i;
-  assign translation_fault = CVA6Cfg.MmuPresent && arsp.fetch_exception.valid;
+  assign translation_fault = CVA6Cfg.MmuPresent && arsp.exception.valid;
   assign ypb_rvalid = ypb_fetch_rsp_i.rvalid;
   assign data_valid = ypb_rvalid && !flush_last_i && !dropped_pending_q;
   // The response of this cycle answers the useful fetch in flight
   logic rsp_useful;
   assign rsp_useful = ypb_rvalid && !dropped_pending_q;
-  assign req_paddr = CVA6Cfg.MmuPresent ? arsp.fetch_paddr : CVA6Cfg.PLEN'(req_vaddr_i);
+  assign req_paddr = CVA6Cfg.MmuPresent ? arsp.paddr : CVA6Cfg.PLEN'(req_vaddr_i);
 
   assign stall_preq = (preq_state_q == PREQ_WAIT_GNT);
   // With an MMU, a fetch is issued on a translation done without a fault
-  assign stall_translation = CVA6Cfg.MmuPresent ? areq_o.fetch_req && (!arsp.fetch_valid || arsp.fetch_exception.valid) : 1'b0;
+  assign stall_translation = CVA6Cfg.MmuPresent ? areq_o.req && (!arsp.valid || arsp.exception.valid) : 1'b0;
   // The useful fetch is given up this cycle without its response
   logic give_up_useful;
   assign give_up_useful = flush_any && inflight_valid_q && !rsp_useful;
@@ -272,8 +272,8 @@ module frontend_fetch_phys
   assign stall_inflight = inflight_valid_q && !(rsp_useful && preq_state_q == PREQ_IDLE) &&
       !flush_any || dropped_pending_d;
 
-  assign areq_o.fetch_vaddr = (req_vaddr_i >> CVA6Cfg.FETCH_ALIGN_BITS) << CVA6Cfg.FETCH_ALIGN_BITS;
-  assign areq_o.fetch_req = !fault_sent_q;
+  assign areq_o.vaddr = (req_vaddr_i >> CVA6Cfg.FETCH_ALIGN_BITS) << CVA6Cfg.FETCH_ALIGN_BITS;
+  assign areq_o.req = !fault_sent_q;
 
   always_comb begin : issue_comb
     issue           = 1'b0;
@@ -283,7 +283,7 @@ module frontend_fetch_phys
     if (!CVA6Cfg.MmuPresent || ypb_fetch_rsp_i.vgnt) begin
       if (!(stall_preq || req_hold_i || stall_translation || fault_sent_q || stall_inflight)) begin
         issue   = !flush_all;
-        advance = arsp.fetch_valid;
+        advance = arsp.valid;
       end
     end
     // A faulting translation is returned in the cycle the MMU reports it.
@@ -291,7 +291,7 @@ module frontend_fetch_phys
     // prediction of the cycle leaves the fetch address to be translated
     // again
     if (!data_valid && translation_fault && rsp_ready_i && !inflight_valid_q) begin
-      fault_rsp_valid = arsp.fetch_valid && !flush_last_i && !stale_translation_q;
+      fault_rsp_valid = arsp.valid && !flush_last_i && !stale_translation_q;
       advance         = fault_rsp_valid;
     end
   end
@@ -324,7 +324,7 @@ module frontend_fetch_phys
       inflight_valid_q <= inflight_valid_d;
       if (issue) begin
         inflight_vaddr_q        <= req_vaddr_i;
-        inflight_access_fault_q <= arsp.fetch_valid && arsp.fetch_exception.valid;
+        inflight_access_fault_q <= arsp.valid && arsp.exception.valid;
       end
     end
   end
@@ -358,7 +358,7 @@ module frontend_fetch_phys
 
       // Only a fault holds the fetch: the flag discards the first fault
       // reported, a successful translation passes and clears it
-      if (arsp.fetch_valid) stale_translation_q <= 1'b0;
+      if (arsp.valid) stale_translation_q <= 1'b0;
       else if ((flush_all && !translation_flushed_i) || flush_last_i) stale_translation_q <= 1'b1;
     end
   end
@@ -504,7 +504,7 @@ module frontend_fetch_phys
 
   // The exception of the fault returned, reported in the cycle
   exception_t fault_ex;
-  assign fault_ex = arsp.fetch_exception;
+  assign fault_ex = arsp.exception;
 
   // Only the three exceptions the frontend can raise are kept, decoded from
   // the configuration so that a cause that cannot occur costs no logic

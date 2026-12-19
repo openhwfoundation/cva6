@@ -53,8 +53,8 @@ module frontend
     parameter type branchpredict_sbe_t = logic,
     parameter type bp_resolve_t = logic,
     parameter type fetch_entry_t = logic,
-    parameter type fetch_areq_t = logic,
-    parameter type fetch_arsp_t = logic,
+    parameter type mmu_areq_t = logic,
+    parameter type mmu_arsp_t = logic,
     parameter type ypb_fetch_req_t = logic,
     parameter type ypb_fetch_rsp_t = logic,
     parameter type bp_inputs_t = logic,
@@ -101,9 +101,9 @@ module frontend
     // PMP addresses, for the access check of the fetch - CSR
     input logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_i,
     // Address translation response channel - EXECUTE
-    input fetch_arsp_t arsp_i,
+    input mmu_arsp_t arsp_i,
     // Address translation request channel - EXECUTE
-    output fetch_areq_t areq_o,
+    output mmu_areq_t areq_o,
     // YPB Fetch Request channel - CACHES
     output ypb_fetch_req_t ypb_fetch_req_o,
     // YPB Fetch Response channel - CACHES
@@ -253,8 +253,8 @@ module frontend
     frontend_fetch_phys #(
         .CVA6Cfg        (CVA6Cfg),
         .exception_t    (exception_t),
-        .fetch_areq_t   (fetch_areq_t),
-        .fetch_arsp_t   (fetch_arsp_t),
+        .mmu_areq_t     (mmu_areq_t),
+        .mmu_arsp_t     (mmu_arsp_t),
         .ypb_fetch_req_t(ypb_fetch_req_t),
         .ypb_fetch_rsp_t(ypb_fetch_rsp_t)
     ) i_frontend_fetch (
@@ -288,8 +288,8 @@ module frontend
     frontend_fetch_vipt #(
         .CVA6Cfg        (CVA6Cfg),
         .exception_t    (exception_t),
-        .fetch_areq_t   (fetch_areq_t),
-        .fetch_arsp_t   (fetch_arsp_t),
+        .mmu_areq_t     (mmu_areq_t),
+        .mmu_arsp_t     (mmu_arsp_t),
         .ypb_fetch_req_t(ypb_fetch_req_t),
         .ypb_fetch_rsp_t(ypb_fetch_rsp_t)
     ) i_frontend_fetch (
