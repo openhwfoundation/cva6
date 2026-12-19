@@ -173,6 +173,13 @@ module cva6_ptw
       else vs_u_err = (ld_st_priv_lvl_i == riscv::PRIV_LVL_U) ? !pte.u : (pte.u && !vs_sum_i);
     end
   end
+
+  // The G stage checks every access as a U-mode access, the implicit read of
+  // a VS-stage PTE included. A G-stage leaf without U that maps a VS-stage
+  // page table thus ends the walk with a guest-page fault.
+  logic g_int_u_err;
+  assign g_int_u_err = CVA6Cfg.RVH && ptw_stage_q == G_INTERMED_STAGE && !pte.u;
+
   // Translation enables of the walk being started or in progress: the instruction side or the
   // load/store side. An instruction walk can overlap a load/store (such as an HLV) in another
   // virtualization mode, so the two sides must not be mixed.
@@ -557,7 +564,8 @@ module cva6_ptw
                 // doesn't put a useless entry into the TLB. The same idea applies
                 // to the access flag since we let the access flag be managed by SW.
                 if ((!pte.x && (!CVA6Cfg.RVH || ptw_stage_q != G_INTERMED_STAGE)) || !pte.a
-                    || (CVA6Cfg.RVH && ptw_stage_q == G_INTERMED_STAGE && !pte.r) || vs_u_err) begin
+                    || (CVA6Cfg.RVH && ptw_stage_q == G_INTERMED_STAGE && !pte.r) || vs_u_err
+                    || g_int_u_err) begin
                   state_d = PROPAGATE_ERROR;
                   if (CVA6Cfg.RVH) ptw_stage_d = ptw_stage_q;
                 end else if ((CVA6Cfg.RVH && ((ptw_stage_q == G_FINAL_STAGE) || !enable_g_translation_i)) || !CVA6Cfg.RVH)
@@ -579,7 +587,7 @@ module cva6_ptw
                     // the same applies if the dirty flag is not set
                     // g-intermediate nodes however never need write-permission
                     && (!lsu_is_store_i || (pte.w && pte.d) || (ptw_stage_q == G_INTERMED_STAGE && CVA6Cfg.RVH))
-                    && !vs_u_err
+                    && !vs_u_err && !g_int_u_err
                 ) begin
                   if ((CVA6Cfg.RVH && ((ptw_stage_q == G_FINAL_STAGE) || !en_ld_st_g_translation_i)) || !CVA6Cfg.RVH)
                     shared_tlb_update_o.valid = 1'b1;
