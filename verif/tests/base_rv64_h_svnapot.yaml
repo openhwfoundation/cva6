@@ -16,11 +16,18 @@
 #       of each page of a VS-stage 64 KiB NAPOT range.
 #     - g-napot-vs-4k: a VS-stage 4 KiB leaf through a G-stage 64 KiB NAPOT
 #       leaf covers only its own GVA page.
+#     - svnapot-reserved-two-stage: a reserved Svnapot PTE faults at the VS
+#       stage and at the G stage.
 # ------------------------------------------------------------------------------
 
 p_test_config: &p_test_config
   path_var: TESTS_PATH
   gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -I<path_var>/riscv-tests/isa/macros/scalar/ -I<path_var>/riscv-tests/env/p/ -I<path_var>/riscv-tests/riscv-target/spike/"
+
+custom_test_config: &custom_test_config
+  path_var: TESTS_PATH
+  gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common -lgcc"
+  llvm_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common"
 
 testlist:
 
@@ -38,3 +45,8 @@ testlist:
     iterations: 1
     <<: *p_test_config
     asm_tests: <path_var>/custom/hlvx_gstage/g_napot_vs_4k.S
+
+  - test: svnapot-reserved-two-stage
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/svnapot-reserved-two-stage-rv64.S
