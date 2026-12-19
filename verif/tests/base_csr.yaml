@@ -12,6 +12,9 @@
 #     - mstatus_wpri: the reserved fields of mstatus, and of mstatush on
 #       RV32, read as zero, as well as MPV and GVA without RVH. The RVH
 #       variant, built with -DRVH, is in base_rv64_h.
+#     - satp-mode-no-mmu: without an MMU, satp keeps MODE = Bare and
+#       mstatus.SUM reads as zero; with one, satp enables translation for
+#       loads with MPRV.
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -24,3 +27,8 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/CSR/mstatus_wpri.S
+
+  - test: satp-mode-no-mmu
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/satp-mode-no-mmu.S
