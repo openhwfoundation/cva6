@@ -368,11 +368,12 @@ module id_stage #(
       custom_long_decoder #(
           .CVA6Cfg(CVA6Cfg)
       ) custom_long_decoder_i (
-          .instr_i  (fetch_entry_i[i].instruction),
-          .valid_o  (is_long[i]),
-          .illegal_o(is_illegal_long[i]),
-          .instr_o  (instruction_long[i]),
-          .imm_o    (imm_long[i])
+          .instr_i      (fetch_entry_i[i].instruction),
+          .fragsize_m1_i(fetch_entry_i[i].fragsize_m1),
+          .valid_o      (is_long[i]),
+          .illegal_o    (is_illegal_long[i]),
+          .instr_o      (instruction_long[i]),
+          .imm_o        (imm_long[i])
       );
     end else begin : gen_no_long
       assign is_long[i] = 1'b0;
