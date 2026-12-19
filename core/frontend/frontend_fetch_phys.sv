@@ -529,6 +529,13 @@ module frontend_fetch_phys
       rsp_ex_o.tval2 = fault_ex.tval2;
       rsp_ex_o.tinst = fault_ex.tinst;
       rsp_ex_o.gva   = fault_ex.gva;
+      // As tval, the GPA of a guest-page fault on the final translation
+      // (tinst 0) is that of the address the fetch started from. A fault
+      // of an implicit access keeps the GPA of its PTE, and zero stays zero.
+      if (CVA6Cfg.MmuPresent && CVA6Cfg.FETCH_ALIGN_BITS > 2 &&
+          fault_ex.cause == riscv::INSTR_GUEST_PAGE_FAULT && fault_ex.tinst == '0 &&
+          fault_ex.tval2 != '0)
+        rsp_ex_o.tval2[CVA6Cfg.FETCH_ALIGN_BITS-1:0] = fault_vaddr[CVA6Cfg.FETCH_ALIGN_BITS-1:0];
     end
   end
 
