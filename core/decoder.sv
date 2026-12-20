@@ -52,6 +52,8 @@ module decoder
     input logic is_last_macro_instr_i,
     // Is mvsa01/mva01s macro instruction - macro_decoder
     input logic is_double_rd_macro_instr_i,
+    // Macro instruction is in a section that must complete once started - macro_decoder
+    input logic is_macro_instr_atomic_i,
     // Zcmt instruction - FRONTEND
     input logic is_zcmt_i,
     // Jump address - zcmt_decoder
@@ -2031,8 +2033,9 @@ module decoder
       instruction_o.ex.cause = interrupt_cause;
     end
 
-    // a debug request has precedence over everything else
-    if (CVA6Cfg.DebugEn && debug_req_i && !debug_mode_i) begin
+    // a debug request has precedence over everything else, but it stays pending while a
+    // Zcmp sequence completes its atomic section
+    if (CVA6Cfg.DebugEn && debug_req_i && !debug_mode_i && !is_macro_instr_atomic_i) begin
       instruction_o.ex.valid = 1'b1;
       instruction_o.ex.cause = riscv::DEBUG_REQUEST;
     end

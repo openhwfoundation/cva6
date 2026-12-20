@@ -30,6 +30,7 @@ module macro_decoder #(
     output logic        is_compressed_o,
     output logic        fetch_stall_o,              // Wait while push/pop/move instructions expand
     output logic        is_last_macro_instr_o,
+    output logic        is_macro_instr_atomic_o,
     output logic        is_double_rd_macro_instr_o
 );
 
@@ -67,6 +68,10 @@ module macro_decoder #(
   localparam logic [2:0] funct3 = CVA6Cfg.IS_XLEN32 ? 3'b010 : 3'b011;
 
   assign instr_o = instr_o_reg;
+  // The second move of cm.mvsa01/cm.mva01s and the tail of cm.popret[z] (from addi sp on)
+  // must complete once the sequence has reached them.
+  assign is_macro_instr_atomic_o = (state_q == MOVE) || (state_q == POPNRET) ||
+      ((state_q == PUSHADDI) && (macro_instr == POPRET || macro_instr == POPRETZ));
   always_comb begin
     illegal_instr_o            = 1'b0;
     fetch_stall_o              = 1'b0;
