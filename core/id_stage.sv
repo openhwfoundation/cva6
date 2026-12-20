@@ -405,7 +405,7 @@ module id_stage #(
         .is_zcmt_i                 (is_zcmt_instr[i]),
         .is_last_macro_instr_i     (is_last_macro_instr),
         .is_double_rd_macro_instr_i(is_double_rd_macro_instr),
-        .is_macro_instr_atomic_i   (is_macro_instr_atomic),
+        .is_macro_instr_atomic_i   ((i == 0) && is_macro_instr_atomic),
         .jump_address_i            (jump_address),
         .is_illegal_i              (is_illegal_dec[i]),
         .instruction_i             (instruction_dec[i]),
