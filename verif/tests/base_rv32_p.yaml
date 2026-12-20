@@ -83,6 +83,18 @@ testlist:
     <<: *custom_test_config
     asm_tests: <path_var>/custom/lsu/false_4k_alias.S
 
+  # Store buffer direct path: store -> load (same word, sub-word, same line,
+  # 4 KiB alias, bursts) and store -> fence / fence.i (self-modifying code).
+  - test: store_direct_raw
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/lsu/store_direct_raw.S
+
+  - test: store_direct_fence
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/lsu/store_direct_fence.S
+
   - test: irq_mtval_zero
     iterations: 1
     <<: *custom_test_config
