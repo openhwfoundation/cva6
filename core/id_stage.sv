@@ -591,6 +591,18 @@ module id_stage #(
     assert property (@(posedge clk_i) disable iff (!rst_ni) !$isunknown(compressed_valid_o))
     else `ASSERT_ERROR("[id_stage] compressed_valid_o is unknown");
   end
+  // The frontend and the long decoder agree on the size of an instruction:
+  // it is decoded as long exactly when the realigner sized it above 32 bits.
+  if (CVA6Cfg.CustomInstrWidth > 32) begin : gen_long_size_agrees
+    for (genvar i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin : gen_port
+      logic [3:0] size_bytes;
+      assign size_bytes = 4'(ariane_pkg::instr_bytes(CVA6Cfg, 32'(fetch_entry_i[i].fragsize_m1)));
+      long_size_agrees :
+      assert property (@(posedge clk_i) disable iff (!rst_ni)
+          fetch_entry_valid_i[i] |-> is_long[i] == (size_bytes > 4))
+      else `ASSERT_ERROR("[id_stage] the long decoder and the realigner disagree on a size");
+    end
+  end
   // pragma translate_on
 
 endmodule
