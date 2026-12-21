@@ -37,10 +37,57 @@ name `vivado-fpga-program` drives, and it is only known for the boards
 whose programming was actually exercised: a board without it can be built
 but not programmed, and the recipes say so rather than guessing a device
 name that would fail inside Vivado.
+
+The remaining entries have defaults that describe the boards built around
+a DDR controller in the fabric (the Genesys 2 and its kin), so only a
+board that differs names them. The Kria KR260 is the one that does: its
+DDR, core clock and reset come from the Zynq UltraScale+ processing
+system, which a block design (`BlockDesign`) instantiates instead of the
+MIG and the clock generator.
 """
 
+import re
 import shutil
 from flows.utils.autocompletion import AlteraBoard, FpgaBoard
+
+# Implementation directives of the boards: the CVA6 FPGA flow has always
+# closed on the runtime optimised ones, at 50 MHz and below.
+RUNTIME_DIRECTIVES = {"place": "RuntimeOptimized", "route": "RuntimeOptimized"}
+
+# For a board clocked well above that: place and route for timing, with a
+# physical optimisation pass between them (`phys_opt` enables the step).
+TIMING_DIRECTIVES = {
+    "place": "ExtraTimingOpt",
+    "phys_opt": "AggressiveExplore",
+    "route": "AggressiveExplore",
+}
+
+
+class BlockDesign:
+    """
+    A Vivado block design the FPGA top level instantiates by name.
+
+    Created inside the bitstream project, after the IP cores are read:
+    `script` (relative to `corev_apu/fpga/`) is sourced, then each
+    `create` command runs. Each `post_impl` command runs once the
+    implementation is open, from the build directory, so it can export
+    what the board needs besides the bitstream.
+
+    `{clock_mhz}` in a command is replaced by the core clock of the board
+    in MHz, `{name}` by the block design name.
+
+    Args:
+        name: block design and module name, as instantiated by the top level
+        script: Tcl script defining the procedures below
+        create: Tcl commands creating the block design
+        post_impl: Tcl commands run after the implementation
+    """
+
+    def __init__(self, name, script, create, post_impl=()):
+        self.name = name
+        self.script = script
+        self.create = list(create)
+        self.post_impl = list(post_impl)
 
 
 # A parameter record: one attribute per column of the table below
@@ -54,7 +101,8 @@ class BoardParams:
         board_part: Vivado board part (`XILINX_BOARD`, `set_property board_part`)
         xdc: pin/timing constraints, relative to `corev_apu/fpga/`
         svh: board defines header, relative to `corev_apu/fpga/`
-        cfgmem_interface: flash interface of `write_cfgmem` (.mcs generation)
+        cfgmem_interface: flash interface of `write_cfgmem` (.mcs generation),
+            None for a board without configuration flash
         cfgmem_size: flash size in Mb of `write_cfgmem`
         uart_baudrate: console baudrate the bootrom is built for
         console_kind: how the console of the design is reached, "serial" or
@@ -66,6 +114,20 @@ class BoardParams:
             is dropped from the device tree when it does not
         bootrom_platform: platform macro the bootloader is compiled with
         hw_device: JTAG device programmed by Vivado, None when unknown
+        ips: Vivado IP cores the top level instantiates on this board, None
+            for all of `FPGA_IPS`
+        common_xdc: also read `FPGA_COMMON_XDC`; False when the board
+            constraints carry the parts of it that apply (it constrains
+            ports such as `trst_n` that not every board has)
+        dts_suffix: device tree template `cv<XLEN>a6<suffix>.dts.in`
+        bootrom_macros: extra macros the bootloader is compiled with
+        impl_directives: Vivado implementation directives, per step
+        block_design: block design created in the project, or None
+        timing_must_close: a negative slack fails the build instead of
+            warning, for a board clocked at the edge of what closes
+        own_loader: documentation of the scripts that program and boot a
+            board the recipes cannot (the PS of the KR260 must be set up
+            before its PL), or None
     """
 
     def __init__(
@@ -83,6 +145,14 @@ class BoardParams:
         console_kind="serial",
         bootrom_platform="PLAT_XILINX",
         hw_device=None,
+        ips=None,
+        common_xdc=True,
+        dts_suffix="",
+        bootrom_macros=(),
+        impl_directives=None,
+        block_design=None,
+        timing_must_close=False,
+        own_loader=None,
     ):
         self.part = part
         self.board_part = board_part
@@ -97,6 +167,14 @@ class BoardParams:
         self.console_kind = console_kind
         self.bootrom_platform = bootrom_platform
         self.hw_device = hw_device
+        self.ips = ips
+        self.common_xdc = common_xdc
+        self.dts_suffix = dts_suffix
+        self.bootrom_macros = list(bootrom_macros)
+        self.impl_directives = impl_directives or RUNTIME_DIRECTIVES
+        self.block_design = block_design
+        self.timing_must_close = timing_must_close
+        self.own_loader = own_loader
 
 
 _BOARD_PARAMS = {
@@ -187,6 +265,10 @@ class AlteraBoardParams:
         openocd_cfg: OpenOCD configuration driving the board, relative to
             `corev_apu/altera/`
         chipname: OpenOCD chip name, the JTAG scan chain is named after it
+        dts_suffix: device tree template `cv<XLEN>a6<suffix>.dts.in`: the
+            Agilex describes another SoC (no Xilinx GPIO, no xps-spi, an
+            HPS instead)
+        bootrom_macros: extra macros the bootloader is compiled with
     """
 
     def __init__(
@@ -202,6 +284,8 @@ class AlteraBoardParams:
         bootrom_platform="PLAT_AGILEX",
         openocd_cfg="altera.cfg",
         chipname="agilex7",
+        dts_suffix="_agilex",
+        bootrom_macros=(),
     ):
         self.device = device
         self.family = family
@@ -214,6 +298,8 @@ class AlteraBoardParams:
         self.bootrom_platform = bootrom_platform
         self.openocd_cfg = openocd_cfg
         self.chipname = chipname
+        self.dts_suffix = dts_suffix
+        self.bootrom_macros = list(bootrom_macros)
 
 
 _ALTERA_BOARD_PARAMS = {
@@ -302,6 +388,12 @@ def board_params(board):
     return _BOARD_PARAMS[FpgaBoard(board)]
 
 
+def board_ips(board):
+    "Return the Vivado IP cores the top level instantiates on an FPGA board"
+    params = board_params(board)
+    return FPGA_IPS if params.ips is None else params.ips
+
+
 # Vivado IP cores instantiated by the FPGA top level. Each name is both the IP
 # directory under `corev_apu/fpga/xilinx/` and the `.xci` basename.
 FPGA_IPS = [
@@ -363,6 +455,30 @@ def ip_dcp(repo_dir, ip_name):
     if srcs_dcp.exists():
         return srcs_dcp
     return gen_dcp
+
+
+def ip_board_part(repo_dir, ip_name):
+    """
+    Return the Vivado board part an IP core was generated for, or None.
+
+    The IP projects live in the source tree, shared by every board, and
+    the definition records the board part its project was created with
+    (`BASE_BOARD_PART` in the JSON `.xci` of Vivado 2020.1 and later,
+    `PROJECT_PARAM.BOARD` in the XML one of the older releases). An IP
+    generated for one board cannot be read by the project of another: the
+    part differs, and Vivado locks it.
+    """
+    xci = ip_xci(repo_dir, ip_name)
+    if not xci.exists():
+        return None
+    match = re.search(
+        r'"BASE_BOARD_PART":\s*\[\s*\{\s*"value":\s*"([^"]*)"'
+        r'|PROJECT_PARAM\.BOARD">([^<]*)<',
+        xci.read_text(encoding="utf-8", errors="replace"),
+    )
+    if match is None:
+        return None
+    return match.group(1) if match.group(1) is not None else match.group(2)
 
 
 def ip_is_generated(repo_dir, ip_name):
