@@ -157,6 +157,8 @@ package config_pkg;
     bit [63:0]                   PMPEntryReadOnly;
     // PMP NA4 and NAPOT mode enable
     bit                          PMPNapotEn;
+    // Smepmp extension enable
+    bit                          Smepmp;
     // Number of PMA non-idempotent regions. A load from one waits to be
     // non-speculative. The fetch is speculative: no execute region may
     // overlap a non-idempotent one.
@@ -413,6 +415,7 @@ package config_pkg;
     logic [63:0][63:0] PMPAddrRstVal;
     bit [63:0] PMPEntryReadOnly;
     bit PMPNapotEn;
+    bit Smepmp;
     int unsigned NrNonIdempotentRules;
     logic [NrMaxRules-1:0][63:0] NonIdempotentAddrBase;
     logic [NrMaxRules-1:0][63:0] NonIdempotentLength;

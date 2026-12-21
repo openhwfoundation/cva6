@@ -93,6 +93,7 @@ package cva6_config_pkg;
       PMPAddrRstVal: {64{64'h0}},
       PMPEntryReadOnly: 64'd0,
       PMPNapotEn: bit'(1),
+      Smepmp: bit'(0),
       NrNonIdempotentRules: unsigned'(2),
       NonIdempotentAddrBase: 1024'({64'h2_0000, 64'h1000}),
       NonIdempotentLength: 1024'({64'h7FFE_0000, 64'hF000}),
