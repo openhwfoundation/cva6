@@ -105,6 +105,8 @@ module frontend_fetch_vipt
     input riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg_i,
     // PMP addresses - CSR
     input logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_i,
+    // Machine security configuration - CSR
+    input riscv::mseccfg_t mseccfg_i,
     // YPB Fetch Request channel - CACHES
     output ypb_fetch_req_t ypb_fetch_req_o,
     // YPB Fetch Response channel - CACHES
@@ -344,6 +346,7 @@ module frontend_fetch_vipt
       .priv_lvl_i,
       .pmpcfg_i,
       .pmpaddr_i,
+      .mseccfg_i,
       .access_fault_o(tag_access_fault)
   );
   assign tag_ex = add_access_fault(tag_translation_ex_q, tag_access_fault, v_i);

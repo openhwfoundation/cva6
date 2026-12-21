@@ -40,6 +40,8 @@ module pmp_fetch_check
     input riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg_i,
     // PMP addresses - CSR
     input logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_i,
+    // Machine security configuration - CSR
+    input riscv::mseccfg_t mseccfg_i,
     // The checked address may not be fetched - FETCH_IF
     output logic access_fault_o
 );
@@ -59,6 +61,7 @@ module pmp_fetch_check
       .access_type_i(riscv::ACCESS_EXEC),
       .conf_addr_i  (pmpaddr_i),
       .conf_i       (pmpcfg_i),
+      .mseccfg_i    (mseccfg_i),
       .allow_o      (pmp_allow)
   );
 

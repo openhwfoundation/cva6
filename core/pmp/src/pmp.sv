@@ -24,9 +24,24 @@ module pmp
     // Configuration
     input logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] conf_addr_i,
     input riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] conf_i,
+    input riscv::mseccfg_t mseccfg_i,
     // Output
     output logic allow_o
 );
+  // Permissions of an entry when mseccfg.MML is set
+  function automatic logic [2:0] mml_perm(riscv::pmpcfg_t cfg, logic m_mode);
+    logic shared;
+    shared = !cfg.access_type.r && cfg.access_type.w;
+    if (cfg.locked && &cfg.access_type) return riscv::ACCESS_READ;
+    if (shared && cfg.locked)
+      return (m_mode && cfg.access_type.x) ? (riscv::ACCESS_READ | riscv::ACCESS_EXEC) :
+          riscv::ACCESS_EXEC;
+    if (shared)
+      return (m_mode || cfg.access_type.x) ? (riscv::ACCESS_READ | riscv::ACCESS_WRITE) :
+          riscv::ACCESS_READ;
+    return (m_mode == cfg.locked) ? cfg.access_type : 3'b000;
+  endfunction
+
   // if there are no PMPs we can always grant the access.
   if (CVA6Cfg.NrPMPEntries > 0) begin : gen_pmp
     logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] match;
@@ -49,8 +64,10 @@ module pmp
 
     always_comb begin
       int i;
+      logic [2:0] perm;
 
       allow_o = 1'b0;
+      perm    = '0;
       for (i = 0; i < CVA6Cfg.NrPMPEntries; i++) begin
         // the lowest-numbered matching entry decides, whether it is locked or not
         if (match[i]) begin
@@ -59,12 +76,17 @@ module pmp
           // in S or U mode, or for a locked entry, the R/W/X bits apply
           else if ((access_type_i & conf_i[i].access_type) != access_type_i) allow_o = 1'b0;
           else allow_o = 1'b1;
+          if (CVA6Cfg.Smepmp && mseccfg_i.mml) begin
+            perm    = mml_perm(conf_i[i], priv_lvl_i == riscv::PRIV_LVL_M);
+            allow_o = (access_type_i & perm) == access_type_i;
+          end
           break;
         end
       end
       if (i == CVA6Cfg.NrPMPEntries) begin  // no PMP entry matched the address
-        // allow all accesses from M-mode for no pmp match
-        if (priv_lvl_i == riscv::PRIV_LVL_M) allow_o = 1'b1;
+        // allow all accesses from M-mode for no pmp match, unless denied by Smepmp
+        if (priv_lvl_i == riscv::PRIV_LVL_M)
+          allow_o = !(CVA6Cfg.Smepmp && (mseccfg_i.mmwp || (mseccfg_i.mml && access_type_i[2])));
         // disallow accesses for all other modes
         else
           allow_o = 1'b0;

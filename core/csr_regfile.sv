@@ -184,6 +184,8 @@ module csr_regfile
     output riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg_o,
     // PMP addresses - EX_STAGE
     output logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_o,
+    // Machine security configuration - EX_STAGE
+    output riscv::mseccfg_t mseccfg_o,
     // TO_BE_COMPLETED - PERF_COUNTERS
     output logic [31:0] mcountinhibit_o,
     // RVFI
@@ -389,6 +391,7 @@ CVA6Cfg.NrCommitPorts
 
   assign pmpcfg_o  = pmpcfg_q[(CVA6Cfg.NrPMPEntries>0?CVA6Cfg.NrPMPEntries-1 : 0):0];
   assign pmpaddr_o = pmpaddr_q[(CVA6Cfg.NrPMPEntries>0?CVA6Cfg.NrPMPEntries-1 : 0):0];
+  assign mseccfg_o = mseccfg_q;
 
   assign pmp_rlb   = CVA6Cfg.Smepmp && mseccfg_q.rlb;
   assign pmp_mml   = CVA6Cfg.Smepmp && mseccfg_q.mml;
