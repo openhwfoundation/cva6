@@ -34,7 +34,11 @@ module pmp
     for (genvar i = 0; i < CVA6Cfg.NrPMPEntries; i++) begin
       logic [CVA6Cfg.PLEN-3:0] conf_addr_prev;
 
-      assign conf_addr_prev = (i == 0) ? '0 : conf_addr_i[i-1];
+      if (i == 0) begin : gen_first
+        assign conf_addr_prev = '0;
+      end else begin : gen_rest
+        assign conf_addr_prev = conf_addr_i[i-1];
+      end
 
       pmp_entry #(
           .CVA6Cfg(CVA6Cfg)
