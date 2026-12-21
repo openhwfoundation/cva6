@@ -151,10 +151,25 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/hlv-hsv-reserved-rv64.S
+  - test: hlv-bypass
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/hlv-bypass-rv64.S
   - test: ptw-fetch-hlv-stage
     iterations: 1
     <<: *p_test_config
     asm_tests: <path_var>/custom/issues/ptw-fetch-hlv-stage-rv64.S
+
+  - test: hlv-after-access
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/hlv-after-access-rv64.S
+
+  - test: hlv-then-access
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/hlv-then-access-rv64.S
+
   - test: instr-guest-page-fault-port1
     iterations: 1
     <<: *p_test_config

@@ -203,6 +203,7 @@ TARGETS = [
 #   base_le        not BigEndianEn (endianness control bits read-only zero)
 #   base_ni        a non-idempotent region covering 0x1000
 #   base_obi       the OBI testbench (MEM_OBI), which injects bus errors
+#   base_rv64_h_obi  RVH and the OBI testbench
 #   base_zcmp, base_rv64_zcmp  RVZCMP on RV32, RV64
 #   dcache_wt, dcache_wb, dcache_wt_wb  CacheWritePolicy of an HPDcache with
 #                  RVZiCbom
@@ -633,6 +634,7 @@ TESTLISTS = {
         "base_rv64_zcmp",
         "base_le",
         "base_obi",
+        "base_rv64_h_obi",
         "testlist_sdtrig_h",
         "base_long_instr",
         "base_long_instr_64",

@@ -196,7 +196,9 @@ module cva6_mmu
       !((&fetch_areq_i.fetch_vaddr[CVA6Cfg.VLEN-1:CVA6Cfg.SV-1]) == 1'b1 ||
         (|fetch_areq_i.fetch_vaddr[CVA6Cfg.VLEN-1:CVA6Cfg.SV-1]) == 1'b0);
   assign itlb_lu_access = fetch_areq_i.fetch_req && !fetch_noncanonical;
-  assign dtlb_lu_access = lsu_req_i & !misaligned_ex_i.valid;
+  // Set when a new request must wait for the request in s1, see below
+  logic lsu_req_hold;
+  assign dtlb_lu_access = lsu_req_i & !lsu_req_hold & !misaligned_ex_i.valid;
   assign itlb_lu_asid = v_i ? vs_asid_i : asid_i;
   assign dtlb_lu_asid = (ld_st_v_i || flush_tlb_vvma_i) ? vs_asid_i : asid_i;
 
@@ -560,8 +562,18 @@ module cva6_mmu
   logic dtlb_hit_n, dtlb_hit_q;
   logic [CVA6Cfg.PtLevels-2:0] dtlb_is_page_n, dtlb_is_page_q;
 
+  // HLV/HSV bit of the new request, zero without a request
+  logic hs_ld_st_inst;
+  assign hs_ld_st_inst = hs_ld_st_inst_i && lsu_req_i;
+
+  // The CSR view of csr_hs_ld_st_inst_o serves both the lookup of the new
+  // request and the checks and paddr of the request in s1. If the two
+  // differ in their HLV/HSV bit, hold the new request for a cycle.
+  assign lsu_req_hold = CVA6Cfg.RVH && lsu_req_i && lsu_req_q && (hs_ld_st_inst != hs_ld_st_inst_q);
+
   // check if we need to do translation or if we are always ready (e.g.: we are not translating anything)
-  assign lsu_dtlb_hit_o = (en_ld_st_translation_i || en_ld_st_g_translation_i) ? dtlb_lu_hit : 1'b1;
+  assign lsu_dtlb_hit_o = !lsu_req_hold &&
+                          ((en_ld_st_translation_i || en_ld_st_g_translation_i) ? dtlb_lu_hit : 1'b1);
 
   //  Registered alongside the response, see the port comment.
   assign lsu_vaddr_o = lsu_vaddr_q;
@@ -573,7 +585,7 @@ module cva6_mmu
   always_comb begin : data_interface
     // save request and DTLB response
     lsu_vaddr_n = lsu_vaddr_i;
-    lsu_req_n = lsu_req_i;
+    lsu_req_n = lsu_req_i && !lsu_req_hold;
     dtlb_pte_n = dtlb_content;
     dtlb_hit_n = dtlb_lu_hit;
     lsu_is_store_n = lsu_is_store_i;
@@ -585,7 +597,7 @@ module cva6_mmu
     lsu_exception_o = misaligned_ex_q;
 
     // mute misaligned exceptions if there is no request otherwise they will throw accidental exceptions
-    misaligned_ex_n.valid = misaligned_ex_i.valid & lsu_req_i;
+    misaligned_ex_n.valid = misaligned_ex_i.valid & lsu_req_n;
 
     // we work with SV39 or SV32, so if VM is enabled, check that all bits [CVA6Cfg.VLEN-1:CVA6Cfg.SV-1] are equal to bit [CVA6Cfg.SV]
     canonical_addr_check = (lsu_req_q && en_ld_st_translation_i &&
@@ -609,10 +621,10 @@ module cva6_mmu
     hlvx_x_err = 1'b0;
     if (CVA6Cfg.RVH) begin
       lsu_tinst_n = lsu_tinst_i;
-      hs_ld_st_inst_n = hs_ld_st_inst_i;
+      hs_ld_st_inst_n = hs_ld_st_inst && !lsu_req_hold;
       hlvx_inst_n = hlvx_inst_i;
       lsu_gpaddr_n[(CVA6Cfg.IS_XLEN32 ? CVA6Cfg.VLEN: CVA6Cfg.GPLEN)-1:0] = dtlb_gpaddr[(CVA6Cfg.IS_XLEN32 ? CVA6Cfg.VLEN: CVA6Cfg.GPLEN)-1:0];
-      csr_hs_ld_st_inst_o = hs_ld_st_inst_i || hs_ld_st_inst_q;
+      csr_hs_ld_st_inst_o = (hs_ld_st_inst && !lsu_req_hold) || hs_ld_st_inst_q;
       // The PTW path has its own permission checks while populating translation
       // state. Once a G-stage translation is cached and a later LSU access hits in
       // the DTLB, the hit path still has to re-check permissions against the
