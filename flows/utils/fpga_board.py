@@ -228,6 +228,45 @@ _BOARD_PARAMS = {
         dram_size={32: "0x08000000", 64: "0x20000000"},
         has_ethernet=False,
     ),
+    # AMD Kria KR260 (K26 SOM, Zynq UltraScale+). The processing system
+    # provides the DDR4 (2 GiB through S_AXI_HP0), the core clock (pl_clk0)
+    # and reset, and the console (PS UART0 on EMIO, bridged to the board
+    # USB-UART). No SD card, flash or ethernet on the fabric: the PS loads
+    # the software into DDR over JTAG, see corev_apu/fpga/kr260/README.md.
+    FpgaBoard.kr260: BoardParams(
+        part="xck26-sfvc784-2LV-c",
+        board_part="xilinx.com:kr260_som:part0:1.1",
+        xdc="constraints/kr260.xdc",
+        svh="src/kr260.svh",
+        cfgmem_interface=None,
+        cfgmem_size=None,
+        uart_baudrate=115200,
+        # pl_clk0 at 13 ns, the shortest whole IOPLL divisor that closes
+        # timing for fpga_linux_cv64a6 (11 ns misses by 0.52 ns, 12 ns by
+        # 0.08 ns, mostly from the PMP address registers). The PS derives it
+        # from IOPLL / 13: 76.923 MHz.
+        clock_hz=76923076,
+        dram_size={32: "0x08000000", 64: "0x80000000"},
+        has_ethernet=False,
+        ips=["xlnx_axi_dwidth_converter", "xlnx_axi_gpio"],
+        common_xdc=False,
+        dts_suffix="_kr260",
+        bootrom_macros=["KR260"],
+        impl_directives=TIMING_DIRECTIVES,
+        block_design=BlockDesign(
+            name="xlnx_kr260_ps",
+            script="xilinx/xlnx_kr260_ps/tcl/bd.tcl",
+            create=["kr260_ps_board", "kr260_ps_bd {name} {clock_mhz}"],
+            post_impl=[
+                # PS setup and hardware description for the JTAG boot
+                # (corev_apu/fpga/kr260/scripts/kr260_boot.tcl)
+                "kr260_ps_write_psu_init {name} psu_init.tcl",
+                "write_hw_platform -fixed -include_bit -force -file ariane_xilinx.xsa",
+            ],
+        ),
+        timing_must_close=True,
+        own_loader="corev_apu/fpga/kr260/README.md",
+    ),
 }
 
 assert set(_BOARD_PARAMS) == set(FpgaBoard), "missing FPGA board parameters"

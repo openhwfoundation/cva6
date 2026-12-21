@@ -174,17 +174,21 @@ module ariane_xilinx (
   output logic         fan_pwm     ,
   input  logic         trst_n      ,
 `endif
+`ifndef KR260
   // SPI
   output logic        spi_mosi    ,
   input  logic        spi_miso    ,
   output logic        spi_ss      ,
   output logic        spi_clk_o   ,
+`endif
   // common part
  // input logic         trst_n      ,
   input  logic        tck         ,
   input  logic        tms         ,
   input  logic        tdi         ,
-  output  wire         tdo         ,
+  output  wire         tdo
+`ifndef KR260 // KR260: no SPI, DPTI or UART pins; the UART goes to the PS
+  ,
   input  logic        prog_clko   ,
   input  logic        prog_rxen   ,
   input  logic        prog_txen   ,
@@ -196,6 +200,7 @@ module ariane_xilinx (
   inout  logic [7:0]  prog_d      ,
   input  logic        rx          ,
   output logic        tx
+`endif
 );
 
 // CVA6 Xilinx configuration
@@ -209,6 +214,15 @@ function automatic config_pkg::cva6_cfg_t build_fpga_config(config_pkg::cva6_use
   cfg.NrNonIdempotentRules = unsigned'(2);
   cfg.NonIdempotentAddrBase = 1024'({64'h2_0000, 64'h1000});
   cfg.NonIdempotentLength = 1024'({ariane_soc::DRAMBase - 64'h2_0000, 64'hF000});
+`ifdef KR260
+  cfg.CachedRegionLength = 1024'({ariane_soc::DRAMLength});
+  // The core config allows execution from 1 GiB of DRAM; the KR260 has 2 GiB,
+  // and code above 0xC000_0000 (e.g. U-Boot after relocation) would take an
+  // instruction access fault. Same three regions, DRAM at its full length.
+  cfg.NrExecuteRegionRules = unsigned'(3);
+  cfg.ExecuteRegionAddrBase = 1024'({ariane_soc::DRAMBase,   ariane_soc::ROMBase,   ariane_soc::DebugBase});
+  cfg.ExecuteRegionLength   = 1024'({ariane_soc::DRAMLength, ariane_soc::ROMLength, ariane_soc::DebugLength});
+`endif
   return build_config_pkg::build_config(cfg);
 endfunction
 
@@ -303,6 +317,19 @@ assign trst_n = ~trst;
 `elsif NEXYS_VIDEO
 logic cpu_reset;
 assign cpu_reset  = ~cpu_resetn;
+`elsif KR260
+// no board pins besides JTAG: tie off what other boards bring out
+logic trst_n;
+assign trst_n = 1'b1;
+logic spi_mosi, spi_miso, spi_ss, spi_clk_o;
+assign spi_miso = 1'b0;
+logic rx, tx;
+logic eth_rst_n, eth_rxck, eth_rxctl, eth_txck, eth_txctl, eth_mdc;
+logic [3:0] eth_rxd, eth_txd;
+wire eth_mdio;
+assign {eth_rxck, eth_rxctl, eth_rxd} = '0;
+logic [7:0] led, sw;
+assign sw = '0;
 `endif
 
 logic pll_locked;
@@ -1023,6 +1050,10 @@ logic [7:0] r_data;
 logic [11:0] w_count;
 logic [11:0] r_count;
 
+`ifdef KR260
+// no DPTI on the KR260: the trace slicer never sees a full FIFO
+assign usrFull = 1'b0;
+`else
 logic prog_rxen_debug;
 logic prog_txen_debug;
 logic prog_spien_debug;
@@ -1071,6 +1102,7 @@ assign FifoEn = !usrFull && !usrEmpty;
           .prog_siwun(prog_siwun),
           .prog_d(prog_d)
 );
+`endif
 // ---------------
 // Peripherals
 // ---------------
@@ -1102,6 +1134,9 @@ ariane_peripherals #(
     .InclEthernet ( 1'b0         )
     `elsif NEXYS_VIDEO
     .InclSPI      ( 1'b1         ),
+    .InclEthernet ( 1'b0         )
+    `elsif KR260
+    .InclSPI      ( 1'b0         ),
     .InclEthernet ( 1'b0         )
     `endif
 ) i_ariane_peripherals (
@@ -1268,6 +1303,7 @@ xlnx_protocol_checker i_xlnx_protocol_checker (
 assign dram.r_user = '0;
 assign dram.b_user = '0;
 
+`ifndef KR260 // KR260: CVA6 and HP0 share pl_clk0, see the PS below
 xlnx_axi_clock_converter i_xlnx_axi_clock_converter_ddr (
   .s_axi_aclk     ( clk              ),
   .s_axi_aresetn  ( ndmreset_n       ),
@@ -1380,6 +1416,7 @@ xlnx_clk_gen i_xlnx_clk_gen (
 assign clk_200MHz_ref = ddr_clock_out;
 
 `endif
+`endif // KR260
 
 `ifdef KINTEX7
 logic [11:0] device_temp; 
@@ -2129,6 +2166,73 @@ axi_clock_converter_0 pcie_axi_clock_converter (
   .s_axi_rlast    ( pcie_dwidth_axi_rlast    ),
   .s_axi_rvalid   ( pcie_dwidth_axi_rvalid   ),
   .s_axi_rready   ( pcie_dwidth_axi_rready   )
+);
+`elsif KR260
+
+// The PS provides DDR (through HP0), the CVA6 clock and reset, and the CVA6
+// console (PS UART0 on EMIO). The PS loads the image into DDR, then releases
+// CVA6 through EMIO GPIO 78.
+logic       ps_resetn;
+logic [0:0] ps_gpio;
+logic [5:0] hp0_bid, hp0_rid;
+
+// PS DDR bank 1 (0x8_0000_0000) appears at DRAMBase (0x8000_0000)
+localparam logic [63:0] PsDdrOffset = 64'h7_8000_0000;
+
+assign pll_locked     = ps_resetn & ps_gpio[0];
+assign ddr_sync_reset = ~ps_resetn;
+assign clk_200MHz_ref = clk;
+assign {eth_clk, phy_tx_clk, sd_clk_sys} = '0;
+assign dram.b_id      = hp0_bid[AxiIdWidthSlaves-1:0];
+assign dram.r_id      = hp0_rid[AxiIdWidthSlaves-1:0];
+
+xlnx_kr260_ps i_ps (
+  .pl_clk0           ( clk                                ),
+  .pl_resetn         ( ps_resetn                          ),
+  .GPIO_0_tri_o      ( ps_gpio                            ),
+  .GPIO_0_tri_i      ( ps_gpio                            ),
+  .GPIO_0_tri_t      (                                    ),
+  .UART_0_txd        ( rx                                 ),
+  .UART_0_rxd        ( tx                                 ),
+  .S_AXI_HP0_awid    ( 6'(dram.aw_id)                     ),
+  .S_AXI_HP0_awaddr  ( 49'(dram.aw_addr + PsDdrOffset)    ),
+  .S_AXI_HP0_awlen   ( dram.aw_len                        ),
+  .S_AXI_HP0_awsize  ( dram.aw_size                       ),
+  .S_AXI_HP0_awburst ( dram.aw_burst                      ),
+  .S_AXI_HP0_awlock  ( dram.aw_lock                       ),
+  .S_AXI_HP0_awcache ( dram.aw_cache                      ),
+  .S_AXI_HP0_awprot  ( dram.aw_prot                       ),
+  .S_AXI_HP0_awqos   ( dram.aw_qos                        ),
+  .S_AXI_HP0_awuser  ( 1'b0                               ),
+  .S_AXI_HP0_awvalid ( dram.aw_valid                      ),
+  .S_AXI_HP0_awready ( dram.aw_ready                      ),
+  .S_AXI_HP0_wdata   ( dram.w_data                        ),
+  .S_AXI_HP0_wstrb   ( dram.w_strb                        ),
+  .S_AXI_HP0_wlast   ( dram.w_last                        ),
+  .S_AXI_HP0_wvalid  ( dram.w_valid                       ),
+  .S_AXI_HP0_wready  ( dram.w_ready                       ),
+  .S_AXI_HP0_bid     ( hp0_bid                            ),
+  .S_AXI_HP0_bresp   ( dram.b_resp                        ),
+  .S_AXI_HP0_bvalid  ( dram.b_valid                       ),
+  .S_AXI_HP0_bready  ( dram.b_ready                       ),
+  .S_AXI_HP0_arid    ( 6'(dram.ar_id)                     ),
+  .S_AXI_HP0_araddr  ( 49'(dram.ar_addr + PsDdrOffset)    ),
+  .S_AXI_HP0_arlen   ( dram.ar_len                        ),
+  .S_AXI_HP0_arsize  ( dram.ar_size                       ),
+  .S_AXI_HP0_arburst ( dram.ar_burst                      ),
+  .S_AXI_HP0_arlock  ( dram.ar_lock                       ),
+  .S_AXI_HP0_arcache ( dram.ar_cache                      ),
+  .S_AXI_HP0_arprot  ( dram.ar_prot                       ),
+  .S_AXI_HP0_arqos   ( dram.ar_qos                        ),
+  .S_AXI_HP0_aruser  ( 1'b0                               ),
+  .S_AXI_HP0_arvalid ( dram.ar_valid                      ),
+  .S_AXI_HP0_arready ( dram.ar_ready                      ),
+  .S_AXI_HP0_rid     ( hp0_rid                            ),
+  .S_AXI_HP0_rdata   ( dram.r_data                        ),
+  .S_AXI_HP0_rresp   ( dram.r_resp                        ),
+  .S_AXI_HP0_rlast   ( dram.r_last                        ),
+  .S_AXI_HP0_rvalid  ( dram.r_valid                       ),
+  .S_AXI_HP0_rready  ( dram.r_ready                       )
 );
 `endif
 
