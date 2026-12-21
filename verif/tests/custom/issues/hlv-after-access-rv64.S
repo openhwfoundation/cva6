@@ -6,12 +6,14 @@
 # A load or store in M-mode directly followed by an HLV.D must use the
 # physical address of M-mode, whatever the translation of the HLV.D.
 # vsatp is Bare. hgatp maps the guest physical address equal to the
-# physical address of data to guest_page. A plain access translated by
-# the G stage thus reaches guest_page, and an HLV.D that skips the G
-# stage reads data. Each case also checks an HLV.D whose guest physical
-# address has no G-stage mapping: the load or store before it must
-# complete first. The last case checks that an HLV.D issued while a
-# load waits for an older store keeps its own translation.
+# physical address of data to guest_page. The plain access must reach
+# data and the HLV.D must read guest_page. Plain accesses that take the
+# G stage by mistake reach guest_page instead. HLV.D instructions that
+# skip it by mistake read data instead. Each case also checks an HLV.D
+# whose guest physical address has no G-stage mapping: the load or store
+# before it must complete first. The last case checks that an HLV.D
+# issued while a load waits for an older store keeps its own
+# translation.
 
   .option arch, +h
   .section .text
