@@ -26,7 +26,17 @@ custom_test_config: &custom_test_config
   llvm_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles <path_var>/custom/common/syscalls.c <path_var>/custom/common/crt.S -I<path_var>/custom/env -I<path_var>/custom/common"
 
 testlist:
-  - test: load_bus_error_gva
+  - test: load_bus_error_gva_hlv
     iterations: 1
     <<: *custom_test_config
-    asm_tests: <path_var>/custom/lsu/load_bus_error_gva.S
+    asm_tests: <path_var>/custom/lsu/load_bus_error_gva_hlv.S
+
+  - test: load_bus_error_gva_vs
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/lsu/load_bus_error_gva_vs.S
+
+  - test: load_bus_error_gva_hs
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/lsu/load_bus_error_gva_hs.S

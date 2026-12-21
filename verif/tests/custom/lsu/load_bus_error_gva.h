@@ -3,16 +3,25 @@
 # Licensed under the Solderpad Hardware Licence, Version 2.0.
 # SPDX-License-Identifier: Apache-2.0 WITH SHL-2.0
 #
-# Guest loads whose bus response is an error raise a load access fault
+# Body of the load_bus_error_gva_* tests. The including test selects
+# the load with GVA_CASE:
+#   case 1: HLV.D in M-mode, trap to M-mode;
+#   case 2: load in VS-mode, trap to M-mode;
+#   case 3: load in VS-mode, the fault delegated to HS-mode.
+# The load reads load_err_word, with vsatp and hgatp Bare. The OBI
+# testbench answers only the first load of that word with an error.
+# Each test therefore makes one such load. The load is the first
+# instruction after an mret: no older instruction can then flush it
+# and use up that one response. The trap must be a load access fault
 # with the guest virtual address in mtval (or stval). mstatus.GVA (or
-# hstatus.GVA) must then be set. mtval2 and mtinst (or htval and
-# htinst) must be zero. The OBI testbench answers every load of
-# load_err_word with an error. vsatp and hgatp are Bare. Three loads
-# read load_err_word: HLV.D in M-mode, then loads in VS-mode with the
-# fault taken in M-mode or delegated to HS-mode. The HLV.D to RAM at
-# the end must not trap.
+# hstatus.GVA) must be set. mtval2 and mtinst (or htval and htinst)
+# must be zero. The HLV.D to RAM at the end must not trap.
 #
 # Requires the OBI testbench and the H extension.
+
+#if GVA_CASE < 1 || GVA_CASE > 3
+#error "GVA_CASE must be 1, 2 or 3"
+#endif
 
   .option arch, +h
   .section .text
@@ -57,13 +66,36 @@ main:
 
   li      t0, HSTATUS_SPVP
   csrs    CSR_HSTATUS, t0
-  la      a1, load_err_word
-
-  # HLV.D in M-mode.
+  li      t0, HSTATUS_GVA
+  csrc    CSR_HSTATUS, t0
   li      t0, MSTATUS_GVA
   csrc    mstatus, t0
+#if GVA_CASE == 3
+  li      t0, 1 << LOAD_ACCESS_FAULT
+  csrw    medeleg, t0
+#endif
+  la      a1, load_err_word
   li      t3, -1
-  hlv.d   a2, (a1)
+  li      s3, -1
+  la      t6, load_done
+  j       enter
+
+load_done:
+  csrw    medeleg, zero
+#if GVA_CASE == 3
+  li      a0, 1
+  li      t1, LOAD_ACCESS_FAULT
+  bne     s3, t1, finish
+  li      a0, 2
+  bne     s4, a1, finish
+  li      a0, 3
+  andi    t0, s6, HSTATUS_GVA
+  beqz    t0, finish
+  li      a0, 4
+  bnez    s5, finish
+  li      a0, 5
+  bnez    s7, finish
+#else
   li      a0, 1
   li      t1, LOAD_ACCESS_FAULT
   bne     t3, t1, finish
@@ -77,59 +109,16 @@ main:
   bnez    t5, finish
   li      a0, 5
   bnez    s2, finish
-
-  # Load in VS-mode.
-  li      t0, MSTATUS_GVA
-  csrc    mstatus, t0
-  la      t6, vs_done
-  li      t3, -1
-  jal     enter_vs
-vs_done:
-  li      a0, 6
-  li      t1, LOAD_ACCESS_FAULT
-  bne     t3, t1, finish
-  li      a0, 7
-  bne     t4, a1, finish
-  li      a0, 8
-  li      t1, MSTATUS_GVA
-  and     t0, s1, t1
-  beqz    t0, finish
-  li      a0, 9
-  bnez    t5, finish
-  li      a0, 10
-  bnez    s2, finish
-
-  # Load in VS-mode, the fault delegated to HS-mode.
-  li      t0, 1 << LOAD_ACCESS_FAULT
-  csrw    medeleg, t0
-  li      t0, HSTATUS_GVA
-  csrc    CSR_HSTATUS, t0
-  la      t6, hs_done
-  li      s3, -1
-  jal     enter_vs
-hs_done:
-  csrw    medeleg, zero
-  li      a0, 11
-  li      t1, LOAD_ACCESS_FAULT
-  bne     s3, t1, finish
-  li      a0, 12
-  bne     s4, a1, finish
-  li      a0, 13
-  andi    t0, s6, HSTATUS_GVA
-  beqz    t0, finish
-  li      a0, 14
-  bnez    s5, finish
-  li      a0, 15
-  bnez    s7, finish
+#endif
 
   # HLV.D to RAM.
   la      a1, data
   li      t3, -1
   hlv.d   a2, (a1)
-  li      a0, 16
+  li      a0, 6
   li      t1, -1
   bne     t3, t1, finish
-  li      a0, 17
+  li      a0, 7
   ld      t1, 0(a1)
   bne     a2, t1, finish
 
@@ -139,20 +128,35 @@ pass:
 finish:
   jal     exit
 
-  # Enters VS-mode at vs_entry.
-enter_vs:
+  # Load under test, entered through the mret of enter.
+entry:
+#if GVA_CASE == 1
+  hlv.d   a2, (a1)
+  # Not reached when the load traps.
+  j       load_done
+#else
+  ld      a2, 0(a1)
+  # Not reached when the load traps.
+  ecall
+#endif
+
+  # Returns to entry, in M-mode for case 1 and in VS-mode otherwise.
+  # No load follows the mret.
+enter:
+#if GVA_CASE == 1
+  li      t0, MSTATUS_MPP_MASK
+  csrs    mstatus, t0
+  li      t0, MSTATUS_MPV
+  csrc    mstatus, t0
+#else
   li      t0, MSTATUS_MPP_MASK
   csrc    mstatus, t0
   li      t0, MSTATUS_MPP_S | MSTATUS_MPV
   csrs    mstatus, t0
-  la      t0, vs_entry
+#endif
+  la      t0, entry
   csrw    mepc, t0
   mret
-
-vs_entry:
-  ld      a2, 0(a1)
-  # Not reached when the load traps.
-  ecall
 
   # Records scause in s3, stval in s4, htval in s5, hstatus in s6 and
   # htinst in s7, then returns to M-mode through an ecall.
