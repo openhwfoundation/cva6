@@ -40,7 +40,7 @@ module zcmt_decoder #(
     input  ypb_zcmt_rsp_t                    ypb_zcmt_rsp_i,
     // Instruction out - cvxif_compressed_if_driver
     output logic          [            31:0] instr_o,
-    // Instruction is illegal out - cvxif_compressed_if_driver     
+    // Instruction is illegal out - cvxif_compressed_if_driver
     output logic                             illegal_instr_o,
     // Instruction is compressed out - cvxif_compressed_if_driver
     output logic                             is_compressed_o,
@@ -89,7 +89,7 @@ module zcmt_decoder #(
     ypb_zcmt_req_o.we              = 1'b0;
     // One XLEN-bit table entry
     ypb_zcmt_req_o.be              = '1;
-    ypb_zcmt_req_o.size            = CVA6Cfg.IS_XLEN64 ? 2'b11 : 2'b10;
+    ypb_zcmt_req_o.size            = $clog2(CVA6Cfg.XLEN / 8);
     ypb_zcmt_req_o.wdata           = '0;
     ypb_zcmt_req_o.rready          = '1;
     ypb_zcmt_req_o.aid             = 1'b0;
@@ -106,8 +106,7 @@ module zcmt_decoder #(
         if (is_zcmt_instr_i) begin
           // table_address = jvt.base + (index << log2(XLEN/8))
           req_addr_d = {jvt_i.base, 6'b000000} +
-              (CVA6Cfg.IS_XLEN64 ? CVA6Cfg.VLEN'({instr_i[9:2], 3'b000}) :
-                                   CVA6Cfg.VLEN'({instr_i[9:2], 2'b00}));
+              (CVA6Cfg.VLEN'(instr_i[9:2]) << $clog2(CVA6Cfg.XLEN / 8));
           ypb_zcmt_req_o.paddr = CVA6Cfg.PLEN'(req_addr_d);
           ypb_zcmt_req_o.preq = 1'b1;  // Always assert req
           fetch_stall_o = 1'b1;
