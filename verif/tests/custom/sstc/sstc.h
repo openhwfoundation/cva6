@@ -1,4 +1,4 @@
-// Copyright 2026 Thales France
+// Copyright 2026 Thales
 // SPDX-License-Identifier: SHL-0.51
 //
 // Copyright and related rights are licensed under the Solderpad Hardware License, Version 0.51
