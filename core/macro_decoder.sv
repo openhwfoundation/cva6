@@ -63,8 +63,8 @@ module macro_decoder #(
   logic popretz_inst_q, popretz_inst_d;
   logic [11:0] offset_q, offset_d;
   logic [31:0] instr_o_reg;
-  localparam logic [2:0] funct3 = CVA6Cfg.IS_XLEN32 ? 3'b010 : 3'b011;
   localparam logic [11:0] XLEN_BYTES = 12'(CVA6Cfg.XLEN / 8);
+  localparam logic [2:0] funct3 = 3'($clog2(XLEN_BYTES));
   assign instr_o = instr_o_reg;
   always_comb begin
     illegal_instr_o            = 1'b0;
