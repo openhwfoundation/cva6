@@ -17,6 +17,9 @@
 #   cm_push_pop_all_rv64, cm_mv_all_rv64 and cm_popret_all_rv64 go through
 #   every encoding, as their RV32 counterparts in base_zcmp. The reserved
 #   rlist and the equal register cases do not depend on XLEN.
+#
+#   zcmp-cancelled-pop-load checks that Zcmp instructions on the wrong path of a
+#   branch do not change the results of younger instructions.
 # ------------------------------------------------------------------------------
 
 zcmp_config: &zcmp_config
@@ -50,3 +53,8 @@ testlist:
     iterations: 1
     <<: *zcmp_config
     asm_tests: <path_var>/custom/Zcmp/cm_mva01s_equal_regs_test.S
+
+  - test: zcmp-cancelled-pop-load
+    iterations: 1
+    <<: *zcmp_config
+    asm_tests: <path_var>/custom/issues/zcmp-cancelled-pop-load.S
