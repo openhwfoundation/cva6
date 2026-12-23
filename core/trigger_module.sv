@@ -210,6 +210,7 @@ CVA6Cfg.NrCommitPorts
   // A trigger fires in the privilege mode the current one maps to: M, S/HS or
   // U outside virtualization, VS or VU (vs, vu) when the hart is virtualized.
   function automatic logic mode_match(logic m, logic s, logic u, logic vs, logic vu);
+    if (CVA6Cfg.DebugEn && debug_mode_i) return 1'b0;
     unique case (priv_lvl_i)
       riscv::PRIV_LVL_M: return m;
       riscv::PRIV_LVL_S: return (CVA6Cfg.RVH && v_i) ? vs : s;
