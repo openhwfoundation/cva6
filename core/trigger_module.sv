@@ -237,6 +237,17 @@ CVA6Cfg.NrCommitPorts
   assign native_allowed = !(priv_lvl_i == riscv::PRIV_LVL_M && !mstatus_mie_i) &&
                           !(priv_lvl_i == riscv::PRIV_LVL_S && medeleg_breakpoint_i && !mstatus_sie_i);
 
+  // Only the action of the last link of a chain is taken: it tells if the whole chain is native
+  logic [CVA6Cfg.SdtrigNrTriggers-1:0] chain_native;
+  always_comb begin : chain_last_action
+    automatic logic native = 1'b1;
+    for (int i = CVA6Cfg.SdtrigNrTriggers - 1; i >= 0; i--) begin
+      if (!(CVA6Cfg.SdtrigTriggerChaining && trigger_32_tdata1_q[i].mc6_type.chain))
+        native = trigger_32_tdata1_q[i].mc6_type.action == '0;
+      chain_native[i] = native;
+    end
+  end
+
   // lr is a load and sc is a store. An AMO is a load and a store. The store unit executes the
   // three of them (sdtrig_lsu_inputs_fu_i=1).
   logic lsu_load_access, lsu_store_access;
@@ -444,7 +455,7 @@ CVA6Cfg.NrCommitPorts
             end
             priv_match[i] &= scontext_match[i];
           end
-          if (trigger_32_tdata1_d[i].mc6_type.action == '0 && !native_allowed) priv_match[i] = 1'b0;
+          if (chain_native[i] && !native_allowed) priv_match[i] = 1'b0;
 
           //Execute triggers
           if ((CVA6Cfg.SdtrigMcontrol6ExecAddr || CVA6Cfg.SdtrigMcontrol6ExecData) && trigger_32_tdata1_d[i].mc6_type.execute) begin
