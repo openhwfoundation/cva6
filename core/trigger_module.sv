@@ -388,21 +388,25 @@ CVA6Cfg.NrCommitPorts
           if (priv_match[i] && !debug_mode_i) begin
             if (trigger_32_tdata1_d[i].icount_type.pending ||
                 trigger_32_tdata1_d[i].icount_type.count != 0 && 32'(trigger_32_tdata1_d[i].icount_type.count) < CVA6Cfg.NrCommitPorts) begin
-              fire_req_Icount.valid = 1'b1;
-              sdtrig_commit_icount_nr_instr_d = trigger_32_tdata1_d[i].icount_type.pending ? '0 :
-                  $bits(sdtrig_commit_icount_nr_instr_d)'(trigger_32_tdata1_d[i].icount_type.count);
-              unique case (trigger_32_tdata1_d[i].icount_type.action)
-                6'd0:
-                if (CVA6Cfg.SdtrigSupportedActions[0]) fire_req_Icount.action = riscv::BREAKPOINT;
-                6'd1:
-                if (CVA6Cfg.SdtrigSupportedActions[1])
-                  fire_req_Icount.action = riscv::DEBUG_TRIGGER;
-                default: ;
-              endcase
+              // Several icount triggers can request: the earliest firing point wins
+              if (!fire_req_Icount.valid || trigger_32_tdata1_d[i].icount_type.pending && sdtrig_commit_icount_nr_instr_d != '0) begin
+                fire_req_Icount.valid = 1'b1;
+                sdtrig_commit_icount_nr_instr_d = trigger_32_tdata1_d[i].icount_type.pending ? '0 :
+                    $bits(sdtrig_commit_icount_nr_instr_d)
+                    '(trigger_32_tdata1_d[i].icount_type.count);
+                unique case (trigger_32_tdata1_d[i].icount_type.action)
+                  6'd0:
+                  if (CVA6Cfg.SdtrigSupportedActions[0]) fire_req_Icount.action = riscv::BREAKPOINT;
+                  6'd1:
+                  if (CVA6Cfg.SdtrigSupportedActions[1])
+                    fire_req_Icount.action = riscv::DEBUG_TRIGGER;
+                  default: ;
+                endcase
+              end
             end
           end
           // The trigger fires when the commit stage takes its action. pending is cleared.
-          if (trigger_32_tdata1_q[i].icount_type.pending && ex_i.valid && sdtrig_commit_icount_valid_o
+          if (priv_match[i] && trigger_32_tdata1_q[i].icount_type.pending && ex_i.valid && sdtrig_commit_icount_valid_o
               && sdtrig_commit_icount_nr_instr_o == '0) begin
             trigger_32_tdata1_d[i].icount_type.hit = 1'b1;
             trigger_32_tdata1_d[i].icount_type.pending = 1'b0;
