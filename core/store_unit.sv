@@ -116,11 +116,16 @@ module store_unit
     return data_tmp[CVA6Cfg.XLEN-1:0];
   endfunction
 
+  // Match of a store trigger, or of a load address trigger on lr or an AMO
+  logic sdtrig_stall;
+  assign sdtrig_stall = (CVA6Cfg.SdtrigMcontrol6Store || CVA6Cfg.SdtrigMcontrol6LoadAddr) &&
+      sdtrig_store_stall_i && valid_i;
+
   // directly forward exception fields (valid bit is set below)
   // A store trigger reports its own cause and the faulting address; otherwise
   // the exception carried in from the MMU passes through unchanged.
-  assign ex_o.cause = (CVA6Cfg.SdtrigMcontrol6Store && sdtrig_store_stall_i && valid_i) ? sdtrig_store_action_i : ex_i.cause;
-  assign ex_o.tval  = (CVA6Cfg.SdtrigMcontrol6Store && sdtrig_store_stall_i && valid_i) ? {{CVA6Cfg.XLEN - CVA6Cfg.VLEN{1'b0}}, lsu_ctrl_i.vaddr} : ex_i.tval;
+  assign ex_o.cause = sdtrig_stall ? sdtrig_store_action_i : ex_i.cause;
+  assign ex_o.tval  = sdtrig_stall ? {{CVA6Cfg.XLEN - CVA6Cfg.VLEN{1'b0}}, lsu_ctrl_i.vaddr} : ex_i.tval;
   assign ex_o.tval2 = CVA6Cfg.RVH ? ex_i.tval2 : '0;
   assign ex_o.tinst = CVA6Cfg.RVH ? ex_i.tinst : '0;
   assign ex_o.gva = CVA6Cfg.RVH ? ex_i.gva : 1'b0;
@@ -206,7 +211,7 @@ module store_unit
 
     // A store trigger matched: retire the instruction as an exception without
     // letting it reach the store buffer, so the write never happens.
-    if (CVA6Cfg.SdtrigMcontrol6Store && sdtrig_store_stall_i && valid_i) begin
+    if (sdtrig_stall) begin
       pop_st_o          = 1'b0;
       valid_o           = 1'b1;
       translation_req_o = 1'b0;
