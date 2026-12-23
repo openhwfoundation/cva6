@@ -209,6 +209,8 @@ module csr_regfile
     //Decoder/fetch <-> trigger module communication
     input logic [CVA6Cfg.NrIssuePorts-1:0][CVA6Cfg.VLEN-1:0] fetch_sdtrig_pc_i,
     input logic [CVA6Cfg.NrIssuePorts-1:0][31:0] fetch_sdtrig_instr_i,
+    // Valid of the instructions entering decode - ID_STAGE
+    input logic [CVA6Cfg.NrIssuePorts-1:0] fetch_sdtrig_valid_i,
     output logic [CVA6Cfg.XLEN-1:0] sdtrig_decoder_action_o[CVA6Cfg.NrIssuePorts],
 
     //Commit <- trigger module
@@ -3320,6 +3322,7 @@ CVA6Cfg.NrCommitPorts
           .ex_i                               (ex_i),
           .sdtrig_lsu_inputs_vaddr_i          (sdtrig_lsu_inputs_vaddr_i),
           .fetch_sdtrig_instr_i               (fetch_sdtrig_instr_i),
+          .fetch_sdtrig_valid_i               (fetch_sdtrig_valid_i),
           .sdtrig_lsu_inputs_data_i           (sdtrig_lsu_inputs_data_i),
           .sdtrig_lsu_inputs_fu_i             (sdtrig_lsu_inputs_fu_i),
           .sdtrig_lsu_inputs_op_i             (sdtrig_lsu_inputs_op_i),

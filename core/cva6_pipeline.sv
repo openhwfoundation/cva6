@@ -1207,6 +1207,7 @@ CVA6Cfg.NrCommitPorts
       //Decoder/FE <-> Trigger Module
       .fetch_sdtrig_pc_i                  (fetch_sdtrig_pc),
       .fetch_sdtrig_instr_i               (fetch_sdtrig_instr),
+      .fetch_sdtrig_valid_i               (fetch_valid_if_id),
       .sdtrig_decoder_action_o            (sdtrig_decoder_action),
       //Load/Store Unit <-> Trigger Module
       .sdtrig_lsu_inputs_vaddr_i          (sdtrig_lsu_inputs_operand_a),

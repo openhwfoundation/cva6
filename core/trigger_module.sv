@@ -63,6 +63,7 @@ module trigger_module
 
     input logic [CVA6Cfg.NrIssuePorts-1:0][CVA6Cfg.VLEN-1:0] fetch_sdtrig_pc_i,
     input logic [CVA6Cfg.NrIssuePorts-1:0][31:0] fetch_sdtrig_instr_i,
+    input logic [CVA6Cfg.NrIssuePorts-1:0] fetch_sdtrig_valid_i,
     output logic [CVA6Cfg.XLEN-1:0] sdtrig_decoder_action_o[CVA6Cfg.NrIssuePorts],
 
     // Break asked by a load data trigger on the load retiring in this cycle
@@ -486,7 +487,7 @@ CVA6Cfg.NrCommitPorts
                 end
               end
               //Request fire
-              if (priv_match[i] && (CVA6Cfg.SdtrigMcontrol6ExecAddr && matchEA || CVA6Cfg.SdtrigMcontrol6ExecData && matchED)) begin
+              if (priv_match[i] && fetch_sdtrig_valid_i[n] && (CVA6Cfg.SdtrigMcontrol6ExecAddr && matchEA || CVA6Cfg.SdtrigMcontrol6ExecData && matchED)) begin
                 trigger_32_tdata1_d[i].mc6_type.hit0 = 1'b1;  //before
                 trigger_32_tdata1_d[i].mc6_type.hit1 = 1'b0;
                 if (CVA6Cfg.SdtrigTriggerChaining) begin
