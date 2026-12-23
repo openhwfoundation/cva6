@@ -3273,6 +3273,12 @@ CVA6Cfg.NrCommitPorts
   //-------------
   generate
     if (CVA6Cfg.Sdtrig) begin : tm_gen
+      // Supervisor SIE and breakpoint delegation of the current mode. In VS-mode, a breakpoint
+      // stays in VS-mode only when hedeleg delegates it too.
+      logic sstatus_sie, breakpoint_deleg;
+      assign sstatus_sie = (CVA6Cfg.RVH && v_q) ? vsstatus_q.sie : mstatus_q.sie;
+      assign breakpoint_deleg = medeleg_q[riscv::BREAKPOINT[4:0]] &&
+          (!(CVA6Cfg.RVH && v_q) || hedeleg_q[riscv::BREAKPOINT[4:0]]);
       trigger_module #(
           .CVA6Cfg    (CVA6Cfg),
           .exception_t(exception_t)
@@ -3295,8 +3301,8 @@ CVA6Cfg.NrCommitPorts
           .mret_i                             (mret),
           .sret_i                             (sret),
           .mstatus_mie_i                      (mstatus_q.mie),
-          .mstatus_sie_i                      (mstatus_q.sie),
-          .medeleg_breakpoint_i               (medeleg_q[$clog2(CVA6Cfg.XLEN)'(riscv::BREAKPOINT)]),
+          .mstatus_sie_i                      (sstatus_sie),
+          .medeleg_breakpoint_i               (breakpoint_deleg),
           .scontext_i                         (scontext_q),
           .tselect_i                          (tselect_to_tm),
           .tdata1_i                           (tdata1_to_tm),
