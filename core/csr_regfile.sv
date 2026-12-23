@@ -1372,6 +1372,7 @@ CVA6Cfg.NrCommitPorts
           if (CVA6Cfg.Sdtrig && CVA6Cfg.SdtrigSupportTextra) begin
             tdata3_to_tm = csr_wdata;
             tdata3_we    = csr_we;
+            flush_o      = flush_from_tm;
           end else begin
             update_access_exception = 1'b1;
           end
@@ -1383,6 +1384,8 @@ CVA6Cfg.NrCommitPorts
         riscv::CSR_SCONTEXT: begin
           if (CVA6Cfg.Sdtrig && CVA6Cfg.SdtrigSupportTextra) begin
             scontext_d = {{CVA6Cfg.XLEN - 32{1'b0}}, csr_wdata[31:0]};
+            // the triggers match at decode, re-decode the younger instructions
+            flush_o = 1'b1;
           end else begin
             update_access_exception = 1'b1;
           end
