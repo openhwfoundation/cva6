@@ -15,19 +15,18 @@
 #   An illegal instruction is used rather than an ecall: it raises its
 #   exception without a privilege transition.
 #
-#   The trigger replaces the exception it matched, so the handler sees cause 3,
-#   the breakpoint, instead of cause 2: that substitution is what the test checks.
+#   The trigger fires just before the first instruction of the trap handler: a
+#   breakpoint exception, cause 3, is taken there. An action 0 trigger does not
+#   fire in M-mode while MIE=0, which is the case in an M-mode handler. So the
+#   test checks:
+#     - an exception taken to M-mode keeps its own cause, 2;
+#     - on a target with S-mode, an exception delegated to S-mode gives the
+#       breakpoint, on the first instruction of the S-mode handler (mepc);
+#     - with the cause mask emptied, the S-mode handler runs normally.
 #
 #   tdata1 layout for etrigger on RV32, as the module decodes it:
 #     [31:28] type = 5   [27] dmode   [26] hit
 #     [9] m   [7] s   [6] u   [5:0] action
-#
-#   On disarming: every trigger type's logic sits under "type == N" in the
-#   module, including the branch that latches hit and the one that clears the
-#   internal match flag. Writing tdata1 to zero changes the type, those branches
-#   stop running, the match flag stays set and the trigger re-fires on the
-#   handler's own first instruction forever. So the handler leaves the type in
-#   place and empties the cause mask instead.
 #
 #   Requires Sdtrig and SdtrigEtrigger.
 # ------------------------------------------------------------------------------
@@ -41,110 +40,112 @@
 main:
     la   t0, trap_handler
     csrw mtvec, t0
-    la   t0, break_count
-    sw   zero, 0(t0)
-    la   t0, seen_cause
-    sw   zero, 0(t0)
+    csrsi mstatus, 8            # MIE: only the handler has MIE=0
 
     # --------------------------------------------------------------------
-    # Arm on illegal instruction, cause 2, then execute one.
-    #
-    # tdata1 = type 5, m, action 0: (5 << 28) | (1 << 9) = 0x50000200
-    # tdata2 = 1 << 2 = 0x4
+    # Arm on illegal instruction, cause 2, in M-mode and S-mode.
+    # tdata1 = type 5, m, s, action 0; tdata2 = 1 << 2
     # --------------------------------------------------------------------
-    li   t0, 0
-    csrw 0x7a0, t0              # tselect = 0
-
-    li   t1, 0x4                # cause 2, illegal instruction
+    csrw 0x7a0, zero            # tselect = 0
+    li   t1, 0x4
     csrw 0x7a2, t1
-
-    li   t1, TDATA1_VAL(5, 0, 0, 0x0000200)
+    li   t1, TDATA1_VAL(5, 0, 0, 0x0000280)
     csrw 0x7a1, t1
 
-    .word 0x00000000            # illegal: traps, reported as a breakpoint
-
     # --------------------------------------------------------------------
-    # The handler emptied the cause mask, so nothing is armed any more.
+    # Taken to M-mode: the handler runs with MIE=0, the trigger stays out.
     # --------------------------------------------------------------------
-    la   t0, break_count
-    lw   t1, 0(t0)
+    li   s8, 0                  # traps seen
+    la   s9, m_done
+    .word 0x00000000            # illegal
+m_done:
     li   t2, 1
-    bne  t1, t2, fail           # the cause was substituted exactly once
+    bne  s8, t2, fail           # exactly one trap
+    li   t2, 2
+    bne  s10, t2, fail          # with its own cause
+
+    csrr t0, misa
+    li   t1, 1 << 18            # S
+    and  t0, t0, t1
+    beqz t0, pass
 
     # --------------------------------------------------------------------
-    # With the cause mask empty, a second illegal instruction must trap with its
-    # own cause, 2, untouched. This separates a working mask from one matching
-    # anything.
+    # Delegated to S-mode: the breakpoint is taken on s_handler.
     # --------------------------------------------------------------------
-    la   t0, seen_cause
-    sw   zero, 0(t0)
+    la   t0, 1f
+    csrw mtvec, t0              # skip the PMP setup on a target without PMP
+    li   t0, -1
+    csrw pmpaddr0, t0
+    li   t0, 0x1f
+    csrw pmpcfg0, t0
+    .align 2
+1:
+    la   t0, trap_handler
+    csrw mtvec, t0
+    la   t0, s_handler
+    csrw stvec, t0
+    li   t0, 0x4
+    csrw medeleg, t0
 
-    .word 0x00000000            # illegal again
-
-    la   t0, seen_cause
-    lw   t1, 0(t0)
-    li   t2, 2                  # original cause, the trigger staying out
-    bne  t1, t2, fail
-
-    la   t0, break_count
-    lw   t1, 0(t0)
+    li   s8, 0
+    la   s9, break_done
+    j    enter_s
+break_done:
     li   t2, 1
-    bne  t1, t2, fail           # no new substitution with the mask emptied
+    bne  s8, t2, fail
+    li   t2, 3                  # breakpoint
+    bne  s10, t2, fail
+    la   t2, s_handler
+    bne  s11, t2, fail          # before the first instruction of the handler
 
     # --------------------------------------------------------------------
-    li a0, 0
+    # Mask emptied: the S-mode handler runs, up to its ecall.
+    # --------------------------------------------------------------------
+    csrw 0x7a2, zero
+    li   s8, 0
+    la   s9, mask_done
+    j    enter_s
+mask_done:
+    li   t2, 1
+    bne  s8, t2, fail
+    li   t2, 9                  # ecall from S-mode
+    bne  s10, t2, fail
+
+pass:
+    csrw 0x7a1, zero
+    li   a0, 0
     ret
 
 fail:
-    csrw 0x7a2, zero            # empty the mask, keep the type
-    li a0, 1
+    csrw 0x7a1, zero
+    li   a0, 1
     ret
 
+enter_s:
+    la   t0, s_code
+    csrw mepc, t0
+    li   t0, 3 << 11            # MPP = S
+    csrc mstatus, t0
+    li   t0, 1 << 11
+    csrs mstatus, t0
+    mret
+s_code:
+    .word 0x00000000            # illegal, delegated to S-mode
+
+    .align 6
+s_handler:
+    ecall
+
     # --------------------------------------------------------------------
-    # Records the cause it was entered with, steps over the instruction, and empties
-    # the cause mask so the trigger cannot match again. The type is left at 5,
-    # see the note at the top of the file.
-    #
-    # s10 and s11 are scratch, main does not use them.
+    # Counts the trap in s8, records mcause in s10 and mepc in s11, and
+    # returns to M-mode at s9.
     # --------------------------------------------------------------------
     .align 6
 trap_handler:
-    # The trigger is still armed when the handler starts, and the module needs a
-    # cycle to make its latched hit bit visible, so it fires once more on
-    # whatever instruction lands here first. Absorb that with nops before doing
-    # anything that matters, then empty the cause mask.
-    nop
-    nop
-    nop
-    csrw 0x7a2, zero            # empty cause mask: cannot match again
-
+    addi s8, s8, 1
     csrr s10, mcause
-    la   s11, seen_cause
-    sw   s10, 0(s11)
-
-    # Count breakpoints separately from every other cause. The module re-enters
-    # the handler once on its own, the internal match flag still being set when
-    # the handler starts, so a total trap count says nothing. What matters is how
-    # many times the cause was substituted.
-    li   s11, 3
-    bne  s10, s11, not_a_break
-    la   s10, break_count
-    lw   s11, 0(s10)
-    addi s11, s11, 1
-    sw   s11, 0(s10)
-not_a_break:
-
-    csrr s10, mepc
-    addi s10, s10, 4
-    csrw mepc, s10
-    # The nested entry's mret left MPP at U: return to M-mode, where main runs.
-    li   s10, 0x1800
-    csrs mstatus, s10
+    csrr s11, mepc
+    csrw mepc, s9
+    li   t0, 3 << 11            # MPP = M
+    csrs mstatus, t0
     mret
-
-    .data
-    .align 2
-break_count:
-    .word 0
-seen_cause:
-    .word 0
