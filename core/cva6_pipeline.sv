@@ -518,6 +518,8 @@ module cva6_pipeline
   logic sdtrig_amo_load;
   assign sdtrig_amo_load = CVA6Cfg.RVA && CVA6Cfg.SdtrigMcontrol6LoadData && ypb_amo_rsp_i.rvalid &&
                            !(commit_instr_id_commit[0].op inside {AMO_SCW, AMO_SCD});
+  logic [CVA6Cfg.XLEN-1:0] sdtrig_load_data_cmp;
+  assign sdtrig_load_data_cmp = sdtrig_amo_load ? ypb_amo_rsp_i.rdata : sdtrig_load_data;
   logic [CVA6Cfg.VLEN-1:0] sdtrig_lsu_inputs_operand_a;
   logic [CVA6Cfg.XLEN-1:0] sdtrig_lsu_inputs_operand_c;
   logic sdtrig_lsu_inputs_we, sdtrig_lsu_inputs_valid;
@@ -1206,7 +1208,7 @@ CVA6Cfg.NrCommitPorts
       .sdtrig_lsu_inputs_fu_i             (sdtrig_lsu_inputs_we),
       .sdtrig_lsu_inputs_op_i             (sdtrig_lsu_inputs_op),
       .sdtrig_lsu_inputs_valid_i          (sdtrig_lsu_inputs_valid),
-      .sdtrig_load_data_i                 (sdtrig_amo_load ? ypb_amo_rsp_i.rdata : sdtrig_load_data),
+      .sdtrig_load_data_i                 (sdtrig_load_data_cmp),
       .sdtrig_load_valid_i                (sdtrig_amo_load || sdtrig_load_data_valid),
       .sdtrig_load_data_action_o          (sdtrig_load_data_action),
       .sdtrig_load_cancel_o               (sdtrig_load_cancel),

@@ -228,8 +228,9 @@ CVA6Cfg.NrCommitPorts
   // A write with dmode=0 must not set chain when the next trigger has dmode=1:
   // chain would change the match of a trigger that belongs to the debugger.
   logic next_dmode;
-  assign next_dmode = (32'(tselect_q) < CVA6Cfg.SdtrigNrTriggers - 1) &&
-      trigger_32_tdata1_q[$bits(tselect_q)'(tselect_q + 1)].tdata1_type[27];
+  assign next_dmode = (32'(tselect_q) < CVA6Cfg.SdtrigNrTriggers - 1) && trigger_32_tdata1_q[$bits(
+      tselect_q
+  )'(tselect_q+1)].tdata1_type[27];
 
   // A trigger with action=0 does not match or fire in M-mode while MIE=0, and in S-mode while
   // SIE=0 when the breakpoint exceptions go to S-mode (first solution of Native Triggers)
@@ -1126,8 +1127,8 @@ CVA6Cfg.NrCommitPorts
       end
     end else begin
       if (CVA6Cfg.Sdtrig) begin
-        textra32_tdata3_q               <= textra32_tdata3_d;
-        textra64_tdata3_q               <= textra64_tdata3_d;
+        textra32_tdata3_q                   <= textra32_tdata3_d;
+        textra64_tdata3_q                   <= textra64_tdata3_d;
 
         trigger_type_q                      <= trigger_type_d;
         trigger_32_tdata1_q                 <= trigger_32_tdata1_d;
