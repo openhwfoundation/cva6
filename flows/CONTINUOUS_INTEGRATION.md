@@ -187,6 +187,14 @@ the TestHarness: `zephyr-hello-world`, built with the `zephyr-sdk`
 toolchain, then the run on fpga_linux_cv32a6 on Verilator and on
 fpga_linux_cv64a6 on VCS.
 
+The targets of `CVXIF_TESTHARNESS_TARGETS` run the CV-X-IF directed tests
+of `verif/tests/testlist_cvxif.yaml` on the Verilator TestHarness, the only
+bench that instantiates the example coprocessor: `cvxif-compile:<target>`
+compiles the testlist with the toolchain of the target, then one
+`verilator-testharness-run:<target>:<test>` job per test, so a failing test
+fails its own job. summit_saentis (superscalar RV32) and summit_dom
+(scalar RV64) run the four tests.
+
 The bitstreams of the `FPGA_TARGETS` configurations, `fpga_linux_cv32a6`
 and `fpga_linux_cv64a6` on the Genesys 2, are built once the RTL of their target
 elaborates: a design that does not elaborate in simulation would spend
@@ -205,8 +213,7 @@ both. As for Spyglass, the verdict is a comparison with a baseline, here
 `config/target/<target>/expected_lint.yml`: any error fails, and so does a
 new rule or a higher count. Once a warning is fixed, lower the baseline
 with `./cook.py rtl-lint -t <target> --update-baseline`. slang is the
-binary when it is in the path, else the pyslang module of
-`flows/requirements.txt`.
+pyslang module of `flows/requirements.txt`.
 
 Every target is also synthesised by `yosys-synth`, on the generic cells of
 Yosys, once its RTL elaborates: no licence and no PDK, the open-source
@@ -377,7 +384,7 @@ or a testlist is a change in the macro, not in `.gitlab-ci.yml`.**
 
 | Stage | Job | Role |
 | --- | --- | --- |
-| `build` | `build spike` | Builds the tandem reference model, once per core-v-verif commit into a shared directory |
+| `build` | `build spike` | Patches the submodules (`git-dependencies --submodules-only`) and builds the tandem reference model from the patched core-v-verif, once per core-v-verif commit and set of Spike patches (lines of the git-dependencies patch record whose patch touches `vendor/riscv/riscv-isa-sim`, key computed by `verif/regress/spike-key.sh`) into the shared directory `$SPIKE_PATH/<key>/spike`, which `full regression` links as `tools/spike` |
 | `regression` | `full regression` | Runs the macro, which is the whole pipeline, FPGA images included |
 | `deploy` | `pages` | Publishes the dashboard, `when: always` |
 

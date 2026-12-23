@@ -17,6 +17,7 @@ import typer
 from flows.recipes.git_dependencies import patches_applied, submodule_patch_series
 from flows.utils.config_loader import load_techno_config, load_compiler_config
 from flows.utils.run_cmd import run_cmd
+from flows.utils.tandem import check_spike_key
 from flows.utils.tmp_dir import scratch_dir
 from flows.utils.recipe_report import RecipeReport
 from flows.utils.docs_manual import (
@@ -36,7 +37,6 @@ VERSION_COMMANDS = {
     "xrun": (["xrun", "-version"], None),
     "vsim": (["vsim", "-version"], None),
     "verilator": (["verilator", "--version"], None),
-    "slang": (["slang", "--version"], None),
     "dc_shell": (["dc_shell", "-v"], r"version"),
     "yosys": (["yosys", "-V"], None),
     "vivado": (["vivado", "-version"], None),
@@ -50,6 +50,7 @@ VERSION_COMMANDS = {
     "asciidoctor": (["asciidoctor", "--version"], None),
     "sphinx-build": (["sphinx-build", "--version"], None),
     "verible-verilog-format": (["verible-verilog-format", "--version"], None),
+    "sail": (["sail", "--version"], None),
     "black": (["black", "--version"], None),
     "pylint": (["pylint", "--version"], None),
 }
@@ -57,6 +58,15 @@ VERSION_COMMANDS = {
 # The lint baselines (expected_lint.yml) and the TestHarness are built
 # with the Verilator installed by this script
 VERILATOR_INSTALL_SCRIPT = Path("verif") / "regress" / "install-verilator.sh"
+
+# sail-build compiles the sail-riscv model with this Sail version or later
+SAIL_REQUIRED_VERSION = (
+    Path("verif")
+    / "formal-model"
+    / "sail-riscv"
+    / "cmake"
+    / "sail_required_version.txt"
+)
 
 
 # Tools whose version is read from their installation path rather than
@@ -114,6 +124,19 @@ def expected_verilator_version(repo_dir):
     return match.group(1) if match else None
 
 
+def required_sail_version(repo_dir):
+    "Minimum Sail version of the sail-riscv submodule (e.g. 0.20.3), or None"
+    try:
+        return (repo_dir / SAIL_REQUIRED_VERSION).read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+
+
+def version_tuple(version):
+    "'0.20.3' -> (0, 20, 3)"
+    return tuple(int(x) for x in version.split("."))
+
+
 # ==========================================================
 # RECIPE - Self check
 # ==========================================================
@@ -154,7 +177,6 @@ def self_check(
         ("vlog", "Questa/ModelSim - Verilog compiler"),
         ("vopt", "Questa/ModelSim - Optimizer"),
         ("verilator", "Verilator - open-source simulator, TestHarness and RTL lint"),
-        ("slang", "slang - SystemVerilog compiler, RTL lint (else pyslang)"),
         ("dc_shell", "Design Compiler - Synopsys synthesis"),
         ("yosys", "Yosys - open-source synthesis, with its slang plugin"),
         ("pt_shell", "PrimeTime - Synopsys STA"),
@@ -171,6 +193,7 @@ def self_check(
         ("bytefield-svg", "Bytefield - bit field diagrams of the RISC-V manuals"),
         ("sphinx-build", "Sphinx - documentation user manual"),
         ("verible-verilog-format", "Verible - RTL formatter"),
+        ("sail", "Sail - compiler of the sail-riscv formal model"),
         ("black", "Black - Python formatter"),
         ("pylint", "Pylint - Python linter"),
     ]
@@ -211,20 +234,34 @@ def self_check(
             else:
                 report.success(f"verilator: version {expected}, as expected")
 
-    # rtl-lint falls back on the pyslang module when the slang binary is
-    # not installed: only both missing leaves the lint without slang
-    if "slang" not in found:
-        try:
-            import pyslang  # pylint: disable=import-outside-toplevel
+        # An older Sail fails to compile the model of the sail-riscv submodule
+        required = required_sail_version(Path.cwd())
+        if "sail" in found and required:
+            version = tool_version("sail", scratch, report)
+            match = re.search(r"Sail (\d+(?:\.\d+)*)", version)
+            if match is None or version_tuple(match.group(1)) < version_tuple(required):
+                report.warning(
+                    f"sail {version or '(unknown version)'} found at "
+                    f"{shutil.which('sail')}, sail-riscv requires {required} "
+                    f"or later ({SAIL_REQUIRED_VERSION})"
+                )
+            else:
+                report.success(
+                    f"sail: version {match.group(1)}, {required} or later required"
+                )
 
-            report.success(
-                f"pyslang {getattr(pyslang, '__version__', '')}: replaces slang for rtl-lint"
-            )
-        except ImportError:
-            report.warning(
-                "pyslang: Not found either, rtl-lint cannot run "
-                "(pip3 install -r flows/requirements.txt)"
-            )
+    # rtl-lint runs slang through the pyslang module only
+    try:
+        import pyslang  # pylint: disable=import-outside-toplevel
+
+        report.success(
+            f"pyslang {getattr(pyslang, '__version__', '')}: slang of rtl-lint"
+        )
+    except ImportError:
+        report.warning(
+            "pyslang: Not found, rtl-lint cannot run "
+            "(pip3 install -r flows/requirements.txt)"
+        )
 
     # yosys-synth reads the SystemVerilog through the slang plugin, which a
     # plain Yosys build does not carry
@@ -306,6 +343,7 @@ def self_check(
                 f"{p}: Not found, see verif/regress/install-spike.sh (MANDATORY)",
                 env=True,
             )
+    check_spike_key(Path.cwd(), report)
 
     # Submodules
     report.step("Submodules of CVA6 repositoy")

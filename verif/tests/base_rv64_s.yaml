@@ -13,6 +13,7 @@
 #       mstatus.MPRV, MRET to M-mode keeps it.
 #     - irq_csr_write_flush: an interrupt made pending and enabled by a
 #       write of mie or mip is taken before the next instruction runs.
+#     - stval-write: writes to stval do not trap, also with TvalEn = 0.
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -34,3 +35,13 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/interrupt/irq_deleg_priority.S
+
+  - test: sstatus-vs
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/sstatus-vs-rv64.S
+
+  - test: stval-write
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/stval-write-rv64.S

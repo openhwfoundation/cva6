@@ -14,6 +14,7 @@ slang:
   warning:
     finish-num: 11
     seq-no-match: 3
+    shift-count-overflow: 1
 verilator:
   warning:
     ASCRANGE: 92

@@ -109,6 +109,10 @@ module load_unit
   // adds a combinational path between the request and response interfaces
   // towards the cache.
   localparam logic LDBUF_FALLTHROUGH = (CVA6Cfg.NrLoadBufEntries == 1);
+  localparam logic RSP_ERR_MAY_BE_CORRUPTION = CVA6Cfg.DcacheEccEnable &&
+      (CVA6Cfg.CacheWritePolicy != config_pkg::CACHE_WT);
+  localparam logic [CVA6Cfg.XLEN-1:0] RSP_ERR_CAUSE =
+      RSP_ERR_MAY_BE_CORRUPTION ? riscv::HARDWARE_ERROR : riscv::LD_ACCESS_FAULT;
   localparam int unsigned REQ_ID_BITS = CVA6Cfg.NrLoadBufEntries > 1 ? $clog2(
       CVA6Cfg.NrLoadBufEntries
   ) : 1;
@@ -249,12 +253,12 @@ module load_unit
   //  of a flushed load is dropped, and its error must not change the cause of
   //  an exception retired in the same cycle.
   assign ex_s1_src = ex_s1_held_q ? ex_s1_held_ex_q : ex_i;
-  assign ex_o.cause = (data_rvalid && ypb_load_rsp_i.err) ? riscv::HARDWARE_ERROR :
+  assign ex_o.cause = (data_rvalid && ypb_load_rsp_i.err) ? RSP_ERR_CAUSE :
                       (sdtrig_load_action_i != '0)        ? sdtrig_load_action_i  :
                                                             ex_s1_src.cause;
   //  On a response tval is the virtual address of the load that the response
   //  answers, held in the load buffer, as the load that caused it may have left
-  //  lsu_ctrl_i long ago: the hardware error and the load data trigger report
+  //  lsu_ctrl_i long ago: the response error and the load data trigger report
   //  it.
   assign ex_o.tval = !CVA6Cfg.TvalEn ? ex_s1_src.tval :
                      data_rvalid ? {{CVA6Cfg.XLEN - CVA6Cfg.VLEN{1'b0}}, ldbuf_rdata.vaddr} :
@@ -319,7 +323,8 @@ module load_unit
   logic stall_ypb, stall_translation;
   logic data_req;
 
-  assign ypb_load_req_o.kill_req = kill_req_q || kill_s1;
+  assign ypb_load_req_o.flush_inflight = kill_req_q || kill_s1;
+  assign ypb_load_req_o.flush_presented = 1'b0;
 
   // Non-idempotent stall, which gates the request itself: such a load must not
   // leave until it is the oldest in flight.
@@ -438,11 +443,7 @@ module load_unit
   // phase with TwoPhaseReq, the physical phase without, held until it is granted.
   assign ypb_load_req_o.be = (!CVA6Cfg.TwoPhaseReq && ypb_a_state_q == REGISTRED) ? be_q
                                                                                 : lsu_ctrl_i.be;
-  assign ypb_load_req_o.size = (CVA6Cfg.IS_XLEN64) ? ariane_pkg::size_gen(
-      ypb_load_req_o.be
-  ) : ariane_pkg::size_gen_32(
-      ypb_load_req_o.be
-  );
+  assign ypb_load_req_o.size = ariane_pkg::size_gen(ypb_load_req_o.be);
   assign ypb_load_req_o.wdata = '0;
   assign ypb_load_req_o.aid = (!CVA6Cfg.TwoPhaseReq && ypb_a_state_q == REGISTRED) ?
       CVA6Cfg.IdWidth'(aid_q) : CVA6Cfg.IdWidth'(ldbuf_windex);
@@ -644,7 +645,7 @@ module load_unit
   hardware_error_on_response :
   assert property (@(posedge clk_i) disable iff (~rst_ni)
         (valid_o && ex_o.valid && ex_o.cause == riscv::HARDWARE_ERROR)
-        |-> (data_rvalid && ypb_load_rsp_i.err))
+        |-> (data_rvalid && ypb_load_rsp_i.err && RSP_ERR_MAY_BE_CORRUPTION))
   else `ASSERT_ERROR("[load_unit] HARDWARE_ERROR reported without an errored load response");
   logic paddr_req_nonidempotent;
   assign paddr_req_nonidempotent = config_pkg::is_inside_nonidempotent_regions(

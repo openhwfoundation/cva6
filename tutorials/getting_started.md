@@ -86,7 +86,8 @@ To build a RISC-V toolchain, see
 ## 5. Install Spike and Verilator
 
 Spike is the reference model of the tandem comparison. The TestHarness
-also needs its libraries. It is built from `verif/core-v-verif` and
+also needs its libraries. Spike is built from the patched sources of
+`verif/core-v-verif`, so run `git-dependencies` (step 3) first; it is
 installed in `tools/spike`:
 
 ```bash

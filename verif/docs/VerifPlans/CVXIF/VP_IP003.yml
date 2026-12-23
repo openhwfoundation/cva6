@@ -1,5 +1,5 @@
 !Feature
-next_elt_id: 8
+next_elt_id: 13
 name: Custom Instructions
 id: 3
 display_order: 3
@@ -13,9 +13,8 @@ subfeatures: !!omap
     - '000': !VerifItem
         name: '000'
         tag: VP_CVXIF_F003_S000_I000
-        description: "cus_add rd, rs1, rs2\nrd = rs1 + rs2\ncus_add works in all privilege\
-          \ modes"
-        reqt_doc: ./custom_instruction.rst
+        description: "cus_add rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 0)\nrd = rs1 + rs2\ncus_add works in all privilege modes"
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
@@ -28,14 +27,13 @@ subfeatures: !!omap
         test_type: 3
         cov_method: 1
         cores: 56
-        coverage_loc: ''
+        coverage_loc: 'uvme_cva6_pkg.cvxif_operands_cg'
         comments: ''
     - '001': !VerifItem
         name: '001'
         tag: VP_CVXIF_F003_S000_I001
-        description: "cus_add rd, rs1, rs2\nrd = rs1 + rs2\ncus_add works in all privilege\
-          \ modes"
-        reqt_doc: ./custom_instruction.rst
+        description: "cus_add rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 0)\nrd = rs1 + rs2\ncus_add works in all privilege modes"
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
@@ -52,9 +50,8 @@ subfeatures: !!omap
     - '002': !VerifItem
         name: '002'
         tag: VP_CVXIF_F003_S000_I002
-        description: "cus_add rd, rs1, rs2\nrd = rs1 + rs2\ncus_add works in all privilege\
-          \ modes"
-        reqt_doc: ./custom_instruction.rst
+        description: "cus_add rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 0)\nrd = rs1 + rs2\ncus_add works in all privilege modes"
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
@@ -76,8 +73,8 @@ subfeatures: !!omap
     - '000': !VerifItem
         name: '000'
         tag: VP_CVXIF_F003_S001_I000
-        description: No operation Instruction
-        reqt_doc: ./custom_instruction.rst
+        description: "cus_nop (custom-3, funct3 = 0, funct7 = 0, other fields ignored)\nNo operation, no write-back"
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
@@ -87,7 +84,7 @@ subfeatures: !!omap
         test_type: 3
         cov_method: 1
         cores: 56
-        coverage_loc: ''
+        coverage_loc: 'uvme_cva6_pkg.cvxif_instr_cg'
         comments: ''
 - 003_CUS_S_ADD: !Subfeature
     name: 003_CUS_S_ADD
@@ -98,9 +95,9 @@ subfeatures: !!omap
     - '000': !VerifItem
         name: '000'
         tag: VP_CVXIF_F003_S003_I000
-        description: "cus_s_add rd, rs1, rs2\nrd = rs1 + rs2\ncus_s_add works in supervisor\
+        description: "REMOVED from the example coprocessor.\ncus_s_add rd, rs1, rs2\nrd = rs1 + rs2\ncus_s_add works in supervisor\
           \ privilege mode"
-        reqt_doc: ./custom_instruction.rst
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
@@ -112,16 +109,16 @@ subfeatures: !!omap
           \ != s)\nillegal exception raised on hte CPU"
         pfc: 3
         test_type: 3
-        cov_method: 1
+        cov_method: 10
         cores: 56
         coverage_loc: ''
-        comments: ''
+        comments: "Instruction removed from the example coprocessor (cvxif_instr_pkg): in CV-X-IF v1.0.0 (core-v-xif docs/source/x_ext.rst, tag v1.0.0) the mode signal of the issue request only exists with the memory interface, and \"As coprocessors must be unprivileged, the mode signal may only be used in memory transactions\". Kept for the history of the plan, not verified."
     - '001': !VerifItem
         name: '001'
         tag: VP_CVXIF_F003_S003_I001
-        description: "cus_s_add rd, rs1, rs2\nrd = rs1 + rs2\ncus_s_add works in supervisor\
+        description: "REMOVED from the example coprocessor.\ncus_s_add rd, rs1, rs2\nrd = rs1 + rs2\ncus_s_add works in supervisor\
           \ privilege mode"
-        reqt_doc: ./custom_instruction.rst
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
@@ -136,13 +133,13 @@ subfeatures: !!omap
         cov_method: -1
         cores: 56
         coverage_loc: ''
-        comments: ''
+        comments: "Instruction removed from the example coprocessor (cvxif_instr_pkg): in CV-X-IF v1.0.0 (core-v-xif docs/source/x_ext.rst, tag v1.0.0) the mode signal of the issue request only exists with the memory interface, and \"As coprocessors must be unprivileged, the mode signal may only be used in memory transactions\". Kept for the history of the plan, not verified."
     - '002': !VerifItem
         name: '002'
         tag: VP_CVXIF_F003_S003_I002
-        description: "cus_s_add rd, rs1, rs2\nrd = rs1 + rs2\ncus_s_add works in supervisor\
+        description: "REMOVED from the example coprocessor.\ncus_s_add rd, rs1, rs2\nrd = rs1 + rs2\ncus_s_add works in supervisor\
           \ privilege mode"
-        reqt_doc: ./custom_instruction.rst
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
@@ -155,7 +152,7 @@ subfeatures: !!omap
         cov_method: -1
         cores: 56
         coverage_loc: ''
-        comments: ''
+        comments: "Instruction removed from the example coprocessor (cvxif_instr_pkg): in CV-X-IF v1.0.0 (core-v-xif docs/source/x_ext.rst, tag v1.0.0) the mode signal of the issue request only exists with the memory interface, and \"As coprocessors must be unprivileged, the mode signal may only be used in memory transactions\". Kept for the history of the plan, not verified."
 - 004_CUS_U_ADD: !Subfeature
     name: 004_CUS_U_ADD
     tag: VP_CVXIF_F003_S004
@@ -165,9 +162,9 @@ subfeatures: !!omap
     - '000': !VerifItem
         name: '000'
         tag: VP_CVXIF_F003_S004_I000
-        description: "cus_u_add rd, rs1, rs2\nrd = rs1 + rs2\ncus_u_add works in User\
+        description: "REMOVED from the example coprocessor.\ncus_u_add rd, rs1, rs2\nrd = rs1 + rs2\ncus_u_add works in User\
           \ privilege mode"
-        reqt_doc: ./custom_instruction.rst
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
@@ -179,16 +176,16 @@ subfeatures: !!omap
           \ != u)\nillegal exception raised on hte CPU"
         pfc: 3
         test_type: 3
-        cov_method: 1
+        cov_method: 10
         cores: 56
         coverage_loc: ''
-        comments: ''
+        comments: "Instruction removed from the example coprocessor (cvxif_instr_pkg): in CV-X-IF v1.0.0 (core-v-xif docs/source/x_ext.rst, tag v1.0.0) the mode signal of the issue request only exists with the memory interface, and \"As coprocessors must be unprivileged, the mode signal may only be used in memory transactions\". Kept for the history of the plan, not verified."
     - '001': !VerifItem
         name: '001'
         tag: VP_CVXIF_F003_S004_I001
-        description: "cus_u_add rd, rs1, rs2\nrd = rs1 + rs2\ncus_u_add works in User\
+        description: "REMOVED from the example coprocessor.\ncus_u_add rd, rs1, rs2\nrd = rs1 + rs2\ncus_u_add works in User\
           \ privilege mode"
-        reqt_doc: ./custom_instruction.rst
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
@@ -203,13 +200,13 @@ subfeatures: !!omap
         cov_method: -1
         cores: 56
         coverage_loc: ''
-        comments: ''
+        comments: "Instruction removed from the example coprocessor (cvxif_instr_pkg): in CV-X-IF v1.0.0 (core-v-xif docs/source/x_ext.rst, tag v1.0.0) the mode signal of the issue request only exists with the memory interface, and \"As coprocessors must be unprivileged, the mode signal may only be used in memory transactions\". Kept for the history of the plan, not verified."
     - '002': !VerifItem
         name: '002'
         tag: VP_CVXIF_F003_S004_I002
-        description: "cus_u_add rd, rs1, rs2\nrd = rs1 + rs2\ncus_u_add works in User\
+        description: "REMOVED from the example coprocessor.\ncus_u_add rd, rs1, rs2\nrd = rs1 + rs2\ncus_u_add works in User\
           \ privilege mode"
-        reqt_doc: ./custom_instruction.rst
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
@@ -222,7 +219,7 @@ subfeatures: !!omap
         cov_method: -1
         cores: 56
         coverage_loc: ''
-        comments: ''
+        comments: "Instruction removed from the example coprocessor (cvxif_instr_pkg): in CV-X-IF v1.0.0 (core-v-xif docs/source/x_ext.rst, tag v1.0.0) the mode signal of the issue request only exists with the memory interface, and \"As coprocessors must be unprivileged, the mode signal may only be used in memory transactions\". Kept for the history of the plan, not verified."
 - 005_CUS_ADD_MULTI: !Subfeature
     name: 005_CUS_ADD_MULTI
     tag: VP_CVXIF_F003_S005
@@ -232,9 +229,8 @@ subfeatures: !!omap
     - '000': !VerifItem
         name: '000'
         tag: VP_CVXIF_F003_S005_I000
-        description: "cus_add_multi rd, rs1, rs2\nrd = rs1 + rs2\ncus_add_multi works\
-          \ in all privilege modes"
-        reqt_doc: ./custom_instruction.rst
+        description: "cus_add_multi rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 3)\nrd = rs1 + rs2\ncus_add_multi works in all privilege modes"
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
@@ -247,14 +243,13 @@ subfeatures: !!omap
         test_type: 3
         cov_method: 1
         cores: 56
-        coverage_loc: ''
+        coverage_loc: 'uvme_cva6_pkg.cvxif_operands_cg'
         comments: ''
     - '001': !VerifItem
         name: '001'
         tag: VP_CVXIF_F003_S005_I001
-        description: "cus_add_multi rd, rs1, rs2\nrd = rs1 + rs2\ncus_add_multi works\
-          \ in all privilege modes"
-        reqt_doc: ./custom_instruction.rst
+        description: "cus_add_multi rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 3)\nrd = rs1 + rs2\ncus_add_multi works in all privilege modes"
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
@@ -271,9 +266,8 @@ subfeatures: !!omap
     - '002': !VerifItem
         name: '002'
         tag: VP_CVXIF_F003_S005_I002
-        description: "cus_add_multi rd, rs1, rs2\nrd = rs1 + rs2\ncus_add_multi works\
-          \ in all privilege modes"
-        reqt_doc: ./custom_instruction.rst
+        description: "cus_add_multi rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 3)\nrd = rs1 + rs2\ncus_add_multi works in all privilege modes"
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
@@ -289,9 +283,8 @@ subfeatures: !!omap
     - '003': !VerifItem
         name: '003'
         tag: VP_CVXIF_F003_S005_I003
-        description: "cus_add_multi rd, rs1, rs2\nrd = rs1 + rs2\ncus_add_multi works\
-          \ in all privilege modes"
-        reqt_doc: ./custom_instruction.rst
+        description: "cus_add_multi rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 3)\nrd = rs1 + rs2\ncus_add_multi works in all privilege modes"
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
@@ -302,7 +295,7 @@ subfeatures: !!omap
         cov_method: 1
         cores: 56
         coverage_loc: ''
-        comments: ''
+        comments: "The example coprocessor executes cus_add_multi in one cycle: the multi-cycle and out-of-order results are covered by cus_mul_long and cus_wait (010_CUS_LONG)."
 - 006_CUS_EXC: !Subfeature
     name: 006_CUS_EXC
     tag: VP_CVXIF_F003_S006
@@ -312,9 +305,9 @@ subfeatures: !!omap
     - '000': !VerifItem
         name: '000'
         tag: VP_CVXIF_F003_S006_I000
-        description: "cus_exc imm[5:0]\nmcause[5:0] = imm[5:0]\ncus_exc raise an exception\
+        description: "REMOVED from the example coprocessor.\ncus_exc imm[5:0]\nmcause[5:0] = imm[5:0]\ncus_exc raise an exception\
           \ on the CPU base on the imm value"
-        reqt_doc: ./custom_instruction.rst
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
@@ -325,7 +318,7 @@ subfeatures: !!omap
         cov_method: -1
         cores: 56
         coverage_loc: ''
-        comments: ''
+        comments: "Instruction removed from the example coprocessor (cvxif_instr_pkg): a CV-X-IF v1.0.0 result carries no exception without the memory interface. Kept for the history of the plan, not verified."
 - 007_CUS_ADD_RS3: !Subfeature
     name: 007_CUS_ADD_RS3
     tag: VP_CVXIF_F003_S007
@@ -335,9 +328,8 @@ subfeatures: !!omap
     - '000': !VerifItem
         name: '000'
         tag: VP_CVXIF_F003_S007_I000
-        description: "cus_add_rs3 rd, rs1, rs2, rs3\nrd = rs1 + rs2 + rs3\ncus_add_rs3\
-          \ works in all privilege modes\n\nX_NUM_RS == 3"
-        reqt_doc: ./custom_instruction.rst
+        description: "cus_add_rs3_madd/msub/nmsub/nmadd rd, rs1, rs2, rs3 (R4-type, MADD/MSUB/NMSUB/NMADD opcodes, funct3 = 0, funct2 = 0)\nrd = rs1 + rs2 + rs3, rs1 - rs2 - rs3, ~(rs1 - rs2 - rs3), ~(rs1 + rs2 + rs3)\ncus_add_rs3_rtype rs1, rs2, rs3 (custom-3, funct3 = 1, funct7 = 4, rs3 in the rd field)\nrs3 = rs1 + rs2 + rs3\nWork in all privilege modes\n\nX_NUM_RS == 3 (with X_NUM_RS == 2, rs3 is taken as 0)\nThe R4-type opcodes are only offloaded when the core does not execute them (no F extension or mstatus.FS = Off)"
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
@@ -347,30 +339,27 @@ subfeatures: !!omap
           \ are used.\nAll possible rd registers are used.\nAll possible register\
           \ combinations where rs1 == rd are used\nAll possible register combinations\
           \ where rs2 == rd are used\nAll possible register combinations where rs3\
-          \ == rd are used\n\n\nelse if (X_NUM_RS != 3)\nillegal exception raised\
-          \ on the CPU"
+          \ == rd are used\n\n\nelse if (X_NUM_RS != 3)\nrs3 taken as 0"
         pfc: 3
         test_type: 3
         cov_method: 1
         cores: 56
-        coverage_loc: ''
+        coverage_loc: 'uvme_cva6_pkg.cvxif_operands_cg'
         comments: ''
     - '001': !VerifItem
         name: '001'
         tag: VP_CVXIF_F003_S007_I001
-        description: "cus_add_rs3 rd, rs1, rs2, rs3\nrd = rs1 + rs2 + rs3\ncus_add_rs3\
-          \ works in all privilege modes\n\nX_NUM_RS == 3"
-        reqt_doc: ./custom_instruction.rst
+        description: "cus_add_rs3_madd/msub/nmsub/nmadd rd, rs1, rs2, rs3 (R4-type, MADD/MSUB/NMSUB/NMADD opcodes, funct3 = 0, funct2 = 0)\nrd = rs1 + rs2 + rs3, rs1 - rs2 - rs3, ~(rs1 - rs2 - rs3), ~(rs1 + rs2 + rs3)\ncus_add_rs3_rtype rs1, rs2, rs3 (custom-3, funct3 = 1, funct7 = 4, rs3 in the rd field)\nrs3 = rs1 + rs2 + rs3\nWork in all privilege modes\n\nX_NUM_RS == 3 (with X_NUM_RS == 2, rs3 is taken as 0)\nThe R4-type opcodes are only offloaded when the core does not execute them (no F extension or mstatus.FS = Off)"
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
         ref_viewer: firefox
-        verif_goals: "Input operands:\n\nif (X_NUS_RS == 3)\nrs1 value is +ve, -ve\
+        verif_goals: "Input operands:\n\nif (X_NUM_RS == 3)\nrs1 value is +ve, -ve\
           \ and zero\nrs2 value is +ve, -ve and zero\nrs3 value is +ve, -ve and zero\n\
           All combinations of rs1, rs2 and rs3 +ve, -ve, and zero values are used\n\
           All bits of rs1 are toggled\nAll bits of rs2 are toggled\nAll bits of rs3\
-          \ are toggled\n\nelse if (X_NUM_RS != 3)\nillegal exception raised on the\
-          \ CPU"
+          \ are toggled\n\nelse if (X_NUM_RS != 3)\nrs3 taken as 0"
         pfc: -1
         test_type: -1
         cov_method: -1
@@ -380,22 +369,130 @@ subfeatures: !!omap
     - '002': !VerifItem
         name: '002'
         tag: VP_CVXIF_F003_S007_I002
-        description: "cus_add_rs3 rd, rs1, rs2, rs3\nrd = rs1 + rs2 + rs3\ncus_add_rs3\
-          \ works in all privilege modes\n\nX_NUM_RS == 3"
-        reqt_doc: ./custom_instruction.rst
+        description: "cus_add_rs3_madd/msub/nmsub/nmadd rd, rs1, rs2, rs3 (R4-type, MADD/MSUB/NMSUB/NMADD opcodes, funct3 = 0, funct2 = 0)\nrd = rs1 + rs2 + rs3, rs1 - rs2 - rs3, ~(rs1 - rs2 - rs3), ~(rs1 + rs2 + rs3)\ncus_add_rs3_rtype rs1, rs2, rs3 (custom-3, funct3 = 1, funct7 = 4, rs3 in the rd field)\nrs3 = rs1 + rs2 + rs3\nWork in all privilege modes\n\nX_NUM_RS == 3 (with X_NUM_RS == 2, rs3 is taken as 0)\nThe R4-type opcodes are only offloaded when the core does not execute them (no F extension or mstatus.FS = Off)"
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
         ref_mode: page
         ref_page: ''
         ref_section: ''
         ref_viewer: firefox
         verif_goals: "Output operands:\n\nif (X_NUM_RS == 3)\nrd value is +ve, -ve\
-          \ and zero\nAll bits of rd are toggled\n\nelse if (X_NUM_RS != 3)\nillegal\
-          \ exception raised on the CPU"
+          \ and zero\nAll bits of rd are toggled\n\nelse if (X_NUM_RS != 3)\nrs3 taken as 0"
         pfc: -1
         test_type: -1
         cov_method: -1
         cores: 56
         coverage_loc: ''
         comments: ''
+- 008_CUS_DOUBLE: !Subfeature
+    name: 008_CUS_DOUBLE
+    tag: VP_CVXIF_F003_S008
+    next_elt_id: 1
+    display_order: 8
+    items: !!omap
+    - '000': !VerifItem
+        name: '000'
+        tag: VP_CVXIF_F003_S008_I000
+        description: "cus_double_rs1 rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 1)\nrd = rs1 + rs1, rs2 not read\ncus_double_rs2 rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 2)\nrd = rs2 + rs2, rs1 not read"
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
+        ref_mode: page
+        ref_page: ''
+        ref_section: ''
+        ref_viewer: firefox
+        verif_goals: "Register operands:\n\nAll possible rd and read source registers are used."
+        pfc: 3
+        test_type: 3
+        cov_method: 1
+        cores: 56
+        coverage_loc: 'uvme_cva6_pkg.cvxif_operands_cg'
+        comments: ''
+- 009_CUS_ACC: !Subfeature
+    name: 009_CUS_ACC
+    tag: VP_CVXIF_F003_S009
+    next_elt_id: 1
+    display_order: 9
+    items: !!omap
+    - '000': !VerifItem
+        name: '000'
+        tag: VP_CVXIF_F003_S009_I000
+        description: "cus_acc_set rs1 (custom-3, funct3 = 2, funct7 = 0): acc = rs1, no write-back\ncus_acc_add rd, rs1 (funct7 = 1): acc = acc + rs1, rd = acc\ncus_acc_get rd (funct7 = 2): rd = acc\nacc is the architectural state of the coprocessor, reset to 0"
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
+        ref_mode: page
+        ref_page: ''
+        ref_section: ''
+        ref_viewer: firefox
+        verif_goals: "Stateful execution:\n\nThe accumulator is only changed by committed instructions, in program order\nBack-to-back stateful instructions, and stateful after stateless and long-latency instructions"
+        pfc: 1
+        test_type: 1
+        cov_method: 1
+        cores: 56
+        coverage_loc: 'uvme_cva6_pkg.cvxif_instr_cg'
+        comments: 'Directed test cvxif_stateful_long'
+- 010_CUS_LONG: !Subfeature
+    name: 010_CUS_LONG
+    tag: VP_CVXIF_F003_S010
+    next_elt_id: 1
+    display_order: 10
+    items: !!omap
+    - '000': !VerifItem
+        name: '000'
+        tag: VP_CVXIF_F003_S010_I000
+        description: "cus_mul_long rd, rs1, rs2 (custom-3, funct3 = 2, funct7 = 3): rd = rs1 * rs2 (low XLEN bits), LongLatency (16) cycles, pipelined\ncus_wait rd, rs1, rs2 (funct7 = 5): rd = rs1 after rs2[5:0] + 1 cycles"
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
+        ref_mode: page
+        ref_page: ''
+        ref_section: ''
+        ref_viewer: firefox
+        verif_goals: "Long latency and out-of-order results:\n\nSeveral long-latency instructions in flight\nResults returned out of program order (cus_wait with decreasing latencies)"
+        pfc: 1
+        test_type: 1
+        cov_method: 1
+        cores: 56
+        coverage_loc: 'uvme_cva6_pkg.cvxif_instr_cg'
+        comments: 'Directed test cvxif_stateful_long'
+- 011_CUS_MACC_LONG: !Subfeature
+    name: 011_CUS_MACC_LONG
+    tag: VP_CVXIF_F003_S011
+    next_elt_id: 1
+    display_order: 11
+    items: !!omap
+    - '000': !VerifItem
+        name: '000'
+        tag: VP_CVXIF_F003_S011_I000
+        description: "cus_macc_long rd, rs1, rs2 (custom-3, funct3 = 2, funct7 = 4)\nacc = acc + rs1 * rs2, rd = acc, LongLatency cycles\nStateful and long latency: starts once committed"
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
+        ref_mode: page
+        ref_page: ''
+        ref_section: ''
+        ref_viewer: firefox
+        verif_goals: "Chained cus_macc_long in flight\ncus_macc_long mixed with cus_acc_* in program order"
+        pfc: 1
+        test_type: 1
+        cov_method: 1
+        cores: 56
+        coverage_loc: 'uvme_cva6_pkg.cvxif_instr_cg'
+        comments: 'Directed test cvxif_stateful_long'
+- 012_CUS_COMPRESSED: !Subfeature
+    name: 012_CUS_COMPRESSED
+    tag: VP_CVXIF_F003_S012
+    next_elt_id: 1
+    display_order: 12
+    items: !!omap
+    - '000': !VerifItem
+        name: '000'
+        tag: VP_CVXIF_F003_S012_I000
+        description: "cus_cnop (quadrant 0, funct3 = 0b111, bit 12 = 0): expanded to cus_nop\ncus_cadd rs1, rs2 (quadrant 0, funct3 = 0b111, bit 12 = 1): expanded to cus_add rs1, rs1, rs2\nOffloaded through the compressed interface"
+        reqt_doc: ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
+        ref_mode: page
+        ref_page: ''
+        ref_section: ''
+        ref_viewer: firefox
+        verif_goals: "Both instructions offloaded and expanded\nAll possible rs1 and rs2 registers of cus_cadd are used"
+        pfc: 3
+        test_type: 3
+        cov_method: 1
+        cores: 56
+        coverage_loc: 'uvme_cva6_pkg.cvxif_instr_cg'
+        comments: 'Only offloaded on targets where the core does not decode the encoding itself (c.fsw / c.sd)'
 vptool_gitrev: '$Id: b0efb3ae3f9057b71a577d43c2b77f1cfb2ef82f $'
 io_fmt_gitrev: '$Id: 7ee5d68801f5498a957bcbe23fcad87817a364c5 $'
 config_gitrev: '$Id: 0422e19126dae20ffc4d5a84e4ce3de0b6eb4eb5 $'

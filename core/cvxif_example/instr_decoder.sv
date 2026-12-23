@@ -30,11 +30,14 @@ module instr_decoder #(
     output x_issue_resp_t       issue_resp_o,
     input  logic                register_valid_i,
     input  x_register_t         register_i,
+    // the execution table cannot take a new instruction
+    input  logic                full_i,
     output registers_t          registers_o,
     output opcode_t             opcode_o,
     output hartid_t             hartid_o,
     output id_t                 id_o,
-    output logic          [4:0] rd_o
+    output logic          [4:0] rd_o,
+    output logic                we_o
 );
 
   logic [NbInstr-1:0] sel;
@@ -59,6 +62,7 @@ module instr_decoder #(
     hartid_o                   = '0;
     id_o                       = '0;
     rd_o                       = '0;
+    we_o                       = '0;
     for (int unsigned i = 0; i < NbInstr; i++) begin
       if (sel[i] && issue_valid_i) begin
         issue_resp_o.accept = CoproInstr[i].resp.accept;
@@ -68,12 +72,13 @@ module instr_decoder #(
           rs1_ready = (~CoproInstr[i].resp.register_read[0] || register_i.rs_valid[0]);
           rs2_ready = (~CoproInstr[i].resp.register_read[1] || register_i.rs_valid[1]);
           rs3_ready = NrRgprPorts == 3 ? (~CoproInstr[i].resp.register_read[2] || register_i.rs_valid[2]) : 1'b1;
-          issue_ready_o = rs1_ready && rs2_ready && rs3_ready;
+          issue_ready_o = rs1_ready && rs2_ready && rs3_ready && !full_i;
         end
         opcode_o = CoproInstr[i].opcode;
         id_o     = issue_req_i.id;
         hartid_o = issue_req_i.hartid;
         rd_o     = issue_req_i.instr[11:7];
+        we_o     = CoproInstr[i].resp.writeback;
         for (int unsigned j = 0; j < NrRgprPorts; j++) begin
           registers_o[j] = issue_resp_o.register_read[j] ? register_i.rs[j] : '0;
         end

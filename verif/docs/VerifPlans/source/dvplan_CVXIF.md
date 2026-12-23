@@ -564,10 +564,10 @@
 
 #### Item: 000
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
-  cus_add rd, rs1, rs2  
+  cus_add rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 0)  
   rd = rs1 + rs2  
   cus_add works in all privilege modes
 * **Verification Goals**
@@ -584,17 +584,17 @@
 * **Coverage Method:** Functional Coverage
 * **Applicable Cores:** CV32A6_v0.1.0, CV32A6-step2, CV64A6-step3
 * **Unique verification tag:** VP_CVXIF_F003_S000_I000
-* **Link to Coverage:** 
+* **Link to Coverage:** uvme_cva6_pkg.cvxif_operands_cg
 * **Comments**
   
   *(none)*  
   
 #### Item: 001
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
-  cus_add rd, rs1, rs2  
+  cus_add rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 0)  
   rd = rs1 + rs2  
   cus_add works in all privilege modes
 * **Verification Goals**
@@ -618,10 +618,10 @@
   
 #### Item: 002
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
-  cus_add rd, rs1, rs2  
+  cus_add rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 0)  
   rd = rs1 + rs2  
   cus_add works in all privilege modes
 * **Verification Goals**
@@ -644,10 +644,11 @@
 
 #### Item: 000
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
-  No operation Instruction
+  cus_nop (custom-3, funct3 = 0, funct7 = 0, other fields ignored)  
+  No operation, no write-back
 * **Verification Goals**
   
   Instruction executed
@@ -656,7 +657,7 @@
 * **Coverage Method:** Functional Coverage
 * **Applicable Cores:** CV32A6_v0.1.0, CV32A6-step2, CV64A6-step3
 * **Unique verification tag:** VP_CVXIF_F003_S001_I000
-* **Link to Coverage:** 
+* **Link to Coverage:** uvme_cva6_pkg.cvxif_instr_cg
 * **Comments**
   
   *(none)*  
@@ -665,9 +666,10 @@
 
 #### Item: 000
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
+  REMOVED from the example coprocessor.  
   cus_s_add rd, rs1, rs2  
   rd = rs1 + rs2  
   cus_s_add works in supervisor privilege mode
@@ -686,19 +688,19 @@
   illegal exception raised on hte CPU
 * **Pass/Fail Criteria:** Check RM
 * **Test Type:** Constrained Random
-* **Coverage Method:** Functional Coverage
+* **Coverage Method:** N/A
 * **Applicable Cores:** CV32A6_v0.1.0, CV32A6-step2, CV64A6-step3
 * **Unique verification tag:** VP_CVXIF_F003_S003_I000
 * **Link to Coverage:** 
 * **Comments**
   
-  *(none)*  
-  
+  Instruction removed from the example coprocessor (cvxif_instr_pkg): in CV-X-IF v1.0.0 (core-v-xif docs/source/x_ext.rst, tag v1.0.0) the mode signal of the issue request only exists with the memory interface, and "As coprocessors must be unprivileged, the mode signal may only be used in memory transactions". Kept for the history of the plan, not verified.
 #### Item: 001
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
+  REMOVED from the example coprocessor.  
   cus_s_add rd, rs1, rs2  
   rd = rs1 + rs2  
   cus_s_add works in supervisor privilege mode
@@ -723,13 +725,13 @@
 * **Link to Coverage:** 
 * **Comments**
   
-  *(none)*  
-  
+  Instruction removed from the example coprocessor (cvxif_instr_pkg): in CV-X-IF v1.0.0 (core-v-xif docs/source/x_ext.rst, tag v1.0.0) the mode signal of the issue request only exists with the memory interface, and "As coprocessors must be unprivileged, the mode signal may only be used in memory transactions". Kept for the history of the plan, not verified.
 #### Item: 002
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
+  REMOVED from the example coprocessor.  
   cus_s_add rd, rs1, rs2  
   rd = rs1 + rs2  
   cus_s_add works in supervisor privilege mode
@@ -751,15 +753,15 @@
 * **Link to Coverage:** 
 * **Comments**
   
-  *(none)*  
-  
+  Instruction removed from the example coprocessor (cvxif_instr_pkg): in CV-X-IF v1.0.0 (core-v-xif docs/source/x_ext.rst, tag v1.0.0) the mode signal of the issue request only exists with the memory interface, and "As coprocessors must be unprivileged, the mode signal may only be used in memory transactions". Kept for the history of the plan, not verified.
 ### Sub-feature: 004_CUS_U_ADD
 
 #### Item: 000
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
+  REMOVED from the example coprocessor.  
   cus_u_add rd, rs1, rs2  
   rd = rs1 + rs2  
   cus_u_add works in User privilege mode
@@ -778,19 +780,19 @@
   illegal exception raised on hte CPU
 * **Pass/Fail Criteria:** Check RM
 * **Test Type:** Constrained Random
-* **Coverage Method:** Functional Coverage
+* **Coverage Method:** N/A
 * **Applicable Cores:** CV32A6_v0.1.0, CV32A6-step2, CV64A6-step3
 * **Unique verification tag:** VP_CVXIF_F003_S004_I000
 * **Link to Coverage:** 
 * **Comments**
   
-  *(none)*  
-  
+  Instruction removed from the example coprocessor (cvxif_instr_pkg): in CV-X-IF v1.0.0 (core-v-xif docs/source/x_ext.rst, tag v1.0.0) the mode signal of the issue request only exists with the memory interface, and "As coprocessors must be unprivileged, the mode signal may only be used in memory transactions". Kept for the history of the plan, not verified.
 #### Item: 001
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
+  REMOVED from the example coprocessor.  
   cus_u_add rd, rs1, rs2  
   rd = rs1 + rs2  
   cus_u_add works in User privilege mode
@@ -815,13 +817,13 @@
 * **Link to Coverage:** 
 * **Comments**
   
-  *(none)*  
-  
+  Instruction removed from the example coprocessor (cvxif_instr_pkg): in CV-X-IF v1.0.0 (core-v-xif docs/source/x_ext.rst, tag v1.0.0) the mode signal of the issue request only exists with the memory interface, and "As coprocessors must be unprivileged, the mode signal may only be used in memory transactions". Kept for the history of the plan, not verified.
 #### Item: 002
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
+  REMOVED from the example coprocessor.  
   cus_u_add rd, rs1, rs2  
   rd = rs1 + rs2  
   cus_u_add works in User privilege mode
@@ -843,16 +845,15 @@
 * **Link to Coverage:** 
 * **Comments**
   
-  *(none)*  
-  
+  Instruction removed from the example coprocessor (cvxif_instr_pkg): in CV-X-IF v1.0.0 (core-v-xif docs/source/x_ext.rst, tag v1.0.0) the mode signal of the issue request only exists with the memory interface, and "As coprocessors must be unprivileged, the mode signal may only be used in memory transactions". Kept for the history of the plan, not verified.
 ### Sub-feature: 005_CUS_ADD_MULTI
 
 #### Item: 000
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
-  cus_add_multi rd, rs1, rs2  
+  cus_add_multi rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 3)  
   rd = rs1 + rs2  
   cus_add_multi works in all privilege modes
 * **Verification Goals**
@@ -869,17 +870,17 @@
 * **Coverage Method:** Functional Coverage
 * **Applicable Cores:** CV32A6_v0.1.0, CV32A6-step2, CV64A6-step3
 * **Unique verification tag:** VP_CVXIF_F003_S005_I000
-* **Link to Coverage:** 
+* **Link to Coverage:** uvme_cva6_pkg.cvxif_operands_cg
 * **Comments**
   
   *(none)*  
   
 #### Item: 001
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
-  cus_add_multi rd, rs1, rs2  
+  cus_add_multi rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 3)  
   rd = rs1 + rs2  
   cus_add_multi works in all privilege modes
 * **Verification Goals**
@@ -903,10 +904,10 @@
   
 #### Item: 002
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
-  cus_add_multi rd, rs1, rs2  
+  cus_add_multi rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 3)  
   rd = rs1 + rs2  
   cus_add_multi works in all privilege modes
 * **Verification Goals**
@@ -927,10 +928,10 @@
   
 #### Item: 003
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
-  cus_add_multi rd, rs1, rs2  
+  cus_add_multi rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 3)  
   rd = rs1 + rs2  
   cus_add_multi works in all privilege modes
 * **Verification Goals**
@@ -944,15 +945,15 @@
 * **Link to Coverage:** 
 * **Comments**
   
-  *(none)*  
-  
+  The example coprocessor executes cus_add_multi in one cycle: the multi-cycle and out-of-order results are covered by cus_mul_long and cus_wait (010_CUS_LONG).
 ### Sub-feature: 006_CUS_EXC
 
 #### Item: 000
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
+  REMOVED from the example coprocessor.  
   cus_exc imm[5:0]  
   mcause[5:0] = imm[5:0]  
   cus_exc raise an exception on the CPU base on the imm value
@@ -967,20 +968,22 @@
 * **Link to Coverage:** 
 * **Comments**
   
-  *(none)*  
-  
+  Instruction removed from the example coprocessor (cvxif_instr_pkg): a CV-X-IF v1.0.0 result carries no exception without the memory interface. Kept for the history of the plan, not verified.
 ### Sub-feature: 007_CUS_ADD_RS3
 
 #### Item: 000
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
-  cus_add_rs3 rd, rs1, rs2, rs3  
-  rd = rs1 + rs2 + rs3  
-  cus_add_rs3 works in all privilege modes  
+  cus_add_rs3_madd/msub/nmsub/nmadd rd, rs1, rs2, rs3 (R4-type, MADD/MSUB/NMSUB/NMADD opcodes, funct3 = 0, funct2 = 0)  
+  rd = rs1 + rs2 + rs3, rs1 - rs2 - rs3, ~(rs1 - rs2 - rs3), ~(rs1 + rs2 + rs3)  
+  cus_add_rs3_rtype rs1, rs2, rs3 (custom-3, funct3 = 1, funct7 = 4, rs3 in the rd field)  
+  rs3 = rs1 + rs2 + rs3  
+  Work in all privilege modes  
     
-  X_NUM_RS == 3
+  X_NUM_RS == 3 (with X_NUM_RS == 2, rs3 is taken as 0)  
+  The R4-type opcodes are only offloaded when the core does not execute them (no F extension or mstatus.FS = Off)
 * **Verification Goals**
   
   Register operands:  
@@ -996,32 +999,35 @@
     
     
   else if (X_NUM_RS != 3)  
-  illegal exception raised on the CPU
+  rs3 taken as 0
 * **Pass/Fail Criteria:** Check RM
 * **Test Type:** Constrained Random
 * **Coverage Method:** Functional Coverage
 * **Applicable Cores:** CV32A6_v0.1.0, CV32A6-step2, CV64A6-step3
 * **Unique verification tag:** VP_CVXIF_F003_S007_I000
-* **Link to Coverage:** 
+* **Link to Coverage:** uvme_cva6_pkg.cvxif_operands_cg
 * **Comments**
   
   *(none)*  
   
 #### Item: 001
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
-  cus_add_rs3 rd, rs1, rs2, rs3  
-  rd = rs1 + rs2 + rs3  
-  cus_add_rs3 works in all privilege modes  
+  cus_add_rs3_madd/msub/nmsub/nmadd rd, rs1, rs2, rs3 (R4-type, MADD/MSUB/NMSUB/NMADD opcodes, funct3 = 0, funct2 = 0)  
+  rd = rs1 + rs2 + rs3, rs1 - rs2 - rs3, ~(rs1 - rs2 - rs3), ~(rs1 + rs2 + rs3)  
+  cus_add_rs3_rtype rs1, rs2, rs3 (custom-3, funct3 = 1, funct7 = 4, rs3 in the rd field)  
+  rs3 = rs1 + rs2 + rs3  
+  Work in all privilege modes  
     
-  X_NUM_RS == 3
+  X_NUM_RS == 3 (with X_NUM_RS == 2, rs3 is taken as 0)  
+  The R4-type opcodes are only offloaded when the core does not execute them (no F extension or mstatus.FS = Off)
 * **Verification Goals**
   
   Input operands:  
     
-  if (X_NUS_RS == 3)  
+  if (X_NUM_RS == 3)  
   rs1 value is +ve, -ve and zero  
   rs2 value is +ve, -ve and zero  
   rs3 value is +ve, -ve and zero  
@@ -1031,7 +1037,7 @@
   All bits of rs3 are toggled  
     
   else if (X_NUM_RS != 3)  
-  illegal exception raised on the CPU
+  rs3 taken as 0
 * **Pass/Fail Criteria:** NDY (Not Defined Yet)
 * **Test Type:** NDY (Not Defined Yet)
 * **Coverage Method:** NDY (Not Defined Yet)
@@ -1044,14 +1050,17 @@
   
 #### Item: 002
 
-* **Requirement location:** ./custom_instruction.rst
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
 * **Feature Description**
   
-  cus_add_rs3 rd, rs1, rs2, rs3  
-  rd = rs1 + rs2 + rs3  
-  cus_add_rs3 works in all privilege modes  
+  cus_add_rs3_madd/msub/nmsub/nmadd rd, rs1, rs2, rs3 (R4-type, MADD/MSUB/NMSUB/NMADD opcodes, funct3 = 0, funct2 = 0)  
+  rd = rs1 + rs2 + rs3, rs1 - rs2 - rs3, ~(rs1 - rs2 - rs3), ~(rs1 + rs2 + rs3)  
+  cus_add_rs3_rtype rs1, rs2, rs3 (custom-3, funct3 = 1, funct7 = 4, rs3 in the rd field)  
+  rs3 = rs1 + rs2 + rs3  
+  Work in all privilege modes  
     
-  X_NUM_RS == 3
+  X_NUM_RS == 3 (with X_NUM_RS == 2, rs3 is taken as 0)  
+  The R4-type opcodes are only offloaded when the core does not execute them (no F extension or mstatus.FS = Off)
 * **Verification Goals**
   
   Output operands:  
@@ -1061,7 +1070,7 @@
   All bits of rd are toggled  
     
   else if (X_NUM_RS != 3)  
-  illegal exception raised on the CPU
+  rs3 taken as 0
 * **Pass/Fail Criteria:** NDY (Not Defined Yet)
 * **Test Type:** NDY (Not Defined Yet)
 * **Coverage Method:** NDY (Not Defined Yet)
@@ -1072,3 +1081,125 @@
   
   *(none)*  
   
+### Sub-feature: 008_CUS_DOUBLE
+
+#### Item: 000
+
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
+* **Feature Description**
+  
+  cus_double_rs1 rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 1)  
+  rd = rs1 + rs1, rs2 not read  
+  cus_double_rs2 rd, rs1, rs2 (custom-3, funct3 = 1, funct7 = 2)  
+  rd = rs2 + rs2, rs1 not read
+* **Verification Goals**
+  
+  Register operands:  
+    
+  All possible rd and read source registers are used.
+* **Pass/Fail Criteria:** Check RM
+* **Test Type:** Constrained Random
+* **Coverage Method:** Functional Coverage
+* **Applicable Cores:** CV32A6_v0.1.0, CV32A6-step2, CV64A6-step3
+* **Unique verification tag:** VP_CVXIF_F003_S008_I000
+* **Link to Coverage:** uvme_cva6_pkg.cvxif_operands_cg
+* **Comments**
+  
+  *(none)*  
+  
+### Sub-feature: 009_CUS_ACC
+
+#### Item: 000
+
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
+* **Feature Description**
+  
+  cus_acc_set rs1 (custom-3, funct3 = 2, funct7 = 0): acc = rs1, no write-back  
+  cus_acc_add rd, rs1 (funct7 = 1): acc = acc + rs1, rd = acc  
+  cus_acc_get rd (funct7 = 2): rd = acc  
+  acc is the architectural state of the coprocessor, reset to 0
+* **Verification Goals**
+  
+  Stateful execution:  
+    
+  The accumulator is only changed by committed instructions, in program order  
+  Back-to-back stateful instructions, and stateful after stateless and long-latency instructions
+* **Pass/Fail Criteria:** Self-Check
+* **Test Type:** Directed SelfChk
+* **Coverage Method:** Functional Coverage
+* **Applicable Cores:** CV32A6_v0.1.0, CV32A6-step2, CV64A6-step3
+* **Unique verification tag:** VP_CVXIF_F003_S009_I000
+* **Link to Coverage:** uvme_cva6_pkg.cvxif_instr_cg
+* **Comments**
+  
+  Directed test cvxif_stateful_long
+### Sub-feature: 010_CUS_LONG
+
+#### Item: 000
+
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
+* **Feature Description**
+  
+  cus_mul_long rd, rs1, rs2 (custom-3, funct3 = 2, funct7 = 3): rd = rs1 * rs2 (low XLEN bits), LongLatency (16) cycles, pipelined  
+  cus_wait rd, rs1, rs2 (funct7 = 5): rd = rs1 after rs2[5:0] + 1 cycles
+* **Verification Goals**
+  
+  Long latency and out-of-order results:  
+    
+  Several long-latency instructions in flight  
+  Results returned out of program order (cus_wait with decreasing latencies)
+* **Pass/Fail Criteria:** Self-Check
+* **Test Type:** Directed SelfChk
+* **Coverage Method:** Functional Coverage
+* **Applicable Cores:** CV32A6_v0.1.0, CV32A6-step2, CV64A6-step3
+* **Unique verification tag:** VP_CVXIF_F003_S010_I000
+* **Link to Coverage:** uvme_cva6_pkg.cvxif_instr_cg
+* **Comments**
+  
+  Directed test cvxif_stateful_long
+### Sub-feature: 011_CUS_MACC_LONG
+
+#### Item: 000
+
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
+* **Feature Description**
+  
+  cus_macc_long rd, rs1, rs2 (custom-3, funct3 = 2, funct7 = 4)  
+  acc = acc + rs1 * rs2, rd = acc, LongLatency cycles  
+  Stateful and long latency: starts once committed
+* **Verification Goals**
+  
+  Chained cus_macc_long in flight  
+  cus_macc_long mixed with cus_acc_* in program order
+* **Pass/Fail Criteria:** Self-Check
+* **Test Type:** Directed SelfChk
+* **Coverage Method:** Functional Coverage
+* **Applicable Cores:** CV32A6_v0.1.0, CV32A6-step2, CV64A6-step3
+* **Unique verification tag:** VP_CVXIF_F003_S011_I000
+* **Link to Coverage:** uvme_cva6_pkg.cvxif_instr_cg
+* **Comments**
+  
+  Directed test cvxif_stateful_long
+### Sub-feature: 012_CUS_COMPRESSED
+
+#### Item: 000
+
+* **Requirement location:** ../../../../docs/01_cva6_user/CVX_Interface_Coprocessor.rst
+* **Feature Description**
+  
+  cus_cnop (quadrant 0, funct3 = 0b111, bit 12 = 0): expanded to cus_nop  
+  cus_cadd rs1, rs2 (quadrant 0, funct3 = 0b111, bit 12 = 1): expanded to cus_add rs1, rs1, rs2  
+  Offloaded through the compressed interface
+* **Verification Goals**
+  
+  Both instructions offloaded and expanded  
+  All possible rs1 and rs2 registers of cus_cadd are used
+* **Pass/Fail Criteria:** Check RM
+* **Test Type:** Constrained Random
+* **Coverage Method:** Functional Coverage
+* **Applicable Cores:** CV32A6_v0.1.0, CV32A6-step2, CV64A6-step3
+* **Unique verification tag:** VP_CVXIF_F003_S012_I000
+* **Link to Coverage:** uvme_cva6_pkg.cvxif_instr_cg
+* **Comments**
+  
+  Only offloaded on targets where the core does not decode the encoding itself (c.fsw / c.sd)

@@ -55,6 +55,7 @@ package cva6_config_pkg;
       RVZifencei: bit'(1),
       RVZihpm: bit'(1),
       BigEndianEn: bit'(1),
+      CustomInstrWidth: unsigned'(0),
       NrScoreboardEntries: unsigned'(8),
       PerfCounterEn: bit'(0),
       MmuPresent: bit'(1),
@@ -62,8 +63,9 @@ package cva6_config_pkg;
       RVU: bit'(1),
       SoftwareInterruptEn: bit'(1),
       HaltAddress: 64'h800,
-      ExceptionAddress: 64'h808,
+      ExceptionAddress: 64'h810,
       RASDepth: unsigned'(2),
+      InstrQueueTargetEntries: unsigned'(2),
       BTBEntries: unsigned'(0),
       BPType: config_pkg::PH_BHT,
       BHTEntries: unsigned'(32),
@@ -91,9 +93,9 @@ package cva6_config_pkg;
       PMPAddrRstVal: {64{64'h0}},
       PMPEntryReadOnly: 64'd0,
       PMPNapotEn: bit'(0),
-      NrNonIdempotentRules: unsigned'(1),
-      NonIdempotentAddrBase: 1024'({64'b0}),
-      NonIdempotentLength: 1024'({64'h8000_0000}),
+      NrNonIdempotentRules: unsigned'(2),
+      NonIdempotentAddrBase: 1024'({64'h2_0000, 64'h1000}),
+      NonIdempotentLength: 1024'({64'h7FFE_0000, 64'hF000}),
       NrExecuteRegionRules: unsigned'(3),
       ExecuteRegionAddrBase: 1024'({64'h8000_0000, 64'h1_0000, 64'h0}),
       ExecuteRegionLength: 1024'({64'h40000000, 64'h10000, 64'h1000}),
@@ -135,7 +137,7 @@ package cva6_config_pkg;
       DclsEn: bit'(0),
       DclsDelay : unsigned'(1),
       DclsCommonRegfile: bit'(0),
-      DclsCommonBHT: bit'(0)
+      DclsCommonBP: bit'(0)
   };
 
 endpackage

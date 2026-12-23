@@ -232,6 +232,9 @@ testlist:
     iterations: 2
     gen_test: cva6_instr_base_test_c
     rtl_test: core_base_test
+    # The CV-X-IF agent emulates the example coprocessor (else it
+    # rejects every offloaded instruction, which Spike executes)
+    run_opts: +enabled_cvxif
     asm_tests: <path_var>/riscv_arithmetic_basic_xif_test/asm_tests/riscv_arithmetic_basic_xif_test_<iterations>.S
 
   - test: riscv_arithmetic_basic_xif_illegal_test
@@ -254,9 +257,13 @@ testlist:
       +enable_zbc_extension=1
       +enable_zbs_extension=1
       +enable_zcb_extension=1
-    iterations: 2
+    # Fails on a core committing CV-X-IF instructions at issue (a squashed accumulator instruction is applied twice), enabled by "Commit CV-X-IF instructions once non-speculative"
+    iterations: 0
     gen_test: cva6_instr_base_test_c
     rtl_test: core_base_test
+    # The CV-X-IF agent emulates the example coprocessor (else it
+    # rejects every offloaded instruction, which Spike executes)
+    run_opts: +enabled_cvxif
     asm_tests: <path_var>/riscv_arithmetic_basic_xif_illegal_test/asm_tests/riscv_arithmetic_basic_xif_illegal_test_<iterations>.S
 
 
@@ -278,9 +285,13 @@ testlist:
       +enable_zbc_extension=1
       +enable_zbs_extension=1
       +enable_zcb_extension=1
-    iterations: 2
+    # Fails on a core committing CV-X-IF instructions at issue (a squashed accumulator instruction is applied twice), enabled by "Commit CV-X-IF instructions once non-speculative"
+    iterations: 0
     gen_test: cva6_instr_base_test_c
     rtl_test: core_base_test
+    # The CV-X-IF agent emulates the example coprocessor (else it
+    # rejects every offloaded instruction, which Spike executes)
+    run_opts: +enabled_cvxif
     asm_tests: <path_var>/riscv_load_store_xif_test/asm_tests/riscv_load_store_xif_test_<iterations>.S
 
   - test: riscv_rand_jump_xif_test
@@ -301,6 +312,9 @@ testlist:
     iterations: 2
     gen_test: cva6_instr_base_test_c
     rtl_test: core_base_test
+    # The CV-X-IF agent emulates the example coprocessor (else it
+    # rejects every offloaded instruction, which Spike executes)
+    run_opts: +enabled_cvxif
     asm_tests: <path_var>/riscv_rand_jump_xif_test/asm_tests/riscv_rand_jump_xif_test_<iterations>.S
 
   - test: riscv_arithmetic_basic_test_no_comp

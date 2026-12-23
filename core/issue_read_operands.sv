@@ -20,6 +20,7 @@ module issue_read_operands
 #(
     parameter config_pkg::cva6_cfg_t CVA6Cfg = config_pkg::cva6_cfg_empty,
     parameter type branchpredict_sbe_t = logic,
+    parameter type exception_t = logic,
     parameter type fu_data_t = logic,
     parameter type scoreboard_entry_t = logic,
     parameter type forwarding_t = logic,
@@ -60,8 +61,8 @@ module issue_read_operands
     output logic [CVA6Cfg.VLEN-1:0] pc_o,
     // Is zcmt - EX_STAGE
     output logic is_zcmt_o,
-    // Is compressed instruction - EX_STAGE
-    output logic is_compressed_instr_o,
+    // Size of the instruction in memory, in fragments minus one - EX_STAGE
+    output logic [CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] instr_fragsize_m1_o,
     // Fixed Latency Unit is ready - EX_STAGE
     input logic flu_ready_i,
     // ALU output is valid - EX_STAGE
@@ -94,12 +95,6 @@ module issue_read_operands
     output logic [CVA6Cfg.NrIssuePorts-1:0] alu2_valid_o,
     // CSR is valid - EX_STAGE
     output logic [CVA6Cfg.NrIssuePorts-1:0] csr_valid_o,
-    // CVXIF FU is valid - EX_STAGE
-    output logic [CVA6Cfg.NrIssuePorts-1:0] cvxif_valid_o,
-    // CVXIF is FU ready - EX_STAGE
-    input logic cvxif_ready_i,
-    // CVXIF offloader instruction value - EX_STAGE
-    output logic [31:0] cvxif_off_instr_o,
     // CVA6 Hart ID - SUBSYSTEM
     input logic [CVA6Cfg.XLEN-1:0] hart_id_i,
     // CVXIF Issue interface
@@ -116,9 +111,10 @@ module issue_read_operands
     output x_commit_t x_commit_o,
     // Writeback Handling of CVXIF
     output logic x_transaction_accepted_o,
-    output logic x_transaction_rejected_o,
     output logic x_issue_writeback_o,
     output logic [CVA6Cfg.TRANS_ID_BITS-1:0] x_id_o,
+    // Exception raised at issue on port 0 (CV-X-IF rejection) - SCOREBOARD
+    output exception_t issue_ex_o,
     // Destination register in the register file - COMMIT_STAGE
     input logic [CVA6Cfg.NrCommitPorts-1:0][4:0] waddr_i,
     // Value to write to register file - COMMIT_STAGE
@@ -143,7 +139,7 @@ module issue_read_operands
   localparam OPERANDS_PER_INSTR = CVA6Cfg.NrRgprPorts / CVA6Cfg.NrIssuePorts;
 
   typedef struct packed {
-    logic none, load, store, alu, alu2, ctrl_flow, mult, csr, fpu, fpu_vec, cvxif, aes;
+    logic none, load, store, alu, alu2, ctrl_flow, mult, csr, fpu, fpu_vec, cvxif;
   } fus_busy_t;
 
   logic [CVA6Cfg.NrIssuePorts-1:0] stall_raw, stall_rs1, stall_rs2, stall_rs3;
@@ -157,10 +153,11 @@ module issue_read_operands
   rs3_len_t operand_c_fpr;
   // output flipflop (ID <-> EX)
   fu_data_t [CVA6Cfg.NrIssuePorts-1:0] fu_data_n, fu_data_q;
-  logic               [        CVA6Cfg.VLEN-1:0]                   pc_n;
-  logic                                                            is_compressed_instr_n;
-  branchpredict_sbe_t                                              branch_predict_n;
-  logic               [CVA6Cfg.NrIssuePorts-1:0][CVA6Cfg.XLEN-1:0] imm_forward_rs3;
+  logic               [               CVA6Cfg.VLEN-1:0]                   pc_n;
+  logic               [CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0]                   instr_fragsize_m1_n;
+  logic                                                                   is_zcmt_n;
+  branchpredict_sbe_t                                                     branch_predict_n;
+  logic               [       CVA6Cfg.NrIssuePorts-1:0][CVA6Cfg.XLEN-1:0] imm_forward_rs3;
 
   logic [CVA6Cfg.NrIssuePorts-1:0] alu_valid_n, alu_valid_q;
   logic [CVA6Cfg.NrIssuePorts-1:0] aes_valid_n, aes_valid_q;
@@ -172,8 +169,6 @@ module issue_read_operands
   logic [CVA6Cfg.NrIssuePorts-1:0] lsu_valid_n, lsu_valid_q;
   logic [CVA6Cfg.NrIssuePorts-1:0] csr_valid_n, csr_valid_q;
   logic [CVA6Cfg.NrIssuePorts-1:0] branch_valid_n, branch_valid_q;
-  logic [CVA6Cfg.NrIssuePorts-1:0] cvxif_valid_n, cvxif_valid_q;
-  logic [31:0] cvxif_off_instr_n, cvxif_off_instr_q;
   logic                                                            cvxif_instruction_valid;
 
   //RAW detection
@@ -233,7 +228,7 @@ module issue_read_operands
 
   // CVXIF Signals
   logic cvxif_req_allowed;
-  logic x_transaction_rejected, x_transaction_rejected_n;
+  logic x_transaction_rejected;
   logic [OPERANDS_PER_INSTR-1:0] rs_valid;
   logic [OPERANDS_PER_INSTR-1:0][CVA6Cfg.XLEN-1:0] rs;
 
@@ -279,6 +274,19 @@ module issue_read_operands
   assign x_issue_writeback_o = x_issue_resp_i.writeback;
   assign x_id_o = x_issue_req_o.id;
 
+  // Exception raised at issue on port 0: an instruction rejected by the coprocessor is illegal
+  if (CVA6Cfg.CvxifEn) begin : gen_issue_ex
+    always_comb begin
+      issue_ex_o       = '0;
+      issue_ex_o.valid = x_transaction_rejected;
+      issue_ex_o.cause = riscv::ILLEGAL_INSTR;
+      // tval holds the offending instruction, never a guest virtual address (gva = 0)
+      issue_ex_o.tval  = CVA6Cfg.TvalEn ? CVA6Cfg.XLEN'(orig_instr_i[0]) : '0;
+    end
+  end else begin : gen_no_issue_ex
+    assign issue_ex_o = '0;
+  end
+
   // ID <-> EX registers
 
   for (genvar i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin
@@ -299,8 +307,6 @@ module issue_read_operands
   assign fpu_fmt_o = fpu_fmt_q;
   assign fpu_rm_o = fpu_rm_q;
   assign alu2_valid_o = alu2_valid_q;
-  assign cvxif_valid_o = CVA6Cfg.CvxifEn ? cvxif_valid_q : '0;
-  assign cvxif_off_instr_o = CVA6Cfg.CvxifEn ? cvxif_off_instr_q : '0;
   assign stall_issue_o = stall_raw[0];
 
   assign alu_bypass_o = alu_bypass_q;
@@ -336,7 +342,6 @@ module issue_read_operands
     // Since we can not have two CVXIF instruction on 1st issue port, CVXIF is always ready for the pending instruction.
     if (!flu_ready_i) begin
       fus_busy[0].alu = 1'b1;
-      fus_busy[0].aes = 1'b1;
       fus_busy[0].ctrl_flow = 1'b1;
       fus_busy[0].csr = 1'b1;
       fus_busy[0].mult = 1'b1;
@@ -346,7 +351,6 @@ module issue_read_operands
     // otherwise we will get contentions on the fixed latency bus
     if (|mult_valid_q) begin
       fus_busy[0].alu = 1'b1;
-      fus_busy[0].aes = 1'b1;
       fus_busy[0].ctrl_flow = 1'b1;
       fus_busy[0].csr = 1'b1;
     end
@@ -367,63 +371,64 @@ module issue_read_operands
         fus_busy[0].alu2 = 1'b1;
       end
 
-      fus_busy[1] = fus_busy[0];
+      fus_busy[CVA6Cfg.NrIssuePorts-1] = fus_busy[0];
 
       // Never issue CSR instruction on second issue port.
-      fus_busy[1].csr = 1'b1;
+      fus_busy[CVA6Cfg.NrIssuePorts-1].csr = 1'b1;
       // Never issue CVXIF instruction on second issue port.
-      fus_busy[1].cvxif = 1'b1;
+      fus_busy[CVA6Cfg.NrIssuePorts-1].cvxif = 1'b1;
 
       unique case (issue_instr_i[0].fu)
-        NONE: fus_busy[1].none = 1'b1;
+        NONE: fus_busy[CVA6Cfg.NrIssuePorts-1].none = 1'b1;
         CTRL_FLOW: begin
           if (CVA6Cfg.SpeculativeSb) begin
             // Issue speculative instruction, will be removed on BMISS
-            fus_busy[1].alu = 1'b1;
-            fus_busy[1].ctrl_flow = 1'b1;
-            fus_busy[1].csr = 1'b1;
+            fus_busy[CVA6Cfg.NrIssuePorts-1].alu = 1'b1;
+            fus_busy[CVA6Cfg.NrIssuePorts-1].ctrl_flow = 1'b1;
+            fus_busy[CVA6Cfg.NrIssuePorts-1].csr = 1'b1;
             // The store buffer cannot be partially flushed yet
-            fus_busy[1].store = 1'b1;
+            fus_busy[CVA6Cfg.NrIssuePorts-1].store = 1'b1;
           end else begin
             // There are no branch misses on a JAL
             if (issue_instr_i[0].op == ariane_pkg::ADD) begin
-              fus_busy[1].alu = 1'b1;
-              fus_busy[1].ctrl_flow = 1'b1;
-              fus_busy[1].csr = 1'b1;
+              fus_busy[CVA6Cfg.NrIssuePorts-1].alu = 1'b1;
+              fus_busy[CVA6Cfg.NrIssuePorts-1].ctrl_flow = 1'b1;
+              fus_busy[CVA6Cfg.NrIssuePorts-1].csr = 1'b1;
             end else begin
               // Control hazard
-              fus_busy[1] = '1;
+              fus_busy[CVA6Cfg.NrIssuePorts-1] = '1;
             end
           end
         end
-        ALU: begin
-          if (use_alu2[0]) begin
-            fus_busy[1].alu2 = 1'b1;
+        // AES shares one_cycle_data and the FLU result with the ALU, branch unit and CSR
+        ALU, AES: begin
+          if (issue_instr_i[0].fu == ALU && use_alu2[0]) begin
+            fus_busy[CVA6Cfg.NrIssuePorts-1].alu2 = 1'b1;
           end else begin
-            fus_busy[1].alu = 1'b1;
-            fus_busy[1].ctrl_flow = 1'b1;
-            fus_busy[1].csr = 1'b1;
+            fus_busy[CVA6Cfg.NrIssuePorts-1].alu = 1'b1;
+            fus_busy[CVA6Cfg.NrIssuePorts-1].ctrl_flow = 1'b1;
+            fus_busy[CVA6Cfg.NrIssuePorts-1].csr = 1'b1;
           end
         end
         CSR: begin
           // Control hazard
-          fus_busy[1] = '1;
+          fus_busy[CVA6Cfg.NrIssuePorts-1] = '1;
         end
-        MULT: fus_busy[1].mult = 1'b1;
+        MULT: fus_busy[CVA6Cfg.NrIssuePorts-1].mult = 1'b1;
         FPU, FPU_VEC: begin
-          fus_busy[1].fpu = 1'b1;
-          fus_busy[1].fpu_vec = 1'b1;
-          if (issue_instr_i[1].op inside {[FLD : FSB]}) begin
-            fus_busy[1].load  = 1'b1;
-            fus_busy[1].store = 1'b1;
+          fus_busy[CVA6Cfg.NrIssuePorts-1].fpu = 1'b1;
+          fus_busy[CVA6Cfg.NrIssuePorts-1].fpu_vec = 1'b1;
+          if (issue_instr_i[CVA6Cfg.NrIssuePorts-1].op inside {[FLD : FSB]}) begin
+            fus_busy[CVA6Cfg.NrIssuePorts-1].load  = 1'b1;
+            fus_busy[CVA6Cfg.NrIssuePorts-1].store = 1'b1;
           end
         end
         LOAD, STORE: begin
-          fus_busy[1].load  = 1'b1;
-          fus_busy[1].store = 1'b1;
+          fus_busy[CVA6Cfg.NrIssuePorts-1].load  = 1'b1;
+          fus_busy[CVA6Cfg.NrIssuePorts-1].store = 1'b1;
           if (issue_instr_i[0].op inside {[FLD : FSB]}) begin
-            fus_busy[1].fpu = 1'b1;
-            fus_busy[1].fpu_vec = 1'b1;
+            fus_busy[CVA6Cfg.NrIssuePorts-1].fpu = 1'b1;
+            fus_busy[CVA6Cfg.NrIssuePorts-1].fpu_vec = 1'b1;
           end
         end
         CVXIF: ;
@@ -451,7 +456,8 @@ module issue_read_operands
         LOAD: fu_busy[i] = fus_busy[i].load;
         STORE: fu_busy[i] = fus_busy[i].store;
         CVXIF: fu_busy[i] = fus_busy[i].cvxif;
-        AES: fu_busy[i] = fus_busy[i].aes;
+        // AES uses the same path as the ALU (never the second ALU)
+        AES: fu_busy[i] = fus_busy[i].alu;
         default:
         if (CVA6Cfg.FpPresent) begin
           unique case (issue_instr_i[i].fu)
@@ -612,44 +618,52 @@ module issue_read_operands
       end
 
       if (CVA6Cfg.CvxifEn) begin
-        stall_raw[0] = x_transaction_rejected ? 1'b0 : stall_rs1[0] || stall_rs2[0] || stall_rs3[0];
+        // A completed CV-X-IF issue handshake (accepted or rejected) binds the core to the
+        // instruction: it must be allocated in the scoreboard in this cycle, otherwise the same id
+        // is offered again. The coprocessor only accepts once the registers it reads are valid
+        // (rs_valid); a pending RAW on a register it does not read must not block the allocation.
+        stall_raw[0] = (x_transaction_accepted_o || x_transaction_rejected) ? 1'b0 :
+            (stall_rs1[0] || stall_rs2[0] || stall_rs3[0]);
       end
     end
 
     if (CVA6Cfg.SuperscalarEn) begin
-      if (!issue_instr_i[1].use_zimm && (!CVA6Cfg.FpPresent || (is_rs1_fpr(
-              issue_instr_i[1].op
+      if (!issue_instr_i[CVA6Cfg.NrIssuePorts-1].use_zimm && (!CVA6Cfg.FpPresent || (is_rs1_fpr(
+              issue_instr_i[CVA6Cfg.NrIssuePorts-1].op
           ) == is_rd_fpr(
               issue_instr_i[0].op
-          ))) && issue_instr_i[1].rs1 == issue_instr_i[0].rd && issue_instr_i[1].rs1 != '0) begin
+          ))) && issue_instr_i[CVA6Cfg.NrIssuePorts-1].rs1 == issue_instr_i[0].rd &&
+              issue_instr_i[CVA6Cfg.NrIssuePorts-1].rs1 != '0) begin
         if (is_alu_bypass) begin
           alu_bypass.rs1_from_rd = 1'b1;
         end else begin
-          stall_raw[1] = 1'b1;  // RS1[1] NEEDS RD[0]
+          stall_raw[CVA6Cfg.NrIssuePorts-1] = 1'b1;  // RS1[CVA6Cfg.NrIssuePorts-1] NEEDS RD[0]
         end
       end
 
       if ((!CVA6Cfg.FpPresent || (is_rs2_fpr(
-              issue_instr_i[1].op
+              issue_instr_i[CVA6Cfg.NrIssuePorts-1].op
           ) == is_rd_fpr(
               issue_instr_i[0].op
-          ))) && issue_instr_i[1].rs2 == issue_instr_i[0].rd && issue_instr_i[1].rs2 != '0) begin
+          ))) && issue_instr_i[CVA6Cfg.NrIssuePorts-1].rs2 == issue_instr_i[0].rd &&
+              issue_instr_i[CVA6Cfg.NrIssuePorts-1].rs2 != '0) begin
         if (is_alu_bypass) begin
           alu_bypass.rs2_from_rd = 1'b1;
         end else begin
-          stall_raw[1] = 1'b1;  // RS2[1] NEEDS RD[0]
+          stall_raw[CVA6Cfg.NrIssuePorts-1] = 1'b1;  // RS2[CVA6Cfg.NrIssuePorts-1] NEEDS RD[0]
         end
       end
 
       // Only check clobbered gpr for OFFLOADED instruction
       if ((CVA6Cfg.FpPresent && is_imm_fpr(
-              issue_instr_i[1].op
+              issue_instr_i[CVA6Cfg.NrIssuePorts-1].op
           )) ? is_rd_fpr(
               issue_instr_i[0].op
-          ) && issue_instr_i[0].rd == issue_instr_i[1].result[REG_ADDR_SIZE-1:0] :
-              issue_instr_i[1].op == OFFLOAD && OPERANDS_PER_INSTR == 3 ?
-              issue_instr_i[0].rd == issue_instr_i[1].result[REG_ADDR_SIZE-1:0] : 1'b0) begin
-        stall_raw[1] = 1'b1;
+          ) && issue_instr_i[0].rd == issue_instr_i[CVA6Cfg.NrIssuePorts-1].result[
+              REG_ADDR_SIZE-1:0] : issue_instr_i[CVA6Cfg.NrIssuePorts-1].op == OFFLOAD &&
+              OPERANDS_PER_INSTR == 3 ? issue_instr_i[0].rd ==
+              issue_instr_i[CVA6Cfg.NrIssuePorts-1].result[REG_ADDR_SIZE-1:0] : 1'b0) begin
+        stall_raw[CVA6Cfg.NrIssuePorts-1] = 1'b1;
       end
     end
   end
@@ -811,37 +825,6 @@ module issue_read_operands
     end
   end
 
-  if (CVA6Cfg.CvxifEn) begin
-    always_comb begin
-      cvxif_valid_n = '0;
-      cvxif_off_instr_n = 32'b0;
-      for (int unsigned i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin
-        if (!issue_instr_i[i].ex.valid && issue_instr_valid_i[i] && issue_ack_o[i]) begin
-          case (issue_instr_i[i].fu)
-            CVXIF: begin
-              cvxif_valid_n[i]  = 1'b1;
-              cvxif_off_instr_n = orig_instr_i[i];
-            end
-            default: ;
-          endcase
-        end
-      end
-      if (flush_i) begin
-        cvxif_valid_n = '0;
-        cvxif_off_instr_n = 32'b0;
-      end
-    end
-    always_ff @(posedge clk_i or negedge rst_ni) begin
-      if (!rst_ni) begin
-        cvxif_valid_q <= '0;
-        cvxif_off_instr_q <= 32'b0;
-      end else begin
-        cvxif_valid_q <= cvxif_valid_n;
-        cvxif_off_instr_q <= cvxif_off_instr_n;
-      end
-    end
-  end
-
   // We can issue an instruction if we do not detect that any other instruction is writing the same
   // destination register.
   // We also need to check if there is an unresolved branch in the scoreboard.
@@ -868,7 +851,7 @@ module issue_read_operands
     end
     if (CVA6Cfg.SuperscalarEn) begin
       if (!issue_ack_o[0]) begin
-        issue_ack_o[1] = 1'b0;
+        issue_ack_o[CVA6Cfg.NrIssuePorts-1] = 1'b0;
       end
     end
   end
@@ -954,7 +937,9 @@ module issue_read_operands
     if (CVA6Cfg.SuperscalarEn) begin
       if (!(issue_instr_i[0].fu inside {FPU, FPU_VEC} || issue_instr_i[0].op inside {[FLD:FSB]})) begin
         fp_raddr_pack = {
-          issue_instr_i[1].result[4:0], issue_instr_i[1].rs2[4:0], issue_instr_i[1].rs1[4:0]
+          issue_instr_i[CVA6Cfg.NrIssuePorts-1].result[4:0],
+          issue_instr_i[CVA6Cfg.NrIssuePorts-1].rs2[4:0],
+          issue_instr_i[CVA6Cfg.NrIssuePorts-1].rs1[4:0]
         };
       end
     end
@@ -1031,23 +1016,27 @@ module issue_read_operands
 
   always_comb begin
     pc_n = '0;
-    is_compressed_instr_n = 1'b0;
-    branch_predict_n = {cf_t'(0), {CVA6Cfg.VLEN{1'b0}}};
+    instr_fragsize_m1_n = '0;
+    is_zcmt_n = 1'b0;
+    branch_predict_n = '0;
     if (CVA6Cfg.SuperscalarEn) begin
-      if (issue_instr_i[1].fu == CTRL_FLOW) begin
-        pc_n                  = issue_instr_i[1].pc;
-        is_compressed_instr_n = issue_instr_i[1].is_compressed;
-        branch_predict_n      = issue_instr_i[1].bp;
+      if (issue_instr_i[CVA6Cfg.NrIssuePorts-1].fu == CTRL_FLOW) begin
+        pc_n                = issue_instr_i[CVA6Cfg.NrIssuePorts-1].pc;
+        instr_fragsize_m1_n = issue_instr_i[CVA6Cfg.NrIssuePorts-1].fragsize_m1;
+        branch_predict_n    = issue_instr_i[CVA6Cfg.NrIssuePorts-1].bp;
+        if (CVA6Cfg.RVZCMT) begin
+          // Port 1: NrIssuePorts-1 keeps the select in range when SuperscalarEn=0
+          is_zcmt_n = issue_instr_i[CVA6Cfg.NrIssuePorts-1].is_zcmt;
+        end
       end
     end
     if (issue_instr_i[0].fu == CTRL_FLOW) begin
-      pc_n                  = issue_instr_i[0].pc;
-      is_compressed_instr_n = issue_instr_i[0].is_compressed;
-      branch_predict_n      = issue_instr_i[0].bp;
-    end
-    x_transaction_rejected_n = 1'b0;
-    if (issue_instr_i[0].fu == CVXIF) begin
-      x_transaction_rejected_n = x_transaction_rejected;
+      pc_n                = issue_instr_i[0].pc;
+      instr_fragsize_m1_n = issue_instr_i[0].fragsize_m1;
+      branch_predict_n    = issue_instr_i[0].bp;
+      if (CVA6Cfg.RVZCMT) begin
+        is_zcmt_n = issue_instr_i[0].is_zcmt;
+      end
     end
   end
 
@@ -1060,29 +1049,35 @@ module issue_read_operands
       if (CVA6Cfg.RVH) begin
         tinst_q <= '0;
       end
-      pc_o                     <= '0;
-      is_zcmt_o                <= '0;
-      is_compressed_instr_o    <= 1'b0;
-      branch_predict_o         <= {cf_t'(0), {CVA6Cfg.VLEN{1'b0}}};
-      x_transaction_rejected_o <= 1'b0;
-      alu_bypass_q             <= '0;
+      pc_o                <= '0;
+      is_zcmt_o           <= '0;
+      instr_fragsize_m1_o <= '0;
+      branch_predict_o    <= '0;
+      alu_bypass_q        <= '0;
     end else begin
       fu_data_q <= fu_data_n;
       alu_bypass_q <= alu_bypass_n;
       pc_o <= pc_n;
-      is_compressed_instr_o <= is_compressed_instr_n;
+      instr_fragsize_m1_o <= instr_fragsize_m1_n;
+      is_zcmt_o <= is_zcmt_n;
       branch_predict_o <= branch_predict_n;
       if (CVA6Cfg.ZKN) begin
-        orig_instr_aes_bits <= {orig_instr_i[0][31:30], orig_instr_i[0][23:20]};
+        if (CVA6Cfg.SuperscalarEn) begin
+          if (issue_instr_i[CVA6Cfg.NrIssuePorts-1].fu == AES && issue_instr_i[0].fu != AES) begin
+            orig_instr_aes_bits <= {
+              orig_instr_i[CVA6Cfg.NrIssuePorts-1][31:30],
+              orig_instr_i[CVA6Cfg.NrIssuePorts-1][23:20]
+            };
+          end else begin
+            orig_instr_aes_bits <= {orig_instr_i[0][31:30], orig_instr_i[0][23:20]};
+          end
+        end else begin
+          orig_instr_aes_bits <= {orig_instr_i[0][31:30], orig_instr_i[0][23:20]};
+        end
       end
       if (CVA6Cfg.RVH) begin
         tinst_q <= tinst_n;
       end
-      if (issue_instr_i[0].fu == CTRL_FLOW) begin
-        if (CVA6Cfg.RVZCMT) is_zcmt_o <= issue_instr_i[0].is_zcmt;
-        else is_zcmt_o <= '0;
-      end
-      x_transaction_rejected_o <= x_transaction_rejected_n;
     end
   end
 
@@ -1101,6 +1096,14 @@ module issue_read_operands
         fu_data_q[i].operand_b
     )))
     else `ASSERT_WARNING("Got unknown value in one of the operands");
+  end
+
+  // A completed CV-X-IF issue handshake must allocate the instruction in the scoreboard, otherwise
+  // the same id is offered again while still in flight (CV-X-IF v1.0.0: in-flight ids are unique).
+  if (CVA6Cfg.CvxifEn) begin : gen_assert_cvxif_issue_ack
+    assert property (@(posedge clk_i) disable iff (!rst_ni)
+        (x_transaction_accepted_o || x_transaction_rejected) |-> issue_ack_o[0])
+    else `ASSERT_ERROR("CV-X-IF issue handshake completed without issue acknowledge");
   end
   //pragma translate_on
 

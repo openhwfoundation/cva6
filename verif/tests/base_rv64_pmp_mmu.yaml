@@ -35,3 +35,9 @@ testlist:
     path_var: TESTS_PATH
     gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -I<path_var>/custom/env"
     asm_tests: <path_var>/custom/sv39/vm_pte_bus_error.S
+
+  - test: vm_tlb_multihit
+    iterations: 1
+    path_var: TESTS_PATH
+    gcc_opts: "-static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles -I<path_var>/custom/env"
+    asm_tests: <path_var>/custom/sv39/vm_tlb_multihit.S

@@ -8,6 +8,10 @@
 // Authors: Yannick Casamatta
 // Date: June, 2025
 // Description: CVA6 Interface adapter YPB to OBI
+//
+// Each YPB port becomes an OBI bus. The obi_fetch_flush sideband, outside
+// OBI, tells the slave which fetches the frontend gives up: it may answer
+// them at once with dummy data, or ignore it.
 
 `include "obi/typedef.svh"
 `include "utils_macros.svh"
@@ -170,6 +174,9 @@ module cva6_obi_adapter_subsystem
   assign noc_req_o.obi_load_req = obi_load_req;
   assign noc_req_o.obi_mmu_ptw_req = obi_mmu_ptw_req;
   assign noc_req_o.obi_zcmt_req = obi_zcmt_req;
+  // Fetches given up by the frontend
+  assign noc_req_o.obi_fetch_flush.inflight = ypb_fetch_req_i.flush_inflight;
+  assign noc_req_o.obi_fetch_flush.presented = ypb_fetch_req_i.flush_presented;
 
   assign obi_fetch_req.req = ypb_fetch_req_i.preq;
   assign obi_fetch_req.reqpar = !ypb_fetch_req_i.preq;
@@ -335,7 +342,21 @@ module cva6_obi_adapter_subsystem
 
   assign ypb_amo_rsp_o.pgnt = obi_amo_rsp.gnt;
   assign ypb_amo_rsp_o.rvalid = obi_amo_rsp.rvalid;
-  assign ypb_amo_rsp_o.rdata = obi_amo_rsp.r.rdata;
+  // OBI signals the result of an SC with exokay only (R-13.2), rdata being
+  // undefined for a write. YPB returns the SC status like the old value of
+  // an AMO, on the byte lanes of be: 0 on success, 1 on failure, put in
+  // every word so that it does not depend on the address. One AMO is in
+  // flight at a time: its kind is taken at the address phase handshake.
+  logic amo_is_sc_q;
+  always_ff @(posedge clk_i or negedge rst_ni) begin : amo_sc_ff
+    if (!rst_ni) begin
+      amo_is_sc_q <= 1'b0;
+    end else if (obi_amo_req.req && obi_amo_rsp.gnt) begin
+      amo_is_sc_q <= (ypb_amo_req_i.atop == ariane_pkg::AMO_SC);
+    end
+  end
+  assign ypb_amo_rsp_o.rdata = amo_is_sc_q ?
+      {CVA6Cfg.XLEN / 32{32'(!obi_amo_rsp.r.r_optional.exokay)}} : obi_amo_rsp.r.rdata;
   assign ypb_amo_rsp_o.rid = $bits(ypb_amo_rsp_o.rid)'(obi_amo_rsp.r.rid);
   assign ypb_amo_rsp_o.err = obi_amo_rsp.r.err;
   assign ypb_amo_rsp_o.vgnt = '1;

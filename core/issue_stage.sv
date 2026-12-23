@@ -63,8 +63,8 @@ module issue_stage
     output logic [CVA6Cfg.VLEN-1:0] pc_o,
     // Is zcmt instruction - EX_STAGE
     output logic is_zcmt_o,
-    // Is compressed instruction - EX_STAGE
-    output logic is_compressed_instr_o,
+    // Size of the instruction in memory, in fragments minus one - EX_STAGE
+    output logic [CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] instr_fragsize_m1_o,
     // Transformed trap instruction - EX_STAGE
     output logic [CVA6Cfg.NrIssuePorts-1:0][31:0] tinst_o,
     // Fixed Latency Unit is ready - EX_STAGE
@@ -99,12 +99,6 @@ module issue_stage
     output logic [CVA6Cfg.NrIssuePorts-1:0] alu2_valid_o,
     // CSR is valid - EX_STAGE
     output logic [CVA6Cfg.NrIssuePorts-1:0] csr_valid_o,
-    // CVXIF FU is valid - EX_STAGE
-    output logic [CVA6Cfg.NrIssuePorts-1:0] xfu_valid_o,
-    // CVXIF is FU ready - EX_STAGE
-    input logic xfu_ready_i,
-    // CVXIF offloader instruction value - EX_STAGE
-    output logic [31:0] x_off_instr_o,
     // CVA6 Hart ID - SUBSYSTEM
     input logic [CVA6Cfg.XLEN-1:0] hart_id_i,
     // CVXIF Issue interface - EX_STAGE
@@ -125,8 +119,6 @@ module issue_stage
     output logic x_commit_valid_o,
     // CVXIF Commit interface - EX_STAGE
     output x_commit_t x_commit_o,
-    // CVXIF Transaction rejected -> instruction is illegal - EX_STAGE
-    output logic x_transaction_rejected_o,
     // Transaction ID - EX_STAGE
     input logic [CVA6Cfg.NrWbPorts-1:0][CVA6Cfg.TRANS_ID_BITS-1:0] trans_id_i,
     // Result from branch unit - EX_STAGE
@@ -189,6 +181,7 @@ module issue_stage
   logic              [CVA6Cfg.NrIssuePorts-1:0]       issue_ack_iro_sb;
 
   logic x_transaction_accepted_iro_sb, x_issue_writeback_iro_sb;
+  exception_t issue_ex_iro_sb;
   logic [CVA6Cfg.TRANS_ID_BITS-1:0] x_id_iro_sb;
 
   // ---------------------------------------------------------
@@ -211,6 +204,7 @@ module issue_stage
       .x_transaction_accepted_i(x_transaction_accepted_iro_sb),
       .x_issue_writeback_i     (x_issue_writeback_iro_sb),
       .x_id_i                  (x_id_iro_sb),
+      .issue_ex_i              (issue_ex_iro_sb),
       .commit_instr_o,
       .commit_drop_o,
       .commit_ack_i,
@@ -240,6 +234,7 @@ module issue_stage
   issue_read_operands #(
       .CVA6Cfg            (CVA6Cfg),
       .branchpredict_sbe_t(branchpredict_sbe_t),
+      .exception_t        (exception_t),
       .fu_data_t          (fu_data_t),
       .scoreboard_entry_t (scoreboard_entry_t),
       .rs3_len_t          (rs3_len_t),
@@ -266,7 +261,7 @@ module issue_stage
       .rs2_forwarding_o        (rs2_forwarding_o),
       .pc_o,
       .is_zcmt_o,
-      .is_compressed_instr_o,
+      .instr_fragsize_m1_o,
       .flu_ready_i             (flu_ready_i),
       .alu_valid_o             (alu_valid_o),
       .aes_valid_o             (aes_valid_o),
@@ -283,9 +278,6 @@ module issue_stage
       .fpu_rm_o,
       .alu2_valid_o,
       .csr_valid_o,
-      .cvxif_valid_o           (xfu_valid_o),
-      .cvxif_ready_i           (xfu_ready_i),
-      .cvxif_off_instr_o       (x_off_instr_o),
       .hart_id_i               (hart_id_i),
       .x_issue_ready_i         (x_issue_ready_i),
       .x_issue_resp_i          (x_issue_resp_i),
@@ -296,8 +288,8 @@ module issue_stage
       .x_register_o            (x_register_o),
       .x_commit_valid_o        (x_commit_valid_o),
       .x_commit_o              (x_commit_o),
+      .issue_ex_o              (issue_ex_iro_sb),
       .x_transaction_accepted_o(x_transaction_accepted_iro_sb),
-      .x_transaction_rejected_o(x_transaction_rejected_o),
       .x_issue_writeback_o     (x_issue_writeback_iro_sb),
       .x_id_o                  (x_id_iro_sb),
       .waddr_i,

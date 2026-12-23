@@ -337,7 +337,8 @@ module cva6_tlb
       end
 
       if (tags_q[i].is_napot_64k && CVA6Cfg.SvnapotEn) begin
-        temp_stored_vpn = CVA6Cfg.VpnLen'(tags_q[i].vpn[CVA6Cfg.PtLevels-1:0]);  // VPN2..VPN0
+        // VPN2..VPN0, and with RVH the extra VA bits held in the low bits of vpn[3]
+        temp_stored_vpn = CVA6Cfg.VpnLen'(tags_q[i].vpn);
         // Mask the lower 4 bits of the VPN (addr[15:12]) for comparison
         flush_vpn_masked = vaddr_to_be_flushed_i[CVA6Cfg.VpnLen+11:12] & ~'hF;
         stored_vpn_masked = temp_stored_vpn & ~'hF;
@@ -546,11 +547,15 @@ module cva6_tlb
     return count;
   endfunction
 
-  assert property (@(posedge clk_i) (countSetBits(lu_hit) <= 1))
-  else begin
-    $error("More then one hit in TLB!");
-    $stop();
-  end
+  // Several entries can match a translated lookup: an entry of a page later
+  // mapped by a superpage, or made global, stays valid until SFENCE.VMA. The
+  // privileged spec allows either translation. The highest-index matching entry
+  // is used. With both stages off, a lookup ignores the ASID and its result is
+  // not used.
+  assert property (@(posedge clk_i) !(lu_access_i && (s_st_enbl_i || g_st_enbl_i)) || (countSetBits(
+      lu_hit
+  ) <= 1))
+  else $warning("More than one hit in TLB");
   assert property (@(posedge clk_i) (countSetBits(replace_en) <= 1))
   else begin
     $error("More then one TLB entry selected for next replace!");

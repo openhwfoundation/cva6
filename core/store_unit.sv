@@ -84,6 +84,8 @@ module store_unit
     output ypb_amo_req_t ypb_amo_req_o,
     // AMO response - DCACHE
     input ypb_amo_rsp_t ypb_amo_rsp_i,
+    // AMO response, rdata as written to rd - COMMIT_STAGE
+    output ypb_amo_rsp_t amo_rsp_o,
     //Trigger module
     input logic sdtrig_store_stall_i,
     input logic [CVA6Cfg.XLEN-1:0] sdtrig_store_action_i
@@ -271,9 +273,8 @@ module store_unit
   // re-align the write data to comply with the address offset
   always_comb begin
     st_be_n = lsu_ctrl_i.be;
-    // don't shift the data if we are going to perform an AMO as we still need to operate on this data
-    st_data_n = ((CVA6Cfg.RVA && instr_is_amo) ? endian_data[CVA6Cfg.XLEN-1:0] :
-                 data_align(lsu_ctrl_i.vaddr[2:0], {{64 - CVA6Cfg.XLEN{1'b0}}, endian_data}));
+    // AMOs included: their operand goes out on the byte lanes of be, like store data
+    st_data_n = data_align(lsu_ctrl_i.vaddr[2:0], {{64 - CVA6Cfg.XLEN{1'b0}}, endian_data});
     st_data_size_n = extract_transfer_size(lsu_ctrl_i.operation);
     // save AMO op for next cycle
     if (CVA6Cfg.RVA) begin
@@ -367,12 +368,14 @@ module store_unit
         .data_size_i       (st_data_size),
         .ypb_amo_req_o     (ypb_amo_req_o),
         .ypb_amo_rsp_i     (ypb_amo_rsp_i),
+        .amo_rsp_o         (amo_rsp_o),
         .amo_valid_commit_i(amo_valid_commit_i),
         .no_st_pending_i   (no_st_pending_o)
     );
   end else begin
     assign amo_buffer_ready = '1;
     assign ypb_amo_req_o    = '0;
+    assign amo_rsp_o        = '0;
   end
 
   // ---------------

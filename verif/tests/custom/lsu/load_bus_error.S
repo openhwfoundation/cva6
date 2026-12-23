@@ -8,12 +8,17 @@
 # ------------------------------------------------------------------------------
 #   load_bus_error.S
 #
-#   A load whose response carries an error raises a HARDWARE_ERROR exception
-#   (cause 19), with mepc at the load. The testbench answers the load from
-#   load_err_word with the error bit set, once.
+#   A load whose response carries an error raises a load access fault
+#   (cause 5), with mepc at the load. The testbench answers the load from
+#   load_err_word with the error bit set, once: an OBI bus error, not
+#   corrupted data, so it is an access fault and not a HARDWARE_ERROR
+#   (cause 19), which the privileged spec defines for corrupted or
+#   uncorrectable data. The OBI targets have no data-cache ECC, so the
+#   load unit reports every errored load response as cause 5.
 #
 #   A misaligned load issued right after it must keep its own cause
-#   (LOAD_ADDR_MISALIGNED, 4) and not take the hardware error.
+#   (LOAD_ADDR_MISALIGNED, 4) and not take the access fault of the errored
+#   load.
 #
 #   Requires the OBI testbench, which provides the error response.
 # ------------------------------------------------------------------------------
@@ -29,8 +34,6 @@
 #define SREG sw
 #define REGB 4
 #endif
-
-#define CAUSE_HW_ERROR 19
 
     .text
     .option norvc
@@ -53,7 +56,7 @@ mis_load:
     li    t2, 2
     bne   t1, t2, fail
     LREG  t1, 1*REGB(t0)
-    li    t2, CAUSE_HW_ERROR
+    li    t2, CAUSE_LOAD_ACCESS
     bne   t1, t2, fail
     LREG  t1, 2*REGB(t0)
     la    t2, err_load

@@ -410,6 +410,21 @@ def read_config_or_exit_rtl_cfg(target, report, repo_dir=None):
     return config
 
 
+def read_config_or_exit_rtl_param(target, name, report, repo_dir=None):
+    """
+    Return one resolved parameter of `config/target/<target>/rtl_cfg_pkg.sv`.
+
+    For a recipe that needs a given parameter (`XLEN`) rather than the whole
+    configuration. A parameter missing from the package stops the recipe
+    like a missing file: the value it would have carried is unknown.
+    """
+    config = read_config_or_exit_rtl_cfg(target, report, repo_dir)
+    if name not in config:
+        path = target_dir(target, repo_dir) / "rtl_cfg_pkg.sv"
+        report.error_exit(f"No '{name}' parameter in {path}", env=True)
+    return config[name]
+
+
 def read_config_or_exit_doc(target, report):
     """
     Return the documentation header fields of `config/target/<target>/doc.yml`.

@@ -26,7 +26,12 @@ from flows.utils.recipe_report import RecipeReport
 from flows.utils.run_cmd import run_cmd
 from flows.utils.target_config import spike_core_name
 from flows.utils.rvfi_timing import extract_rvfi_timing, benchmark_window
-from flows.utils.tandem import check_tandem_verdict, spike_broken_extensions
+from flows.utils.tandem import (
+    check_spike_key,
+    check_tandem_verdict,
+    spike_broken_extensions,
+    spike_extensions,
+)
 from flows.utils.autocompletion import (
     CompMode,
     TraceMode,
@@ -214,6 +219,7 @@ def questa_uvm_run(
             report=report,
             manifest_dir=elab_dir,
         )
+        check_spike_key(repo_dir, report)
 
     report.success("Prerequisites OK")
 
@@ -573,6 +579,10 @@ def questa_uvm_run(
 
         spike_dasm_cmd = [str(spike_dasm)]
         spike_dasm_cmd += [f"--isa={isa}"]
+        # The custom extensions add the disassembly of their instructions
+        spike_dasm_cmd += [
+            f"--extension={e}" for e in spike_extensions(spike_param_file, report)
+        ]
 
         with trace_rvfi_file.open("rb") as f:
             run_cmd(

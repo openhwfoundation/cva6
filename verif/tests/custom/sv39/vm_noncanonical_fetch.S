@@ -6,8 +6,8 @@
 # of the access type: INSTR_PAGE_FAULT (12) for a fetch, LOAD_PAGE_FAULT
 # (13) for a load, STORE_PAGE_FAULT (15) for a store.
 #
-# The code runs in S-mode from a 1 GiB identity gigapage. It jumps to a
-# non-canonical address, then loads from it and stores to it. The trap
+# The code runs in S-mode from a 1 GiB identity gigapage. It jumps to
+# non-canonical addresses, then checks data accesses. The trap
 # handler checks mcause and mepc of each trap and resumes at the next step.
 # A failure writes 3 to tohost.
 #=======================================================================
@@ -20,15 +20,31 @@
 # gigapage, so the page walk succeeds and only the canonical check faults.
 #define NONCANON_VA 0x0000008080000000
 
+# The low 39 bits select l2[4], whose PTE is protected by PMP.
+#define DENIED_VA 0x0000000100000000
+
+.macro try_fetch addr, cause
+    li   s4, \addr
+    li   s5, \cause
+    la   s3, 1f
+    jr   s4
+1:
+.endm
+
 .text
 .global _start
 .option norvc
 
 _start:
-    # all memory accessible from S-mode
-    li   t2, -1
+    # Deny reads of l2[4..7] and allow the rest of memory, including l2[2].
+    la   t2, pgtb_l2
+    addi t2, t2, (4*8)
+    srli t2, t2, 2
+    ori  t2, t2, 3
     csrw pmpaddr0, t2
-    li   t2, 0x0F
+    li   t2, -1
+    csrw pmpaddr1, t2
+    li   t2, ((PMP_NAPOT | PMP_X | PMP_W | PMP_R) << 8) | PMP_NAPOT
     csrw pmpcfg0, t2
     la   t1, trap_handler
     csrw mtvec, t1
@@ -40,6 +56,7 @@ _start:
     ori  t0, t0, PTE_LEAF_RWX
     la   t1, pgtb_l2
     sd   t0, (2*8)(t1)
+    sd   t0, (4*8)(t1)
 
     # satp: Sv39, root pgtb_l2
     la   t0, pgtb_l2
@@ -60,12 +77,15 @@ _start:
     mret
 
 vm_en:
-    # 1. fetch from a non-canonical address
+    # A canonical fetch confirms that PMP blocks this page walk.
+    # Changing only the high bits must give a page fault before the walk.
     li   s2, 1
-    li   t1, NONCANON_VA
-    la   s3, after_fetch
-    jr   t1
-after_fetch:
+    try_fetch DENIED_VA, CAUSE_FETCH_ACCESS
+    try_fetch 0x0000008100000000, CAUSE_FETCH_PAGE_FAULT
+    try_fetch 0x8000000100000000, CAUSE_FETCH_PAGE_FAULT
+    try_fetch 0xffffff8100000000, CAUSE_FETCH_PAGE_FAULT
+    try_fetch NONCANON_VA, CAUSE_FETCH_PAGE_FAULT
+
     # 2. load from a non-canonical address
     li   s2, 2
     li   t1, NONCANON_VA
@@ -80,7 +100,7 @@ fault_store:
     li   s2, 4
     ecall
 
-    # s2 = step, s3 = resume address of step 1
+    # s2 = step, s3 = resume address, s4 = fetch address, s5 = expected cause
 trap_handler:
     csrr t0, mcause
     csrr t1, mepc
@@ -95,10 +115,8 @@ trap_handler:
     j    trap_bad
 
 check_fetch:
-    li   t2, CAUSE_FETCH_PAGE_FAULT
-    bne  t0, t2, trap_bad
-    li   t2, NONCANON_VA
-    bne  t1, t2, trap_bad
+    bne  t0, s5, trap_bad
+    bne  t1, s4, trap_bad
     csrw mepc, s3
     mret
 

@@ -101,8 +101,8 @@ module mult
       if (CVA6Cfg.IS_XLEN64 && (fu_data_i.operation == DIVW || fu_data_i.operation == DIVUW || fu_data_i.operation == REMW || fu_data_i.operation == REMUW)) begin
         // yes so check if we should sign extend this is only done for a signed operation
         if (div_signed) begin
-          operand_a = sext32to64(fu_data_i.operand_a[31:0]);
-          operand_b = sext32to64(fu_data_i.operand_b[31:0]);
+          operand_a = $signed(fu_data_i.operand_a[31:0]);
+          operand_b = $signed(fu_data_i.operand_b[31:0]);
         end else begin
           operand_a = fu_data_i.operand_a[31:0];
           operand_b = fu_data_i.operand_b[31:0];
@@ -143,7 +143,9 @@ module mult
 
   // Result multiplexer
   // if it was a signed word operation the bit will be set and the result will be sign extended accordingly
-  assign div_result = (CVA6Cfg.IS_XLEN64 && word_op_q) ? sext32to64(result) : result;
+  assign div_result = (CVA6Cfg.IS_XLEN64 && word_op_q) ? CVA6Cfg.XLEN'($signed(
+      result[31:0]
+  )) : result;
 
   // ---------------------
   // Registers

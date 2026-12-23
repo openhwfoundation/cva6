@@ -25,6 +25,8 @@ as when tandem is disabled. The report records `tandem_mismatch` in its
 context so the HTML report can single out this kind of PASS.
 """
 
+import subprocess
+
 import yaml
 
 # ISA features known to be incompatible with the Spike version we
@@ -79,6 +81,81 @@ def _spike_isa(spike_param_file, report):
     except (OSError, yaml.YAMLError, KeyError, TypeError) as e:
         report.warning(f"Cannot read the ISA from {spike_param_file}: {e}")
         return ""
+
+
+def spike_extensions(spike_param_file, report):
+    """
+    Spike custom extensions of the target, read from its spike.yaml.
+
+    `spike_param_tree.core_configs[*].extensions` is a comma-separated
+    string (`cv32a60x,cvxif`): the names are returned in file order,
+    without duplicates. Optional: a missing file or key yields [], only
+    an unreadable file is warned about.
+
+    Given as `--extension=<e>` to spike-dasm, they make it add the
+    disassembly of the custom instructions (get_disasms()). spike-dasm
+    keeps only its last `--extension` and exits on a name not registered
+    in libcustomext; the spike.yaml files list the extension with
+    instructions (`cvxif`) last.
+    """
+    try:
+        with spike_param_file.open("r", encoding="utf-8") as f:
+            data = yaml.safe_load(f)
+        core_configs = data["spike_param_tree"].get("core_configs") or []
+    except FileNotFoundError:
+        return []
+    except (OSError, yaml.YAMLError, KeyError, TypeError, AttributeError) as e:
+        report.warning(f"Cannot read the Spike extensions from {spike_param_file}: {e}")
+        return []
+    extensions = []
+    for core in core_configs:
+        if not isinstance(core, dict):
+            continue
+        for name in str(core.get("extensions") or "").split(","):
+            name = name.strip()
+            if name and name not in extensions:
+                extensions.append(name)
+    return extensions
+
+
+def check_spike_key(repo_dir, report):
+    """
+    Warn when tools/spike was not built for this checkout.
+
+    verif/regress/spike-key.sh gives the key of the Spike this checkout
+    needs (core-v-verif commit and Spike patches); install-spike.sh
+    records the key it built in tools/spike/spike_key (the symlink to a
+    shared build is followed). A missing or different key is only a
+    warning: the Spike may still be fine, but tandem mismatches may then
+    come from a Spike lacking a patch. Never raises.
+    """
+    try:
+        result = subprocess.run(
+            [str(repo_dir / "verif" / "regress" / "spike-key.sh")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as e:
+        report.warning(f"Cannot compute the Spike key: {e}")
+        return
+    needed = result.stdout.strip()
+    if result.returncode != 0 or not needed:
+        report.warning(f"Cannot compute the Spike key: {result.stderr.strip()}")
+        return
+    try:
+        key_file = (repo_dir / "tools" / "spike" / "spike_key").resolve()
+        built = key_file.read_text(encoding="utf-8").strip() or "unknown"
+    except OSError:
+        built = "unknown"
+    if built != needed:
+        report.warning(
+            f"tools/spike was built for {built}, this checkout needs {needed}: "
+            f"link $SPIKE_PATH/{needed}/spike or build it with "
+            f"SPIKE_INSTALL_DIR=$SPIKE_PATH/{needed}/spike verif/regress/install-spike.sh"
+        )
+    else:
+        report.success(f"tools/spike built for {needed}")
 
 
 def _to_int(value):

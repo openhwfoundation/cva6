@@ -8,6 +8,5 @@ slang:
 verilator:
   warning:
     ASCRANGE: 101
-    SELRANGE: 56
     WIDTHEXPAND: 204
     WIDTHTRUNC: 80

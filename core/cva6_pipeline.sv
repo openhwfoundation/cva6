@@ -15,6 +15,7 @@
 `include "ypb_types.svh"
 `include "rvfi_types.svh"
 `include "cvxif_types.svh"
+`include "bp_types.svh"
 
 module cva6_pipeline
   import ariane_pkg::*;
@@ -56,7 +57,6 @@ module cva6_pipeline
 
     // DCLS
     parameter type regfile_inputs_t = logic,
-    parameter type bht_inputs_t = logic,
     parameter type dcls_common_modules_ctrl_t = logic,
     parameter type dcls_common_modules_data_t = logic
 
@@ -181,25 +181,26 @@ module cva6_pipeline
   };
 
   localparam type fetch_arsp_t = struct packed {
-    exception_t              fetch_exception;  // exception occurred during fetch
-    logic                    fetch_valid;      // address translation valid
-    logic [CVA6Cfg.PLEN-1:0] fetch_paddr;      // physical address in
+    exception_t              fetch_exception;   // exception occurred during fetch
+    logic                    fetch_valid;       // address translation valid
+    logic [CVA6Cfg.PLEN-1:0] fetch_paddr;       // physical address in
+    // The translation will be valid in the next cycle: the ITLB is filled
+    // in this one, the same request presented again hits
+    logic                    fetch_valid_next;
   };
 
   // branchpredict scoreboard entry
   // this is the struct which we will inject into the pipeline to guide the various
   // units towards the correct branch decision and resolve
-  localparam type branchpredict_sbe_t = struct packed {
-    logic                    valid;            // valid control flow prediction
-    cf_t                     cf;               // type of control flow prediction
-    logic [CVA6Cfg.VLEN-1:0] predict_address;  // target address at which to jump, or not
-  };
+  localparam type branchpredict_sbe_t = `BRANCHPREDICT_SBE_T(CVA6Cfg);
 
   // IF/ID Stage
   // store the decompressed instruction
   localparam type fetch_entry_t = struct packed {
     logic [CVA6Cfg.VLEN-1:0] address;  // the address of the instructions from below
-    logic [31:0] instruction;  // instruction word
+    logic [CVA6Cfg.MAX_INSTR_WIDTH-1:0] instruction;  // instruction word
+    // size of the instruction in memory, in fragments minus one
+    logic [CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] fragsize_m1;
     branchpredict_sbe_t     branch_predict; // this field contains branch prediction information regarding the forward branch path
     exception_t             ex;             // this field contains exceptions which might have happened earlier, e.g.: fetch exceptions
   };
@@ -230,8 +231,10 @@ module cva6_pipeline
     logic use_pc;  // set if we need to use the PC as operand a, PC from exception
     exception_t ex;  // exception has occurred
     branchpredict_sbe_t bp;  // branch predict scoreboard data structure
-    logic                     is_compressed; // signals a compressed instructions, we need this information at the commit stage if
-                                             // we want jump accordingly e.g.: +4, +2
+    logic is_compressed;  // decoded from a compressed instruction (tval, tinst, RVFI)
+    // size of the instruction in memory, in fragments minus one: gives the
+    // address of the next instruction, whatever the decoders made of it
+    logic [CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] fragsize_m1;
     logic is_macro_instr;  // is an instruction executed as predefined sequence of instructions called macro definition
     logic is_last_macro_instr;  // is last decoded 32bit instruction of macro definition
     logic is_double_rd_macro_instr;  // is double move decoded 32bit instruction of macro definition
@@ -248,14 +251,13 @@ module cva6_pipeline
   // this is the struct we get back from ex stage and we will use it to update
   // all the necessary data structures
   // bp_resolve_t
-  localparam type bp_resolve_t = struct packed {
-    logic                    valid;           // prediction with all its values is valid
-    logic [CVA6Cfg.VLEN-1:0] pc;              // PC of predict or mis-predict
-    logic [CVA6Cfg.VLEN-1:0] target_address;  // target address at which to jump, or not
-    logic                    is_mispredict;   // set if this was a mis-predict
-    logic                    is_taken;        // branch is taken
-    cf_t                     cf_type;         // Type of control flow change
-  };
+  localparam type bp_resolve_t = `BP_RESOLVE_T(CVA6Cfg);
+
+  // Inputs and outputs of the prediction of the frontend; the same types
+  // are built in cva6_top for the prediction common to the two cores of a
+  // DCLS (DclsCommonBP)
+  localparam type bp_inputs_t = `BP_INPUTS_T(CVA6Cfg, bp_resolve_t);
+  localparam type bp_outputs_t = `BP_OUTPUTS_T(CVA6Cfg, branchpredict_sbe_t);
 
   // All information needed to determine whether we need to associate an interrupt
   // with the corresponding instruction or not.
@@ -362,7 +364,7 @@ module cva6_pipeline
   alu_bypass_t alu_bypass_id_ex;
   logic [CVA6Cfg.VLEN-1:0] pc_id_ex;
   logic zcmt_id_ex;
-  logic is_compressed_instr_id_ex;
+  logic [CVA6Cfg.INSTR_FRAGSIZE_BITS-1:0] instr_fragsize_m1_id_ex;
   logic [CVA6Cfg.NrIssuePorts-1:0][31:0] tinst_ex;
   // fixed latency units
   logic flu_ready_ex_id;
@@ -416,10 +418,6 @@ module cva6_pipeline
   exception_t x_exception_ex_id;
   logic x_we_ex_id;
   logic [4:0] x_rd_ex_id;
-  logic [CVA6Cfg.NrIssuePorts-1:0] x_issue_valid_id_ex;
-  logic x_issue_ready_ex_id;
-  logic [31:0] x_off_instr_id_ex;
-  logic x_transaction_rejected;
   // --------------
   // EX <-> COMMIT
   // --------------
@@ -434,6 +432,8 @@ module cva6_pipeline
   logic no_st_pending_commit;
   logic shared_tlb_flush_busy_ex;
   logic amo_valid_commit;
+  // AMO response with rdata aligned and sign-extended for rd
+  ypb_amo_rsp_t amo_rsp_ex_commit;
   // --------------
   // ID <-> COMMIT
   // --------------
@@ -581,51 +581,64 @@ CVA6Cfg.NrCommitPorts
   // --------------
   // Frontend
   // --------------
-  bht_inputs_t bht_to_common;
-  bht_prediction_t [CVA6Cfg.INSTR_PER_FETCH-1:0] bht_from_common;
+  // With DclsCommonBP the prediction of the frontend is the one common to
+  // the two cores of the DCLS
+  bp_inputs_t bp_to_common;
+  bp_outputs_t bp_from_common;
 
   frontend #(
       .CVA6Cfg(CVA6Cfg),
+      .exception_t(exception_t),
+      .branchpredict_sbe_t(branchpredict_sbe_t),
       .bp_resolve_t(bp_resolve_t),
       .fetch_entry_t(fetch_entry_t),
       .fetch_areq_t(fetch_areq_t),
       .fetch_arsp_t(fetch_arsp_t),
       .ypb_fetch_req_t(ypb_fetch_req_t),
       .ypb_fetch_rsp_t(ypb_fetch_rsp_t),
-      .bht_inputs_t(bht_inputs_t)
+      .bp_inputs_t(bp_inputs_t),
+      .bp_outputs_t(bp_outputs_t)
   ) i_frontend (
       .clk_i,
       .rst_ni,
-      .boot_addr_i           (boot_addr_i[CVA6Cfg.VLEN-1:0]),
-      .flush_bp_i            ((CVA6Cfg.RVU || CVA6Cfg.RVS) ? flush_ctrl_bp : 1'b0),
-      .flush_i               (flush_ctrl_if),
-      .halt_i                (halt_ctrl),
-      .halt_frontend_i       (halt_frontend_ctrl),
-      .set_pc_commit_i       (set_pc_ctrl_pcgen),
-      .pc_commit_i           (pc_commit),
-      .ex_valid_i            (ex_commit.valid),
-      .resolved_branch_i     (resolved_branch),
-      .eret_i                (eret),
-      .epc_i                 (epc_commit_pcgen),
-      .trap_vector_base_i    (trap_vector_base_commit_pcgen),
-      .set_debug_pc_i        (set_debug_pc),
-      .debug_mode_i          (debug_mode),
-      .areq_o                (fetch_areq_frontend_ex),
-      .arsp_i                (fetch_arsp_ex_frontend),
-      .ypb_fetch_req_o       (ypb_fetch_req_o),
-      .ypb_fetch_rsp_i       (ypb_fetch_rsp_i),
-      .fetch_entry_o         (fetch_entry_if_id),
-      .fetch_entry_valid_o   (fetch_valid_if_id),
-      .fetch_entry_ready_i   (fetch_ready_id_if),
-      .dcls_common_bht_data_i(bht_from_common),
-      .dcls_common_bht_ctrl_o(bht_to_common)
+      .boot_addr_i        (boot_addr_i[CVA6Cfg.VLEN-1:0]),
+      .flush_bp_i         ((CVA6Cfg.RVU || CVA6Cfg.RVS) ? flush_ctrl_bp : 1'b0),
+      .flush_i            (flush_ctrl_if),
+      .halt_i             (halt_ctrl),
+      .halt_frontend_i    (halt_frontend_ctrl),
+      .set_pc_commit_i    (set_pc_ctrl_pcgen),
+      .pc_commit_i        (pc_commit),
+      .ex_valid_i         (ex_commit.valid),
+      .resolved_branch_i  (resolved_branch),
+      .eret_i             (eret),
+      .epc_i              (epc_commit_pcgen),
+      .trap_vector_base_i (trap_vector_base_commit_pcgen),
+      .set_debug_pc_i     (set_debug_pc),
+      .debug_mode_i       (debug_mode),
+      .priv_lvl_i         (priv_lvl),
+      .v_i                (v),
+      .pmpcfg_i           (pmpcfg),
+      .pmpaddr_i          (pmpaddr),
+      .areq_o             (fetch_areq_frontend_ex),
+      .arsp_i             (fetch_arsp_ex_frontend),
+      .ypb_fetch_req_o    (ypb_fetch_req_o),
+      .ypb_fetch_rsp_i    (ypb_fetch_rsp_i),
+      .fetch_entry_o      (fetch_entry_if_id),
+      .fetch_entry_valid_o(fetch_valid_if_id),
+      .fetch_entry_ready_i(fetch_ready_id_if),
+      .dcls_common_bp_i   (bp_from_common),
+      .dcls_common_bp_o   (bp_to_common)
   );
 
-  if (CVA6Cfg.DclsEn & CVA6Cfg.DclsCommonBHT) begin
-    assign bht_from_common = dcls_from_common_i.bht_prediction;
-    assign dcls_to_common_o.bht_inputs = bht_to_common;
-  end else begin
-    assign bht_from_common = '0;
+  if (CVA6Cfg.DclsEn & CVA6Cfg.DclsCommonBP) begin : gen_dcls_common_bp
+    // The types of cva6_top have the same layout (bp_types.svh) but are
+    // distinct types: assigned through a bit vector of the same width
+    logic [$bits(bp_inputs_t)-1:0] bp_to_common_bits;
+    assign bp_to_common_bits = bp_to_common;
+    assign bp_from_common = bp_outputs_t'(dcls_from_common_i.bp_outputs);
+    assign dcls_to_common_o.bp_inputs = bp_to_common_bits;
+  end else begin : gen_no_dcls_common_bp
+    assign bp_from_common = '0;
   end
 
   // ---------
@@ -771,72 +784,68 @@ CVA6Cfg.NrCommitPorts
   ) issue_stage_i (
       .clk_i,
       .rst_ni,
-      .sb_full_o               (sb_full),
-      .flush_unissued_instr_i  (flush_unissued_instr_ctrl_id),
-      .flush_i                 (flush_ctrl_id),
+      .sb_full_o             (sb_full),
+      .flush_unissued_instr_i(flush_unissued_instr_ctrl_id),
+      .flush_i               (flush_ctrl_id),
       // ID Stage
-      .decoded_instr_i         (issue_entry_id_issue),
-      .decoded_instr_i_prev    (issue_entry_id_issue_prev),
-      .orig_instr_i            (orig_instr_id_issue),
-      .decoded_instr_valid_i   (issue_entry_valid_id_issue),
-      .is_ctrl_flow_i          (is_ctrl_fow_id_issue),
-      .decoded_instr_ack_o     (issue_instr_issue_id),
+      .decoded_instr_i       (issue_entry_id_issue),
+      .decoded_instr_i_prev  (issue_entry_id_issue_prev),
+      .orig_instr_i          (orig_instr_id_issue),
+      .decoded_instr_valid_i (issue_entry_valid_id_issue),
+      .is_ctrl_flow_i        (is_ctrl_fow_id_issue),
+      .decoded_instr_ack_o   (issue_instr_issue_id),
       // Functional Units
-      .rs1_forwarding_o        (rs1_forwarding_id_ex),
-      .rs2_forwarding_o        (rs2_forwarding_id_ex),
-      .fu_data_o               (fu_data_id_ex),
-      .alu_bypass_o            (alu_bypass_id_ex),
-      .pc_o                    (pc_id_ex),
-      .is_zcmt_o               (zcmt_id_ex),
-      .is_compressed_instr_o   (is_compressed_instr_id_ex),
-      .tinst_o                 (tinst_ex),
+      .rs1_forwarding_o      (rs1_forwarding_id_ex),
+      .rs2_forwarding_o      (rs2_forwarding_id_ex),
+      .fu_data_o             (fu_data_id_ex),
+      .alu_bypass_o          (alu_bypass_id_ex),
+      .pc_o                  (pc_id_ex),
+      .is_zcmt_o             (zcmt_id_ex),
+      .instr_fragsize_m1_o   (instr_fragsize_m1_id_ex),
+      .tinst_o               (tinst_ex),
       // fixed latency unit ready
-      .flu_ready_i             (flu_ready_ex_id),
+      .flu_ready_i           (flu_ready_ex_id),
       // ALU
-      .alu_valid_o             (alu_valid_id_ex),
-      .aes_valid_o             (aes_valid_id_ex),
+      .alu_valid_o           (alu_valid_id_ex),
+      .aes_valid_o           (aes_valid_id_ex),
       // Branches and Jumps
-      .branch_valid_o          (branch_valid_id_ex),            // branch is valid
-      .branch_predict_o        (branch_predict_id_ex),          // branch predict to ex
-      .resolve_branch_i        (resolve_branch_ex_id),          // in order to resolve the branch
+      .branch_valid_o        (branch_valid_id_ex),            // branch is valid
+      .branch_predict_o      (branch_predict_id_ex),          // branch predict to ex
+      .resolve_branch_i      (resolve_branch_ex_id),          // in order to resolve the branch
       // LSU
-      .lsu_ready_i             (lsu_ready_ex_id),
-      .lsu_valid_o             (lsu_valid_id_ex),
+      .lsu_ready_i           (lsu_ready_ex_id),
+      .lsu_valid_o           (lsu_valid_id_ex),
       // Multiplier
-      .mult_valid_o            (mult_valid_id_ex),
+      .mult_valid_o          (mult_valid_id_ex),
       // FPU
-      .fpu_ready_i             (fpu_ready_ex_id),
-      .fpu_early_valid_i       (fpu_early_valid_ex_id),
-      .fpu_valid_o             (fpu_valid_id_ex),
-      .fpu_fmt_o               (fpu_fmt_id_ex),
-      .fpu_rm_o                (fpu_rm_id_ex),
+      .fpu_ready_i           (fpu_ready_ex_id),
+      .fpu_early_valid_i     (fpu_early_valid_ex_id),
+      .fpu_valid_o           (fpu_valid_id_ex),
+      .fpu_fmt_o             (fpu_fmt_id_ex),
+      .fpu_rm_o              (fpu_rm_id_ex),
       // ALU2
-      .alu2_valid_o            (alu2_valid_id_ex),
+      .alu2_valid_o          (alu2_valid_id_ex),
       // CSR
-      .csr_valid_o             (csr_valid_id_ex),
+      .csr_valid_o           (csr_valid_id_ex),
       // CVXIF
-      .xfu_valid_o             (x_issue_valid_id_ex),
-      .xfu_ready_i             (x_issue_ready_ex_id),
-      .x_off_instr_o           (x_off_instr_id_ex),
-      .hart_id_i               (hart_id_i),
-      .x_issue_ready_i         (x_issue_ready),
-      .x_issue_resp_i          (x_issue_resp),
-      .x_issue_valid_o         (x_issue_valid),
-      .x_issue_req_o           (x_issue_req),
-      .x_register_ready_i      (x_register_ready),
-      .x_register_valid_o      (x_register_valid),
-      .x_register_o            (x_register),
-      .x_commit_valid_o        (x_commit_valid),
-      .x_commit_o              (x_commit),
-      .x_transaction_rejected_o(x_transaction_rejected),
+      .hart_id_i             (hart_id_i),
+      .x_issue_ready_i       (x_issue_ready),
+      .x_issue_resp_i        (x_issue_resp),
+      .x_issue_valid_o       (x_issue_valid),
+      .x_issue_req_o         (x_issue_req),
+      .x_register_ready_i    (x_register_ready),
+      .x_register_valid_o    (x_register_valid),
+      .x_register_o          (x_register),
+      .x_commit_valid_o      (x_commit_valid),
+      .x_commit_o            (x_commit),
       // Commit
-      .trans_id_i              (trans_id_ex_id),
-      .resolved_branch_i       (resolved_branch),
-      .wbdata_i                (wbdata_ex_id),
-      .ex_ex_i                 (ex_ex_ex_id),
-      .wt_valid_i              (wt_valid_ex_id),
-      .x_we_i                  (x_we_ex_id),
-      .x_rd_i                  (x_rd_ex_id),
+      .trans_id_i            (trans_id_ex_id),
+      .resolved_branch_i     (resolved_branch),
+      .wbdata_i              (wbdata_ex_id),
+      .ex_ex_i               (ex_ex_ex_id),
+      .wt_valid_i            (wt_valid_ex_id),
+      .x_we_i                (x_we_ex_id),
+      .x_rd_i                (x_rd_ex_id),
 
       .waddr_i                   (waddr_commit_id),
       .wdata_i                   (wdata_commit_id),
@@ -896,7 +905,7 @@ CVA6Cfg.NrCommitPorts
       .alu_bypass_i(alu_bypass_id_ex),
       .pc_i(pc_id_ex),
       .is_zcmt_i(zcmt_id_ex),
-      .is_compressed_instr_i(is_compressed_instr_id_ex),
+      .instr_fragsize_m1_i(instr_fragsize_m1_id_ex),
       .tinst_i(tinst_ex),
       // fixed latency units
       .flu_result_o(flu_result_ex_id),
@@ -957,10 +966,6 @@ CVA6Cfg.NrCommitPorts
       .alu2_valid_i            (alu2_valid_id_ex),
       .amo_valid_commit_i      (amo_valid_commit),
       // CoreV-X-Interface
-      .x_valid_i               (x_issue_valid_id_ex),
-      .x_ready_o               (x_issue_ready_ex_id),
-      .x_off_instr_i           (x_off_instr_id_ex),
-      .x_transaction_rejected_i(x_transaction_rejected),
       .x_trans_id_o            (x_trans_id_ex_id),
       .x_exception_o           (x_exception_ex_id),
       .x_result_o              (x_result_ex_id),
@@ -1002,6 +1007,7 @@ CVA6Cfg.NrCommitPorts
       .ypb_store_rsp_i         (ypb_store_rsp_i),
       .ypb_amo_req_o           (ypb_amo_req_o),
       .ypb_amo_rsp_i           (ypb_amo_rsp_i),
+      .amo_rsp_o               (amo_rsp_ex_commit),
       .ypb_load_req_o          (ypb_load_req_o),
       .ypb_load_rsp_i          (ypb_load_rsp_i),
       .ypb_mmu_ptw_req_o       (ypb_mmu_ptw_req_o),
@@ -1059,7 +1065,7 @@ CVA6Cfg.NrCommitPorts
       .wdata_o(wdata_commit_id),
       .we_gpr_o(we_gpr_commit_id),
       .we_fpr_o(we_fpr_commit_id),
-      .ypb_amo_rsp_i(ypb_amo_rsp_i),
+      .ypb_amo_rsp_i(amo_rsp_ex_commit),
       .pc_o(pc_commit),
       .csr_op_o(csr_op_commit_csr),
       .csr_wdata_o(csr_wdata_commit_csr),
@@ -1101,7 +1107,7 @@ CVA6Cfg.NrCommitPorts
   logic [CVA6Cfg.NrIssuePorts-1:0][31:0] fetch_sdtrig_instr;
   for (genvar i = 0; i < CVA6Cfg.NrIssuePorts; ++i) begin : gen_fetch_sdtrig
     assign fetch_sdtrig_pc[i] = CVA6Cfg.SdtrigMcontrol6ExecAddr ? fetch_entry_if_id[i].address : '0;
-    assign fetch_sdtrig_instr[i] = CVA6Cfg.SdtrigMcontrol6ExecData ? fetch_entry_if_id[i].instruction : '0;
+    assign fetch_sdtrig_instr[i] = CVA6Cfg.SdtrigMcontrol6ExecData ? fetch_entry_if_id[i].instruction[31:0] : '0;
   end
 
   csr_regfile #(
@@ -1375,7 +1381,7 @@ CVA6Cfg.NrCommitPorts
   logic [CVA6Cfg.NrCommitPorts-1:0][63:0] wdata_commit_id_padded;
 
   for (genvar i = 0; i < CVA6Cfg.NrIssuePorts; ++i) begin
-    assign fetch_instructions[i] = fetch_entry_if_id[i].instruction;
+    assign fetch_instructions[i] = fetch_entry_if_id[i].instruction[31:0];
   end
 
   for (genvar i = 0; i < CVA6Cfg.NrCommitPorts; ++i) begin
@@ -1408,7 +1414,7 @@ CVA6Cfg.NrCommitPorts
       .st_valid(ex_stage_i.lsu_i.i_store_unit.store_buffer_i.valid_i),
       .st_paddr(ex_stage_i.lsu_i.i_store_unit.store_buffer_i.paddr_i),
       .ld_valid(ex_stage_i.lsu_i.i_load_unit.ypb_load_req_o.preq),
-      .ld_kill(ex_stage_i.lsu_i.i_load_unit.ypb_load_req_o.kill_req),
+      .ld_kill(ex_stage_i.lsu_i.i_load_unit.ypb_load_req_o.flush_inflight),
       .ld_paddr(ex_stage_i.lsu_i.i_load_unit.paddr_i),
       .resolve_branch(resolved_branch),
       .commit_exception(commit_stage_i.exception_o),
@@ -1478,7 +1484,7 @@ CVA6Cfg.NrCommitPorts
   //RVFI INSTR
   logic [CVA6Cfg.NrIssuePorts-1:0][31:0] rvfi_fetch_instr;
   for (genvar i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin
-    assign rvfi_fetch_instr[i] = fetch_entry_if_id[i].instruction;
+    assign rvfi_fetch_instr[i] = fetch_entry_if_id[i].instruction[31:0];
   end
 
   cva6_rvfi_probes #(

@@ -10,112 +10,140 @@
 // CONDITIONS OF ANY KIND, either express or implied. See the License for the
 // specific language governing permissions and limitations under the License.
 //
-// Author: Florian Zaruba, ETH Zurich
-// Date: 08.02.2018
-// Migrated: Luis Vitorio Cargnini, IEEE
-// Date: 09.06.2018
-// FPGA optimization: Sebastien Jacq, Thales
-// Date: 2023-01-30
-// FPGA optimization for Altera: Angela Gonzalez, PlanV Technologies
-// Date: 2024-10-16
+// Contributors:
+//   Florian Zaruba, ETH Zurich - Original Author
+//   Luis Vitorio Cargnini, IEEE
+//   Sebastien Jacq, Thales
+//   Angela Gonzalez, PlanV Technologies
+//   Yannick Casamatta, Thales
 
-// branch history table - 2 bit saturation counter
+// Description: Branch history table, 2-bit saturating counters
+//
+// NR_ROWS x NR_COLUMNS entries: one row per fetch block, one column per
+// fragment (MIN_INSTR_WIDTH bits) of the block. The column is given by the
+// PC bits just above the fragment alignment, the row by the bits above.
+//
+// Lookup: the row of the fetch block in flight is read, from the registered
+// address of the fetch, and stored by frontend_bp_tables for the block,
+// which gives each instruction the prediction of its column.
+//
+// Update: from the resolved branches, except in debug mode. update_valid_o
+// and update_taken_o (the prediction of the updated counter) let
+// frontend_bp_tables apply the update to its row store. An update of the row
+// read in the same cycle is forwarded to the lookup.
+//
+// Flip-flops on ASIC, distributed RAM on FPGA (flush_bp_i is not supported
+// on FPGA).
 
 module bht #(
     parameter config_pkg::cva6_cfg_t CVA6Cfg = config_pkg::cva6_cfg_empty,
-    parameter type bht_update_t = logic,
-    parameter int unsigned NR_ENTRIES = 1024
+    parameter type bht_update_t = logic
 ) (
     // Subsystem Clock - SUBSYSTEM
     input logic clk_i,
     // Asynchronous reset active low - SUBSYSTEM
     input logic rst_ni,
-    // Branch prediction flush request - zero
+    // Invalidate every entry - CONTROLLER
     input logic flush_bp_i,
     // Debug mode state - CSR
     input logic debug_mode_i,
-    // Virtual PC - CACHE
-    input logic [CVA6Cfg.VLEN-1:0] vpc_i,
-    // Update bht with resolved address - EXECUTE
-    input bht_update_t bht_update_i,
-    // Prediction from bht - FRONTEND
-    output ariane_pkg::bht_prediction_t [CVA6Cfg.INSTR_PER_FETCH-1:0] bht_prediction_o
+    // Address of the fetch block whose row is read - FETCH_IF
+    input logic [CVA6Cfg.VLEN-1:0] lookup_addr_i,
+    // Outcome of a resolved branch, to update its entry - EXECUTE
+    input bht_update_t update_i,
+    // Row of the fetch block, one prediction per column - BP_TABLES
+    output ariane_pkg::bht_prediction_t [CVA6Cfg.BHTElmtPerFetchAddr-1:0] lookup_o,
+    // The entry of update_i.pc is updated this cycle - BP_TABLES
+    output logic update_valid_o,
+    // Prediction of that entry once updated - BP_TABLES
+    output logic update_taken_o
 );
-  // the last bit is always zero, we don't need it for indexing
-  localparam OFFSET = CVA6Cfg.RVC == 1'b1 ? 1 : 2;
-  // re-shape the branch history table
-  localparam NR_ROWS = NR_ENTRIES / CVA6Cfg.INSTR_PER_FETCH;
-  // number of bits needed to index the row
-  localparam ROW_ADDR_BITS = $clog2(CVA6Cfg.INSTR_PER_FETCH);
-  localparam ROW_INDEX_BITS = CVA6Cfg.RVC == 1'b1 ? $clog2(CVA6Cfg.INSTR_PER_FETCH) : 1;
-  // number of bits we should use for prediction
-  localparam PREDICTION_BITS = $clog2(NR_ROWS) + OFFSET + ROW_ADDR_BITS;
+  // The PC bits below the fragment alignment are always zero
+  localparam int unsigned INSTR_ALIGN_BITS = CVA6Cfg.FRAGMENT_OFFSET_BITS;
+  localparam int unsigned NR_COLUMNS = CVA6Cfg.BHTElmtPerFetchAddr;
+  localparam int unsigned NR_ROWS = CVA6Cfg.BHTEntries / NR_COLUMNS;
+  localparam int unsigned COLUMN_BITS = CVA6Cfg.FETCH_FRAGMENT_BITS;
+  localparam int unsigned ROW_BITS = $clog2(NR_ROWS);
+  localparam int unsigned COLUMN_INDEX_WIDTH = COLUMN_BITS > 0 ? COLUMN_BITS : 1;
+  localparam int unsigned ROW_INDEX_WIDTH = ROW_BITS > 0 ? ROW_BITS : 1;
 
-  struct packed {
-    logic       valid;
-    logic [1:0] saturation_counter;
-  }
-      bht_d[NR_ROWS-1:0][CVA6Cfg.INSTR_PER_FETCH-1:0],
-      bht_q[NR_ROWS-1:0][CVA6Cfg.INSTR_PER_FETCH-1:0];
+  logic [ROW_INDEX_WIDTH-1:0] lookup_row_index;
+  logic [ROW_INDEX_WIDTH-1:0] update_row_index;
+  logic [COLUMN_INDEX_WIDTH-1:0] update_column_index;
 
-  logic [$clog2(NR_ROWS)-1:0] index, update_pc;
-  logic [ROW_INDEX_BITS-1:0] update_row_index, update_row_index_q, check_update_row_index;
+  if (ROW_BITS > 0) begin : gen_row
+    assign lookup_row_index = lookup_addr_i[INSTR_ALIGN_BITS+COLUMN_BITS+:ROW_INDEX_WIDTH];
+    assign update_row_index = update_i.pc[INSTR_ALIGN_BITS+COLUMN_BITS+:ROW_INDEX_WIDTH];
+  end else begin : gen_no_row
+    assign lookup_row_index = '0;
+    assign update_row_index = '0;
+  end
+  if (COLUMN_BITS > 0) begin : gen_update_column
+    assign update_column_index = update_i.pc[INSTR_ALIGN_BITS+:COLUMN_INDEX_WIDTH];
+  end else begin : gen_no_update_column
+    assign update_column_index = '0;
+  end
 
-  assign index     = vpc_i[PREDICTION_BITS-1:ROW_ADDR_BITS+OFFSET];
-  assign update_pc = bht_update_i.pc[PREDICTION_BITS-1:ROW_ADDR_BITS+OFFSET];
-  if (CVA6Cfg.RVC) begin : gen_update_row_index
-    assign update_row_index = bht_update_i.pc[ROW_ADDR_BITS+OFFSET-1:OFFSET];
-  end else begin
-    // Without C, bit 2 of the pc selects the slot of a 4-byte instruction when
-    // a fetch holds two of them.
-    assign update_row_index = (CVA6Cfg.INSTR_PER_FETCH > 1) ? bht_update_i.pc[2] : '0;
+  logic update_en;
+  assign update_en = update_i.valid && (!CVA6Cfg.DebugEn || !debug_mode_i);
+  // The flip-flops drop an update on a flush, the FPGA RAM does not
+  assign update_valid_o = update_en && (CVA6Cfg.FpgaEn || !flush_bp_i);
+
+  function automatic logic [1:0] next_counter(input logic [1:0] counter, input logic taken);
+    if (taken) return (counter == 2'b11) ? counter : counter + 1;
+    else return (counter == 2'b00) ? counter : counter - 1;
+  endfunction
+
+  // The row read, and the counter of the updated entry before the update
+  ariane_pkg::bht_t [NR_COLUMNS-1:0] lookup_row;
+  logic [1:0] update_counter, updated_counter;
+
+  assign updated_counter = next_counter(update_counter, update_i.taken);
+  assign update_taken_o  = updated_counter[1];
+
+  // Read during write: the entry updated this cycle is read with its new
+  // value, so that the row stored for the block misses no update
+  for (genvar column = 0; column < NR_COLUMNS; column++) begin : gen_lookup
+    always_comb begin
+      lookup_o[column].valid = lookup_row[column].valid;
+      lookup_o[column].taken = lookup_row[column].saturation_counter[1];
+      if (update_valid_o && update_row_index == lookup_row_index &&
+          update_column_index == COLUMN_INDEX_WIDTH'(column)) begin
+        lookup_o[column].valid = 1'b1;
+        lookup_o[column].taken = update_taken_o;
+      end
+    end
   end
 
   if (!CVA6Cfg.FpgaEn) begin : gen_asic_bht  // ASIC TARGET
 
-    logic [1:0] saturation_counter;
-    // prediction assignment
-    for (genvar i = 0; i < CVA6Cfg.INSTR_PER_FETCH; i++) begin : gen_bht_output
-      assign bht_prediction_o[i].valid = bht_q[index][i].valid;
-      assign bht_prediction_o[i].taken = bht_q[index][i].saturation_counter[1] == 1'b1;
+    ariane_pkg::bht_t bht_d[NR_ROWS-1:0][NR_COLUMNS-1:0], bht_q[NR_ROWS-1:0][NR_COLUMNS-1:0];
+
+    for (genvar column = 0; column < NR_COLUMNS; column++) begin : gen_read_column
+      assign lookup_row[column] = bht_q[lookup_row_index][column];
     end
+    assign update_counter = bht_q[update_row_index][update_column_index].saturation_counter;
 
     always_comb begin : update_bht
       bht_d = bht_q;
-      saturation_counter = bht_q[update_pc][update_row_index].saturation_counter;
-
-      if ((bht_update_i.valid && CVA6Cfg.DebugEn && !debug_mode_i) || (bht_update_i.valid && !CVA6Cfg.DebugEn)) begin
-        bht_d[update_pc][update_row_index].valid = 1'b1;
-
-        if (saturation_counter == 2'b11) begin
-          // we can safely decrease it
-          if (!bht_update_i.taken)
-            bht_d[update_pc][update_row_index].saturation_counter = saturation_counter - 1;
-          // then check if it saturated in the negative regime e.g.: branch not taken
-        end else if (saturation_counter == 2'b00) begin
-          // we can safely increase it
-          if (bht_update_i.taken)
-            bht_d[update_pc][update_row_index].saturation_counter = saturation_counter + 1;
-        end else begin  // otherwise we are not in any boundaries and can decrease or increase it
-          if (bht_update_i.taken)
-            bht_d[update_pc][update_row_index].saturation_counter = saturation_counter + 1;
-          else bht_d[update_pc][update_row_index].saturation_counter = saturation_counter - 1;
-        end
+      if (update_en) begin
+        bht_d[update_row_index][update_column_index].valid = 1'b1;
+        bht_d[update_row_index][update_column_index].saturation_counter = updated_counter;
       end
     end
 
     always_ff @(posedge clk_i or negedge rst_ni) begin
       if (!rst_ni) begin
         for (int unsigned i = 0; i < NR_ROWS; i++) begin
-          for (int j = 0; j < CVA6Cfg.INSTR_PER_FETCH; j++) begin
+          for (int unsigned j = 0; j < NR_COLUMNS; j++) begin
             bht_q[i][j] <= '0;
           end
         end
       end else begin
-        // evict all entries
+        // Invalidate every entry, counters back to weakly taken
         if (flush_bp_i) begin
-          for (int i = 0; i < NR_ROWS; i++) begin
-            for (int j = 0; j < CVA6Cfg.INSTR_PER_FETCH; j++) begin
+          for (int unsigned i = 0; i < NR_ROWS; i++) begin
+            for (int unsigned j = 0; j < NR_COLUMNS; j++) begin
               bht_q[i][j].valid <= 1'b0;
               bht_q[i][j].saturation_counter <= 2'b10;
             end
@@ -126,190 +154,37 @@ module bht #(
       end
     end
 
-  end else begin : gen_fpga_bht  //FPGA TARGETS
+  end else begin : gen_fpga_bht  // FPGA TARGETS
 
-    // number of bits par word in the bram
-    localparam BRAM_WORD_BITS = $bits(ariane_pkg::bht_t);
-    logic [ROW_INDEX_BITS-1:0] row_index, row_index_q, check_row_index;
-    logic [CVA6Cfg.INSTR_PER_FETCH-1:0] bht_ram_we, bht_ram_we_q;
-    logic [CVA6Cfg.INSTR_PER_FETCH*$clog2(NR_ROWS)-1:0] bht_ram_read_address_0;
-    logic [CVA6Cfg.INSTR_PER_FETCH*$clog2(NR_ROWS)-1:0] bht_ram_read_address_1;
-    logic [CVA6Cfg.INSTR_PER_FETCH*$clog2(NR_ROWS)-1:0]
-        bht_ram_write_address, bht_ram_write_address_q;
-    logic [CVA6Cfg.INSTR_PER_FETCH*BRAM_WORD_BITS-1:0] bht_ram_wdata, bht_ram_wdata_q;
-    logic [CVA6Cfg.INSTR_PER_FETCH*BRAM_WORD_BITS-1:0] bht_ram_rdata_0;
-    logic [CVA6Cfg.INSTR_PER_FETCH*BRAM_WORD_BITS-1:0] bht_ram_rdata_1;
+    // Read asynchronously, from the registered address of the fetch: a
+    // single copy in distributed RAM, one word per row. Its second read
+    // port serves the read-modify-write update, which rewrites a whole row.
+    localparam int unsigned ROW_WORD_BITS = NR_COLUMNS * $bits(ariane_pkg::bht_t);
 
-    ariane_pkg::bht_t [CVA6Cfg.INSTR_PER_FETCH-1:0] bht;
-    ariane_pkg::bht_t [CVA6Cfg.INSTR_PER_FETCH-1:0] bht_updated;
+    ariane_pkg::bht_t [NR_COLUMNS-1:0] update_read_data, update_write_data;
 
-    logic [CVA6Cfg.INSTR_PER_FETCH-1:0][1:0] bht_updated_valid;
-    logic [CVA6Cfg.INSTR_PER_FETCH-1:0][1:0][CVA6Cfg.VLEN-1:0] bht_updated_pc;
-    logic bht_update_taken, check_bht_update_taken;
-    logic [CVA6Cfg.VLEN-1:0] vpc_q;
+    assign update_counter = update_read_data[update_column_index].saturation_counter;
 
-    if (CVA6Cfg.RVC) begin : gen_row_index
-      assign row_index = vpc_i[ROW_ADDR_BITS+OFFSET-1:OFFSET];
-    end else begin
-      assign row_index = (CVA6Cfg.INSTR_PER_FETCH > 1) ? vpc_i[2] : '0;
+    always_comb begin : update_row
+      update_write_data = update_read_data;
+      update_write_data[update_column_index].valid = 1'b1;
+      update_write_data[update_column_index].saturation_counter = updated_counter;
     end
 
-    // -------------------------
-    // prediction assignment & update Branch History Table
-    // -------------------------
-    always_comb begin : prediction_update_bht
-      bht_ram_we = '0;
-      bht_ram_read_address_0 = '0;
-      bht_ram_read_address_1 = '0;
-      bht_ram_write_address = '0;
-      bht_ram_wdata = '0;
-      bht_updated = '0;
-      bht = '0;
-
-      //Write to RAM
-      if (bht_update_i.valid && !debug_mode_i) begin
-        for (int i = 0; i < CVA6Cfg.INSTR_PER_FETCH; i++) begin
-          if (32'(update_row_index) == i) begin
-            bht_updated[i].valid = 1'b1;
-            bht_ram_we[i] = 1'b1;
-            bht_ram_write_address[i*$clog2(NR_ROWS)+:$clog2(NR_ROWS)] = update_pc;
-          end
-        end
-      end
-
-      for (int i = 0; i < CVA6Cfg.INSTR_PER_FETCH; i++) begin
-
-        //When synchronous RAM is used, addresses are needed as soon as available
-        if (CVA6Cfg.FpgaAlteraEn)
-          bht_ram_read_address_0[i*$clog2(NR_ROWS)+:$clog2(NR_ROWS)] = index;
-        if (CVA6Cfg.FpgaAlteraEn)
-          bht_ram_read_address_1[i*$clog2(NR_ROWS)+:$clog2(NR_ROWS)] = update_pc;
-
-        if (32'(check_update_row_index) == i) begin
-          //When asynchronous RAM is used, the address can be updated on the cycle when data is read
-          if (!CVA6Cfg.FpgaAlteraEn)
-            bht_ram_read_address_1[i*$clog2(NR_ROWS)+:$clog2(NR_ROWS)] = update_pc;
-          bht[i].saturation_counter = bht_ram_rdata_1[i*BRAM_WORD_BITS+:2];
-
-          if (bht[i].saturation_counter == 2'b11) begin
-            // we can safely decrease it
-            if (!check_bht_update_taken)
-              bht_updated[i].saturation_counter = bht[i].saturation_counter - 1;
-            else bht_updated[i].saturation_counter = 2'b11;
-            // then check if it saturated in the negative regime e.g.: branch not taken
-          end else if (bht[i].saturation_counter == 2'b00) begin
-            // we can safely increase it
-            if (check_bht_update_taken)
-              bht_updated[i].saturation_counter = bht[i].saturation_counter + 1;
-            else bht_updated[i].saturation_counter = 2'b00;
-          end else begin  // otherwise we are not in any boundaries and can decrease or increase it
-            if (check_bht_update_taken)
-              bht_updated[i].saturation_counter = bht[i].saturation_counter + 1;
-            else bht_updated[i].saturation_counter = bht[i].saturation_counter - 1;
-          end
-
-          //The data written in the RAM will have the valid bit from current input (async RAM) or the one from one clock cycle before (sync RAM)
-          bht_ram_wdata[i*BRAM_WORD_BITS+:BRAM_WORD_BITS] = CVA6Cfg.FpgaAlteraEn ? {bht_updated_valid[i][0], bht_updated[i].saturation_counter} :
-                                                                           {bht_updated[i].valid, bht_updated[i].saturation_counter};
-        end
-
-
-        if (!rst_ni) begin
-          //initialize output
-          bht_prediction_o[i] = '0;
-        end else begin
-          //When asynchronous RAM is used, addresses can be calculated on the same cycle as data is read
-          if (!CVA6Cfg.FpgaAlteraEn)
-            bht_ram_read_address_0[i*$clog2(NR_ROWS)+:$clog2(NR_ROWS)] = index;
-          //When synchronous RAM is used and data is read right after writing, we need some buffering
-          // This is one cycle of buffering
-          if (CVA6Cfg.FpgaAlteraEn && bht_updated_valid[i][0] && vpc_q == bht_updated_pc[i][0]) begin
-            bht_prediction_o[i].valid = bht_ram_wdata[i*BRAM_WORD_BITS+2];
-            bht_prediction_o[i].taken = bht_ram_wdata[i*BRAM_WORD_BITS+1];
-            //This is two cycles of buffering
-          end else if (CVA6Cfg.FpgaAlteraEn && bht_updated_valid[i][1] && vpc_q == bht_updated_pc[i][1]) begin
-            bht_prediction_o[i].valid = bht_ram_wdata_q[i*BRAM_WORD_BITS+2];
-            bht_prediction_o[i].taken = bht_ram_wdata_q[i*BRAM_WORD_BITS+1];
-            //In any other case we can safely read from the RAM as data is available
-          end else begin
-            bht_prediction_o[i].valid = bht_ram_rdata_0[i*BRAM_WORD_BITS+2];
-            bht_prediction_o[i].taken = bht_ram_rdata_0[i*BRAM_WORD_BITS+1];
-          end
-        end
-      end
-    end
-
-    for (genvar i = 0; i < CVA6Cfg.INSTR_PER_FETCH; i++) begin : gen_bht_ram
-      if (CVA6Cfg.FpgaAlteraEn) begin
-        SyncThreePortRam #(
-            .ADDR_WIDTH($clog2(NR_ROWS)),
-            .DATA_DEPTH(NR_ROWS),
-            .DATA_WIDTH(BRAM_WORD_BITS)
-        ) i_bht_ram (
-            .Clk_CI     (clk_i),
-            .WrEn_SI    (bht_ram_we_q[i]),
-            .WrAddr_DI  (bht_ram_write_address_q[i*$clog2(NR_ROWS)+:$clog2(NR_ROWS)]),
-            .WrData_DI  (bht_ram_wdata[i*BRAM_WORD_BITS+:BRAM_WORD_BITS]),
-            .RdAddr_DI_0(bht_ram_read_address_0[i*$clog2(NR_ROWS)+:$clog2(NR_ROWS)]),
-            .RdAddr_DI_1(bht_ram_read_address_1[i*$clog2(NR_ROWS)+:$clog2(NR_ROWS)]),
-            .RdData_DO_0(bht_ram_rdata_0[i*BRAM_WORD_BITS+:BRAM_WORD_BITS]),
-            .RdData_DO_1(bht_ram_rdata_1[i*BRAM_WORD_BITS+:BRAM_WORD_BITS])
-        );
-
-      end else begin
-        AsyncThreePortRam #(
-            .ADDR_WIDTH($clog2(NR_ROWS)),
-            .DATA_DEPTH(NR_ROWS),
-            .DATA_WIDTH(BRAM_WORD_BITS)
-        ) i_bht_ram (
-            .Clk_CI     (clk_i),
-            .WrEn_SI    (bht_ram_we[i]),
-            .WrAddr_DI  (bht_ram_write_address[i*$clog2(NR_ROWS)+:$clog2(NR_ROWS)]),
-            .WrData_DI  (bht_ram_wdata[i*BRAM_WORD_BITS+:BRAM_WORD_BITS]),
-            .RdAddr_DI_0(bht_ram_read_address_0[i*$clog2(NR_ROWS)+:$clog2(NR_ROWS)]),
-            .RdAddr_DI_1(bht_ram_read_address_1[i*$clog2(NR_ROWS)+:$clog2(NR_ROWS)]),
-            .RdData_DO_0(bht_ram_rdata_0[i*BRAM_WORD_BITS+:BRAM_WORD_BITS]),
-            .RdData_DO_1(bht_ram_rdata_1[i*BRAM_WORD_BITS+:BRAM_WORD_BITS])
-        );
-      end
-    end
-
-    // Extra buffering signals needed when synchronous RAM is used
-
-    always_ff @(posedge clk_i or negedge rst_ni) begin
-      if (CVA6Cfg.FpgaAlteraEn) begin
-        if (!rst_ni) begin
-          bht_updated_valid <= '0;
-          bht_update_taken <= '0;
-          bht_ram_wdata_q <= '0;
-          row_index_q <= '0;
-          bht_ram_we_q <= '0;
-          bht_ram_write_address_q <= '0;
-          update_row_index_q <= '0;
-        end else begin
-          for (int i = 0; i < CVA6Cfg.INSTR_PER_FETCH; i++) begin
-            bht_updated_valid[i][1] <= bht_updated_valid[i][0];
-            bht_updated_valid[i][0] <= bht_updated[i].valid;
-            bht_updated_pc[i][1] <= bht_updated_pc[i][0];
-            bht_updated_pc[i][0] <= bht_update_i.pc;
-
-          end
-          vpc_q <= vpc_i;
-          bht_update_taken <= bht_update_i.taken;
-          bht_ram_wdata_q <= bht_ram_wdata;
-          bht_ram_we_q <= bht_ram_we;
-          bht_ram_write_address_q <= bht_ram_write_address;
-          update_row_index_q <= update_row_index;
-
-          row_index_q <= row_index;
-        end
-      end
-    end
-
-    // Assignment of indexes checked to generate data written in the RAM. When synchronous RAM is used these signals need to be delayed
-    assign check_update_row_index = CVA6Cfg.FpgaAlteraEn ? update_row_index_q : update_row_index;
-    assign check_bht_update_taken = CVA6Cfg.FpgaAlteraEn ? bht_update_taken : bht_update_i.taken;
-    assign check_row_index        = CVA6Cfg.FpgaAlteraEn ? row_index_q : row_index;
-
+    AsyncThreePortRam #(
+        .ADDR_WIDTH(ROW_INDEX_WIDTH),
+        .DATA_DEPTH(NR_ROWS),
+        .DATA_WIDTH(ROW_WORD_BITS)
+    ) i_bht_ram (
+        .Clk_CI     (clk_i),
+        .WrEn_SI    (update_en),
+        .WrAddr_DI  (update_row_index),
+        .WrData_DI  (update_write_data),
+        .RdAddr_DI_0(lookup_row_index),
+        .RdAddr_DI_1(update_row_index),
+        .RdData_DO_0(lookup_row),
+        .RdData_DO_1(update_read_data)
+    );
   end
+
 endmodule

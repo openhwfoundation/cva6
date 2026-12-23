@@ -10,6 +10,7 @@
 `include "rvfi_types.svh"
 `include "cvxif_types.svh"
 `include "ypb_types.svh"
+`include "bp_types.svh"
 
 module cva6_top
   import ariane_pkg::*;
@@ -60,24 +61,17 @@ module cva6_top
       logic [CVA6Cfg.NrCommitPorts-1:0][4:0] waddr;
       logic [CVA6Cfg.NrCommitPorts-1:0] we;
     },
-    localparam type bht_update_t = struct packed {
-      logic                    valid;
-      logic [CVA6Cfg.VLEN-1:0] pc;     // update at PC
-      logic                    taken;
-    },
-    localparam type bht_inputs_t = struct packed {
-      logic flush_bp;
-      logic debug_mode;
-      logic [CVA6Cfg.VLEN-1:0] vpc;
-      bht_update_t bht_update;
-    },
+    localparam type branchpredict_sbe_t = `BRANCHPREDICT_SBE_T(CVA6Cfg),
+    localparam type bp_resolve_t = `BP_RESOLVE_T(CVA6Cfg),
+    localparam type bp_inputs_t = `BP_INPUTS_T(CVA6Cfg, bp_resolve_t),
+    localparam type bp_outputs_t = `BP_OUTPUTS_T(CVA6Cfg, branchpredict_sbe_t),
     localparam type dcls_common_modules_ctrl_t = struct packed {
       regfile_inputs_t regfile_inputs;
-      bht_inputs_t bht_inputs;
+      bp_inputs_t bp_inputs;
     },
     localparam type dcls_common_modules_data_t = struct packed {
       logic [CVA6Cfg.NrRgprPorts-1:0][CVA6Cfg.XLEN-1:0] regfile_rdata;
-      bht_prediction_t [CVA6Cfg.INSTR_PER_FETCH-1:0] bht_prediction;
+      bp_outputs_t bp_outputs;
     }
     // -----
 ) (
@@ -143,8 +137,10 @@ module cva6_top
       dcls_common #(
           .CVA6Cfg                   (CVA6Cfg),
           .regfile_inputs_t          (regfile_inputs_t),
-          .bht_update_t              (bht_update_t),
-          .bht_inputs_t              (bht_inputs_t),
+          .branchpredict_sbe_t       (branchpredict_sbe_t),
+          .bp_resolve_t              (bp_resolve_t),
+          .bp_inputs_t               (bp_inputs_t),
+          .bp_outputs_t              (bp_outputs_t),
           .dcls_common_modules_ctrl_t(dcls_common_modules_ctrl_t),
           .dcls_common_modules_data_t(dcls_common_modules_data_t),
           .DCLS_DELAY                (CVA6Cfg.DclsDelay)
@@ -169,7 +165,6 @@ module cva6_top
         .noc_req_t                 (noc_req_t),
         .noc_resp_t                (noc_resp_t),
         .regfile_inputs_t          (regfile_inputs_t),
-        .bht_inputs_t              (bht_inputs_t),
         .dcls_common_modules_ctrl_t(dcls_common_modules_ctrl_t),
         .dcls_common_modules_data_t(dcls_common_modules_data_t)
     ) i_cva6_main (
@@ -195,7 +190,6 @@ module cva6_top
         .noc_req_t                 (noc_req_t),
         .noc_resp_t                (noc_resp_t),
         .regfile_inputs_t          (regfile_inputs_t),
-        .bht_inputs_t              (bht_inputs_t),
         .dcls_common_modules_ctrl_t(dcls_common_modules_ctrl_t),
         .dcls_common_modules_data_t(dcls_common_modules_data_t)
     ) i_cva6_shadow (

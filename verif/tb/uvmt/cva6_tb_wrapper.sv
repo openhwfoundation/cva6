@@ -128,6 +128,11 @@ module cva6_tb_wrapper import uvmt_cva6_pkg::*; #(
     obi_amo_req_t     obi_amo_req;
     obi_mmu_ptw_req_t obi_mmu_ptw_req;
     obi_zcmt_req_t    obi_zcmt_req;
+    // Fetches given up by the core (not OBI)
+    struct packed {
+      logic inflight;   // granted fetches not yet answered
+      logic presented;  // the request waiting for its grant
+    } obi_fetch_flush;
   };
   localparam type noc_obi_resp_t = struct packed {
     obi_fetch_rsp_t   obi_fetch_rsp;
@@ -337,6 +342,8 @@ module cva6_tb_wrapper import uvmt_cva6_pkg::*; #(
     assign obi_fetch_slave.achk              = obi_fetch_req.a.a_optional.achk;
     assign obi_fetch_slave.rready            = obi_fetch_req.rready;
     assign obi_fetch_slave.rreadypar         = obi_fetch_req.rreadypar;
+    assign obi_fetch_slave.flush_inflight    = noc_obi_req.obi_fetch_flush.inflight;
+    assign obi_fetch_slave.flush_presented   = noc_obi_req.obi_fetch_flush.presented;
 
     assign obi_fetch_rsp.gnt                 = obi_fetch_slave.gnt;
     assign obi_fetch_rsp.gntpar              = obi_fetch_slave.gntpar;
@@ -535,14 +542,52 @@ module cva6_tb_wrapper import uvmt_cva6_pkg::*; #(
   logic [  CVA6Cfg.AxiDataWidth-1:0] rdata;
   logic [  CVA6Cfg.AxiUserWidth-1:0] ruser;
 
-  //CVXIF Response structs
-  assign cvxif_resp.compressed_ready = cvxif_if.compressed_ready;
-  assign cvxif_resp.compressed_resp  = cvxif_if.compressed_resp;
-  assign cvxif_resp.issue_ready      = cvxif_if.issue_ready;
-  assign cvxif_resp.issue_resp       = cvxif_if.issue_resp;
-  assign cvxif_resp.register_ready   = cvxif_if.register_ready;
-  assign cvxif_resp.result_valid     = cvxif_if.result_valid;
-  assign cvxif_resp.result           = cvxif_if.result;
+`ifndef CVXIF_RTL_COPRO
+  `define CVXIF_RTL_COPRO 0
+`endif
+  // CV-X-IF responses: from the coprocessor of the target (CoproType) when
+  // CVXIF_RTL_COPRO = 1, the CV-X-IF agent then only monitors the interface;
+  // from the agent otherwise.
+  if (`CVXIF_RTL_COPRO && CVA6Cfg.CvxifEn
+      && CVA6Cfg.CoproType == config_pkg::COPRO_EXAMPLE) begin : gen_rtl_copro
+    cvxif_example_coprocessor #(
+        .NrRgprPorts        (CVA6Cfg.NrRgprPorts),
+        .XLEN               (CVA6Cfg.XLEN),
+        .readregflags_t     (readregflags_t),
+        .writeregflags_t    (writeregflags_t),
+        .id_t               (id_t),
+        .hartid_t           (hartid_t),
+        .x_compressed_req_t (x_compressed_req_t),
+        .x_compressed_resp_t(x_compressed_resp_t),
+        .x_issue_req_t      (x_issue_req_t),
+        .x_issue_resp_t     (x_issue_resp_t),
+        .x_register_t       (x_register_t),
+        .x_commit_t         (x_commit_t),
+        .x_result_t         (x_result_t),
+        .cvxif_req_t        (cvxif_req_t),
+        .cvxif_resp_t       (cvxif_resp_t)
+    ) i_cvxif_coprocessor (
+        .clk_i       (clk_i),
+        .rst_ni      (rst_ni),
+        .cvxif_req_i (cvxif_req),
+        .cvxif_resp_o(cvxif_resp)
+    );
+    assign cvxif_if.compressed_ready = cvxif_resp.compressed_ready;
+    assign cvxif_if.compressed_resp  = cvxif_resp.compressed_resp;
+    assign cvxif_if.issue_ready      = cvxif_resp.issue_ready;
+    assign cvxif_if.issue_resp       = cvxif_resp.issue_resp;
+    assign cvxif_if.register_ready   = cvxif_resp.register_ready;
+    assign cvxif_if.result_valid     = cvxif_resp.result_valid;
+    assign cvxif_if.result           = cvxif_resp.result;
+  end else begin : gen_agent_copro
+    assign cvxif_resp.compressed_ready = cvxif_if.compressed_ready;
+    assign cvxif_resp.compressed_resp  = cvxif_if.compressed_resp;
+    assign cvxif_resp.issue_ready      = cvxif_if.issue_ready;
+    assign cvxif_resp.issue_resp       = cvxif_if.issue_resp;
+    assign cvxif_resp.register_ready   = cvxif_if.register_ready;
+    assign cvxif_resp.result_valid     = cvxif_if.result_valid;
+    assign cvxif_resp.result           = cvxif_if.result;
+  end
 
   // Request structs
   assign cvxif_if.compressed_valid   = cvxif_req.compressed_valid;

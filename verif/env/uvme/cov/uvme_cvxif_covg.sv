@@ -15,291 +15,148 @@
 // limitations under the License.
 //
 // SPDX-License-Identifier: Apache-2.0 WITH SHL-2.0
+//
+// Contributors:
+//   Yannick Casamatta, Thales - Rewritten on the instructions of the example coprocessor
+//
+// Description: Functional coverage of the instructions of the example coprocessor
 
 
-`ifndef __UVMA_CVXIF_COVG_SV__
-`define __UVMA_CVXIF_COVG_SV__
-
-`ifdef UNSUPPORTED_WITH //TODO - Remove ifdef when the issue in VCS simulator is fixed
-  `define WITH iff
-`else
-   `define WITH with
-`endif
+`ifndef __UVME_CVXIF_COVG_SV__
+`define __UVME_CVXIF_COVG_SV__
 
 
-covergroup cg_executed(
-    string name,
-    bit seq_cus_instr_x2_enabled
-    ) with function
-    sample(uvma_cvxif_req_item_c req_item,
-           uvma_cvxif_req_item_c prev_req_item);
+/*
+ * Functional coverage of the instructions of the example coprocessor
+ * (core/cvxif_example/include/cvxif_instr_pkg.sv), sampled on each issue
+ * transaction seen by the CV-X-IF monitor. An instruction is identified by the
+ * entry of cvxif_instr_pkg::CoproInstr that matches it (ILLEGAL: rejected).
+ */
+typedef enum {CVXIF_VAL_ZERO, CVXIF_VAL_POS, CVXIF_VAL_NEG} uvme_cvxif_val_e;
 
-    option.per_instance = 1;
-    option.name = name;
+// Execution class of an instruction in the example coprocessor
+typedef enum {
+   CVXIF_CLASS_REJECTED,  // not decoded: illegal instruction in the core
+   CVXIF_CLASS_SHORT,     // stateless, single cycle
+   CVXIF_CLASS_LONG,      // stateless, multi-cycle (cus_mul_long, cus_wait)
+   CVXIF_CLASS_STATEFUL   // uses the accumulator: executed once committed
+} uvme_cvxif_class_e;
 
-   cp_instr : coverpoint req_item.issue_req.instr {
-     wildcard bins CUS_ADD        = {32'b0000000??????????001?????1111011};
-     wildcard bins CUS_ADD_RS3    = {32'b?????01??????????000?????1111011};
-     wildcard bins CUS_ADD_MULTI  = {32'b0001000??????????000?????1111011};
-     wildcard bins CUS_U_ADD      = {32'b0000010??????????000?????1111011};
-     wildcard bins CUS_S_ADD      = {32'b0000110??????????000?????1111011};
-     wildcard bins CUS_NOP        = {32'b00000000000000000000000001111011};
-     wildcard bins CUS_EXC        = {32'b110000000000?????010000001111011};
-   }
-
-   cp_prev_instr : coverpoint prev_req_item.issue_req.instr iff (prev_req_item != null) {
-     ignore_bins IGN_X2_OFF = {[0:$]} `WITH (!seq_cus_instr_x2_enabled);
-     wildcard bins CUS_ADD        = {32'b0000000??????????001?????1111011};
-     wildcard bins CUS_ADD_RS3    = {32'b?????01??????????000?????1111011};
-     wildcard bins CUS_ADD_MULTI  = {32'b0001000??????????000?????1111011};
-     wildcard bins CUS_U_ADD      = {32'b0000010??????????000?????1111011};
-     wildcard bins CUS_S_ADD      = {32'b0000110??????????000?????1111011};
-     wildcard bins CUS_NOP        = {32'b00000000000000000000000001111011};
-     wildcard bins CUS_EXC        = {32'b110000000000?????010000001111011};
-   }
-
-   cross_seq_cus_instr_x2 : cross cp_instr, cp_prev_instr;
-
-endgroup: cg_executed
-
-covergroup cg_cus_add_instr(
-    string name,
-    bit reg_cus_crosses_enabled,
-    bit rs3_valid
-    ) with function sample(uvma_cvxif_req_item_c req_item);
-
+covergroup cg_cvxif_instr(string name) with function sample(
+    cvxif_instr_pkg::opcode_t op, uvme_cvxif_class_e op_class, uvme_cvxif_class_e prev_class);
    option.per_instance = 1;
-   option.name = name;
+   option.name         = name;
 
-   cp_rd : coverpoint req_item.issue_req.instr[11:7] {
-    bins RD[] = {[0:31]};
-   }
+   cp_op         : coverpoint op;
+   cp_class      : coverpoint op_class;
+   cp_prev_class : coverpoint prev_class;
+   // Back-to-back offloaded instructions of every pair of classes
+   cross_class_prev_class : cross cp_class, cp_prev_class;
+endgroup : cg_cvxif_instr
 
-   cp_rs1 : coverpoint req_item.issue_req.instr[19:15] {
-    bins RS1[] = {[0:31]};
-   }
-
-   cp_rs2 : coverpoint req_item.issue_req.instr[24:20] {
-    bins RS2[] = {[0:31]};
-   }
-
-   cp_rs3 : coverpoint req_item.issue_req.instr[31:27] {
-    ignore_bins IGN_RS3[] = {[0:31]} `WITH (!rs3_valid);
-    bins RS3[] = {[0:31]};
-   }
-
-   cross_rd_rs1 : cross cp_rd, cp_rs1 {
-    ignore_bins IGN_OFF = cross_rd_rs1 `WITH (!reg_cus_crosses_enabled);
-   }
-
-   cross_rd_rs2 : cross cp_rd, cp_rs2 {
-    ignore_bins IGN_OFF = cross_rd_rs2 `WITH (!reg_cus_crosses_enabled);
-   }
-
-   cross_rd_rs3 : cross cp_rd, cp_rs3 {
-    ignore_bins IGN_OFF = cross_rd_rs3 `WITH (!reg_cus_crosses_enabled || !rs3_valid);
-   }
-
-   `CVXIF_CP_BITWISE(cp_rs1_toggle, req_item.issue_req.rs[0], 1)
-   `CVXIF_CP_BITWISE(cp_rs2_toggle, req_item.issue_req.rs[1], 1)
-   `CVXIF_CP_BITWISE(cp_rs3_toggle, req_item.issue_req.rs[2], rs3_valid) //TODO : fix need more filtering
-
-endgroup: cg_cus_add_instr
-
-covergroup cg_cus_instr(
-    string name
-    ) with function sample(uvma_cvxif_req_item_c req_item);
-
+covergroup cg_cvxif_operands(string name) with function sample(
+    cvxif_instr_pkg::opcode_t op, logic [31:0] instr, logic [2:0] reads, bit we,
+    uvme_cvxif_val_e rs1_val, uvme_cvxif_val_e rs2_val);
    option.per_instance = 1;
-   option.name = name;
+   option.name         = name;
 
-   cp_rs1 : coverpoint req_item.issue_req.instr[19:15] {
-    bins RS1[] = {[0:31]};
+   cp_op  : coverpoint op {ignore_bins REJECTED = {cvxif_instr_pkg::ILLEGAL};}
+   cp_rd  : coverpoint instr[11:7] iff (we) {bins RD[] = {[0:31]};}
+   cp_rs1 : coverpoint instr[19:15] iff (reads[0]) {bins RS1[] = {[0:31]};}
+   cp_rs2 : coverpoint instr[24:20] iff (reads[1]) {bins RS2[] = {[0:31]};}
+   cp_rd_is_rs1 : coverpoint (instr[11:7] == instr[19:15]) iff (we && reads[0]);
+   cp_rd_is_rs2 : coverpoint (instr[11:7] == instr[24:20]) iff (we && reads[1]);
+   cp_rs1_val : coverpoint rs1_val iff (reads[0]);
+   cp_rs2_val : coverpoint rs2_val iff (reads[1]);
+
+   // The crosses only keep the instructions that write rd / read the operands
+   cross_op_rd_is_rs1 : cross cp_op, cp_rd_is_rs1 {
+      ignore_bins NA = binsof(cp_op) intersect {
+         cvxif_instr_pkg::NOP, cvxif_instr_pkg::DOUBLE_RS2, cvxif_instr_pkg::ACC_SET,
+         cvxif_instr_pkg::ACC_GET};
    }
+   cross_op_rd_is_rs2 : cross cp_op, cp_rd_is_rs2 {
+      ignore_bins NA = binsof(cp_op) intersect {
+         cvxif_instr_pkg::NOP, cvxif_instr_pkg::DOUBLE_RS1, cvxif_instr_pkg::ACC_SET,
+         cvxif_instr_pkg::ACC_ADD, cvxif_instr_pkg::ACC_GET};
+   }
+   cross_op_rs_val : cross cp_op, cp_rs1_val, cp_rs2_val {
+      ignore_bins NA = binsof(cp_op) intersect {
+         cvxif_instr_pkg::NOP, cvxif_instr_pkg::DOUBLE_RS1, cvxif_instr_pkg::DOUBLE_RS2,
+         cvxif_instr_pkg::ACC_SET, cvxif_instr_pkg::ACC_ADD, cvxif_instr_pkg::ACC_GET};
+   }
+endgroup : cg_cvxif_operands
 
-endgroup: cg_cus_instr
 
 class uvme_cvxif_covg_c extends uvm_component;
 
-    /*
-    * Class members
-    */
-   // Objects
-   uvme_cva6_cfg_c         cfg      ;
-   uvme_cva6_cntxt_c       cntxt    ;
+   uvme_cva6_cfg_c  cfg;
 
-   uvma_cvxif_req_item_c    req_item;
-   uvma_cvxif_req_item_c    prev_req_item;
+   uvm_tlm_analysis_fifo #(uvma_cvxif_req_item_c)  req_item_fifo;
 
-   // TLM
-   uvm_tlm_analysis_fifo#(uvma_cvxif_req_item_c )  req_item_fifo;
+   cg_cvxif_instr     cvxif_instr_cg;
+   cg_cvxif_operands  cvxif_operands_cg;
 
-   `uvm_component_utils_begin(uvme_cvxif_covg_c)
-      `uvm_field_object(cfg  , UVM_DEFAULT)
-      `uvm_field_object(cntxt, UVM_DEFAULT)
-   `uvm_component_utils_end
+   uvme_cvxif_class_e  prev_class = CVXIF_CLASS_REJECTED;
 
-      // Covergroups
-   //ADD INSTRUCTIONS
-   cg_cus_add_instr cus_add_cg;
-   cg_cus_add_instr cus_add_rs3_cg;
-   cg_cus_add_instr cus_add_multi_cg;
-   cg_cus_add_instr cus_add_u_cg;
-   cg_cus_add_instr cus_add_s_cg;
-   cg_cus_instr cus_exc_cg;
+   `uvm_component_utils(uvme_cvxif_covg_c)
 
-   //Sequential instruction
-   cg_executed cus_seq_cg;
+   function new(string name = "cvxif_covg", uvm_component parent = null);
+      super.new(name, parent);
+   endfunction : new
 
-   extern function new(string name = "cvxif_covg", uvm_component parent = null);
-   extern function void build_phase(uvm_phase phase);
-   extern task run_phase(uvm_phase phase);
+   function void build_phase(uvm_phase phase);
+      super.build_phase(phase);
+      void'(uvm_config_db#(uvme_cva6_cfg_c)::get(this, "", "cfg", cfg));
+      if (cfg == null) `uvm_fatal("CFG", "Configuration handle is null")
+      req_item_fifo     = new("req_item_fifo", this);
+      cvxif_instr_cg    = new("cvxif_instr_cg");
+      cvxif_operands_cg = new("cvxif_operands_cg");
+   endfunction : build_phase
 
-   extern task sample_cvxif_req(uvma_cvxif_req_item_c req_item);
+   function uvme_cvxif_val_e val_class(logic [X_RFR_WIDTH-1:0] v);
+      if (v == '0) return CVXIF_VAL_ZERO;
+      return v[X_RFR_WIDTH-1] ? CVXIF_VAL_NEG : CVXIF_VAL_POS;
+   endfunction : val_class
+
+   function uvme_cvxif_class_e op_class(cvxif_instr_pkg::opcode_t op);
+      if (op == cvxif_instr_pkg::ILLEGAL) return CVXIF_CLASS_REJECTED;
+      if (cvxif_instr_pkg::is_stateful_op(op)) return CVXIF_CLASS_STATEFUL;
+      if (op inside {cvxif_instr_pkg::MUL_LONG, cvxif_instr_pkg::WAIT_LONG}) return CVXIF_CLASS_LONG;
+      return CVXIF_CLASS_SHORT;
+   endfunction : op_class
+
+   function void sample_req(uvma_cvxif_req_item_c req);
+      cvxif_instr_pkg::opcode_t op = cvxif_instr_pkg::ILLEGAL;
+      logic [2:0] reads = '0;
+      bit we = 0;
+      foreach (cvxif_instr_pkg::CoproInstr[i]) begin
+         if ((cvxif_instr_pkg::CoproInstr[i].mask & req.issue_req.instr)
+             == cvxif_instr_pkg::CoproInstr[i].instr) begin
+            op    = cvxif_instr_pkg::CoproInstr[i].opcode;
+            reads = cvxif_instr_pkg::CoproInstr[i].resp.register_read;
+            we    = cvxif_instr_pkg::CoproInstr[i].resp.writeback;
+            break;
+         end
+      end
+      cvxif_instr_cg.sample(op, op_class(op), prev_class);
+      cvxif_operands_cg.sample(op, req.issue_req.instr, reads, we,
+                               val_class(req.register.rs[0]),
+                               val_class(req.register.rs[1]));
+      prev_class = op_class(op);
+   endfunction : sample_req
+
+   task run_phase(uvm_phase phase);
+      uvma_cvxif_req_item_c req;
+      super.run_phase(phase);
+      forever begin
+         req_item_fifo.get(req);
+         // The monitor also reports compressed-only transactions
+         if (req.issue_valid) sample_req(req);
+      end
+   endtask : run_phase
 
 endclass : uvme_cvxif_covg_c
 
-function uvme_cvxif_covg_c::new(string name = "cvxif_covg", uvm_component parent = null);
 
-   super.new(name, parent);
-
-endfunction : new
-
-function void uvme_cvxif_covg_c::build_phase(uvm_phase phase);
-
-   super.build_phase(phase);
-
-   void'(uvm_config_db#(uvme_cva6_cfg_c)::get(this, "", "cfg", cfg));
-   if (!cfg) begin
-      `uvm_fatal("CFG", "Configuration handle is null")
-   end
-
-   void'(uvm_config_db#(uvme_cva6_cntxt_c)::get(this, "", "cntxt", cntxt));
-   if (!cntxt) begin
-      `uvm_fatal("CNTXT", "Context handle is null")
-   end
-
-   cus_add_cg = new("cus_add_cg",
-                    .reg_cus_crosses_enabled(cfg.cvxif_cfg.reg_cus_crosses_enabled),
-                    .rs3_valid(0));
-   cus_add_rs3_cg = new("cus_add_rs3_cg",
-                    .reg_cus_crosses_enabled(cfg.cvxif_cfg.reg_cus_crosses_enabled),
-                    .rs3_valid(1));
-   cus_add_multi_cg = new("cus_add_multi_cg",
-                    .reg_cus_crosses_enabled(cfg.cvxif_cfg.reg_cus_crosses_enabled),
-                    .rs3_valid(0));
-   cus_add_u_cg = new("cus_add_u_cg",
-                    .reg_cus_crosses_enabled(cfg.cvxif_cfg.reg_cus_crosses_enabled),
-                    .rs3_valid(0));
-   cus_add_s_cg = new("cus_add_s_cg",
-                    .reg_cus_crosses_enabled(cfg.cvxif_cfg.reg_cus_crosses_enabled),
-                    .rs3_valid(0));
-   cus_exc_cg = new("cus_exc_cg");
-
-   cus_seq_cg  = new("cus_seq_cg",
-                     .seq_cus_instr_x2_enabled(cfg.cvxif_cfg.seq_cus_instr_x2_enabled));
-
-   req_item_fifo   = new("req_item_fifo" , this);
-
-endfunction : build_phase
-
-task uvme_cvxif_covg_c::run_phase(uvm_phase phase);
-
-   super.run_phase(phase);
-
-   `uvm_info("CVXIFCOVG", "The CVXIF coverage model is running", UVM_LOW);
-   forever begin
-      req_item_fifo.get(req_item);
-      sample_cvxif_req(req_item);
-   end
-
-endtask : run_phase
-
-task uvme_cvxif_covg_c::sample_cvxif_req(uvma_cvxif_req_item_c req_item);
-
-   logic                 have_sample = 0;
-   bit [6:0] opcode    = req_item.issue_req.instr [6:0];
-   bit [6:0] custom3   = 7'b1111011;
-   bit [6:0] func7     = req_item.issue_req.instr [31:25];
-   bit [1:0] func2     = req_item.issue_req.instr [26:25];
-   bit [2:0] func3     = req_item.issue_req.instr [14:12];
-   bit [4:0] rd        = req_item.issue_req.instr [11:7];
-   bit [4:0] rs1       = req_item.issue_req.instr [19:15];
-   bit [4:0] rs2       = req_item.issue_req.instr [24:20];
-
-   if (opcode == custom3) begin
-      if (func3 == 3'b000) begin
-         if (func7 == 7'b0000000 && rd != 0) begin
-            cus_add_cg.sample(req_item);
-            cus_seq_cg.sample(req_item,
-                              prev_req_item);
-              // Move instructions down the pipeline
-            prev_req_item  = req_item;
-            have_sample = 1;
-         end
-         if (func7 == 7'b0001000) begin
-            cus_add_multi_cg.sample(req_item);
-            cus_seq_cg.sample(req_item,
-                              prev_req_item);
-              // Move instructions down the pipeline
-            prev_req_item  = req_item;
-            have_sample = 1;
-         end
-         if (func2 == 2'b01) begin
-            cus_add_rs3_cg.sample(req_item);
-            cus_seq_cg.sample(req_item,
-                              prev_req_item);
-              // Move instructions down the pipeline
-            prev_req_item  = req_item;
-            have_sample = 1;
-         end
-         if (func7 == 7'b0000010) begin
-            cus_add_u_cg.sample(req_item);
-            cus_seq_cg.sample(req_item,
-                              prev_req_item);
-              // Move instructions down the pipeline
-            prev_req_item  = req_item;
-            have_sample = 1;
-         end
-         if (func7 == 7'b0000110) begin
-            cus_add_s_cg.sample(req_item);
-            cus_seq_cg.sample(req_item,
-                              prev_req_item);
-              // Move instructions down the pipeline
-            prev_req_item  = req_item;
-            have_sample = 1;
-         end
-         if (func7 == 7'b0000000 && rd == 0 && rs1 == 0 && rs2 == 0) begin
-            cus_seq_cg.sample(req_item,
-                              prev_req_item);
-              // Move instructions down the pipeline
-            prev_req_item  = req_item;
-            have_sample = 1;
-         end
-      end
-      if (func3 == 3'b001) begin
-         if (func7 == 7'b0000000) begin
-            cus_add_cg.sample(req_item);
-            cus_seq_cg.sample(req_item,
-                              prev_req_item);
-              // Move instructions down the pipeline
-            prev_req_item  = req_item;
-            have_sample = 1;
-         end
-      end
-      if (func3 == 3'b010 && rd == 0 && rs2 == 0) begin
-         if (func7 == 7'b1100000) begin
-            cus_exc_cg.sample(req_item);
-            cus_seq_cg.sample(req_item,
-                              prev_req_item);
-              // Move instructions down the pipeline
-            prev_req_item  = req_item;
-            have_sample = 1;
-         end
-      end
-   end
-   if (!have_sample) `uvm_warning("CVXIF", $sformatf("Could not sample instruction: %b", req_item.issue_req.instr));
-
-endtask : sample_cvxif_req
-`endif // __UVMA_CVXIF_COVG_SV__
-
+`endif // __UVME_CVXIF_COVG_SV__
