@@ -100,6 +100,8 @@ module frontend
     input riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg_i,
     // PMP addresses, for the access check of the fetch - CSR
     input logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_i,
+    // Machine security configuration, for the access check of the fetch - CSR
+    input riscv::mseccfg_t mseccfg_i,
     // Address translation response channel - EXECUTE
     input fetch_arsp_t arsp_i,
     // Address translation request channel - EXECUTE
@@ -281,6 +283,7 @@ module frontend
         .v_i,
         .pmpcfg_i,
         .pmpaddr_i,
+        .mseccfg_i,
         .ypb_fetch_req_o,
         .ypb_fetch_rsp_i
     );
@@ -316,6 +319,7 @@ module frontend
         .v_i,
         .pmpcfg_i,
         .pmpaddr_i,
+        .mseccfg_i,
         .ypb_fetch_req_o,
         .ypb_fetch_rsp_i
     );

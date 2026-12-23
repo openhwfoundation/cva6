@@ -31,7 +31,8 @@ module pmp_data_if
     input logic ld_st_v_i,
     // PMP
     input riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg_i,
-    input logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_i
+    input logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_i,
+    input riscv::mseccfg_t mseccfg_i
 );
   // virtual address causing the exception
   logic [CVA6Cfg.XLEN-1:0] lsu_vaddr_xlen;
@@ -103,6 +104,7 @@ module pmp_data_if
       // Configuration
       .conf_addr_i  (pmpaddr_i),
       .conf_i       (pmpcfg_i),
+      .mseccfg_i    (mseccfg_i),
       .allow_o      (data_allow_o)
   );
 
@@ -122,7 +124,8 @@ module pmp_data_if
             no_locked_data <= no_locked_data & 1'b0;
           end else no_locked_data <= no_locked_data & 1'b1;
         end
-        if (no_locked_data == 1'b1) assert (data_allow_o == 1'b1);
+        if (no_locked_data == 1'b1 && !(CVA6Cfg.Smepmp && (mseccfg_i.mml || mseccfg_i.mmwp)))
+          assert (data_allow_o == 1'b1);
       end
     end
   end
