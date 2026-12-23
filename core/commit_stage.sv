@@ -143,7 +143,8 @@ CVA6Cfg.NrCommitPorts
   // 0: the scoreboard may still be empty the cycle after the load commits.
   logic sdtrig_load_data_break;
   assign sdtrig_load_data_break = CVA6Cfg.SdtrigMcontrol6LoadData && ex_next_instr_q.timing &&
-      commit_instr_i[0].valid && !commit_instr_i[0].ex.timing;
+      commit_instr_i[0].valid && !(CVA6Cfg.SpeculativeSb && commit_drop_i[0]) &&
+      !commit_instr_i[0].ex.timing;
   logic [CVA6Cfg.NrCommitPorts-1:0] commit_macro_ack;
   assign instr_0_is_amo = is_amo(commit_instr_i[0].op);
 
@@ -183,7 +184,7 @@ CVA6Cfg.NrCommitPorts
     // we do not commit the instruction yet if we requested a halt
     if (commit_instr_i[0].valid && !halt_i) begin
       // we will not commit the instruction if we took an exception
-      if (commit_instr_i[0].ex.valid
+      if (commit_instr_i[0].ex.valid || sdtrig_load_data_break
       || ((CVA6Cfg.SdtrigEtrigger || CVA6Cfg.SdtrigItrigger) && sdtrig_commit_std_exception_valid_i
           || (CVA6Cfg.SdtrigIcount && sdtrig_commit_icount_valid_i && sdtrig_commit_icount_nr_instr_i == 0))) begin
         // However we can drop it (with its exception)
