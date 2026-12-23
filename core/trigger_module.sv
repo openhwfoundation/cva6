@@ -738,7 +738,8 @@ CVA6Cfg.NrCommitPorts
             e_matched_d[i] = 1'b0;
             fire_req_Etrigger.valid = 1'b0;
           end
-          if (e_matched_d[i] && ex_i.valid) begin
+          // Debug Mode entry (action=1) does not overwrite the trap CSRs: nothing to save
+          if (e_matched_d[i] && ex_i.valid && trigger_32_tdata1_d[i].etrigger_type.action == '0) begin
             etrigger_context_saved_valid_d = 1'b1;
             etrigger_context_mepc_d = mepc_i;
             etrigger_context_mcause_d = mcause_i;
@@ -803,7 +804,8 @@ CVA6Cfg.NrCommitPorts
             e_matched_d[i] = 1'b0;
             fire_req_Itrigger.valid = 1'b0;
           end
-          if (e_matched_d[i] && ex_i.valid) begin
+          // Debug Mode entry (action=1) does not overwrite the trap CSRs: nothing to save
+          if (e_matched_d[i] && ex_i.valid && trigger_32_tdata1_d[i].itrigger_type.action == '0) begin
             etrigger_context_saved_valid_d = 1'b1;
             etrigger_context_mepc_d = mepc_i;
             etrigger_context_mcause_d = mcause_i;
