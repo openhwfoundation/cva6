@@ -16,6 +16,9 @@
 #       of each page of a VS-stage 64 KiB NAPOT range.
 #     - g-napot-vs-4k: a VS-stage 4 KiB leaf through a G-stage 64 KiB NAPOT
 #       leaf covers only its own GVA page.
+#     - g-napot-subpages-sv39x4: a G-stage NAPOT leaf (64 KiB) must translate
+#       each of its 16 guest-physical subpages to the correct physical page,
+#       whether cached in the L1 TLB or the shared L2 TLB.
 # ------------------------------------------------------------------------------
 
 p_test_config: &p_test_config
@@ -38,3 +41,8 @@ testlist:
     iterations: 1
     <<: *p_test_config
     asm_tests: <path_var>/custom/hlvx_gstage/g_napot_vs_4k.S
+
+  - test: rv64h-p-g-napot-subpages-sv39x4
+    iterations: 1
+    <<: *p_test_config
+    asm_tests: <path_var>/custom/hlvx_gstage/g_napot_subpages_sv39x4.S
