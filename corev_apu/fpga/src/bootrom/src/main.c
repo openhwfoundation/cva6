@@ -50,15 +50,26 @@ int update(uint8_t *dest)
 
 int main()
 {
+#ifndef KR260
     int i, ret = 0;
     uint8_t uart_res = 0;
     uintptr_t start;
+#endif
 
     #ifndef PLAT_AGILEX
     init_uart(CLOCK_FREQUENCY, UART_BITRATE); //not needed in intel setup as UART IP is already configured via HW
     #endif 
     print_uart("Hello World!\r\n");
 
+    int res;
+#ifdef KR260
+    // No SD card or SPI: the PS loads the boot image into DRAM over JTAG
+    // before it releases CVA6 from reset
+    print_uart("KR260: booting from DRAM, first word: ");
+    print_uart_int(*(volatile uint32_t *)0x80000000UL);
+    print_uart("\r\n");
+    res = 0;
+#else
     // See if we should enter update mode
     print_uart("Hit any key to enter update mode ");
     for(i = 0; i < WAIT_SECONDS && !ret; i++) {
@@ -72,7 +83,6 @@ int main()
         }
     }
 
-    int res;
     if(ret) {
         print_uart(" updating!\r\n");
         res = update((uint8_t *)0x80000000UL);
@@ -96,6 +106,7 @@ int main()
 		    }
         #endif 
     }
+#endif // KR260
 
     if (res == 0)
     {

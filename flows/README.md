@@ -1442,11 +1442,19 @@ of the previous one, so the board can be reprogrammed or the boot
 replayed without rebuilding the bitstream.
 
 **Supported boards:** `genesys2` (default), `kc705`, `vc707`,
-`nexys_video`. Their parameters (part, board part, constraints, flash
+`nexys_video`, `kr260`. Their parameters (part, board part, constraints, flash
 interface, console baudrate) live in `flows/utils/fpga_board.py`.
 Programming and booting additionally need the JTAG device name of the
-board, which is only known for `genesys2` today: the other three build
+board, which is only known for `genesys2` today: the other boards build
 but are refused by `vivado-fpga-program`, with the entry to add.
+
+The AMD Kria KR260 differs from the others: its DDR, core clock and reset
+come from the Zynq UltraScale+ processing system, which the build creates
+as a block design (`BlockDesign` in `fpga_board.py`). It has no SD card or
+configuration flash: the PS loads the software over JTAG, with the
+scripts of [corev_apu/fpga/kr260](../corev_apu/fpga/kr260/README.md),
+which also program the bitstream. Besides the bitstream, its build
+directory holds `psu_init.tcl` and `ariane_xilinx.xsa` for them.
 
 #### Vivado prerequisites
 
@@ -1522,7 +1530,7 @@ Build the zero stage bootloader of the FPGA images
 - `-c, --toolchain [...]` - Toolchain defined in `$CONFIG_DIR/compiler.yml`
 
 **Optional:**
-- `--board [genesys2|kc705|vc707|nexys_video]` - FPGA board (default: `genesys2`)
+- `--board [genesys2|kc705|vc707|nexys_video|kr260]` - FPGA board (default: `genesys2`)
 - `--xlen INTEGER` - Register width, 32 or 64 (default: from the ISA of the target)
 
 A software pattern, like `hello-world`: it goes through `sw-compile`, so
@@ -1566,7 +1574,7 @@ Generate the bitstream of the Xilinx FPGA top level (`ariane_xilinx`).
 - `-t, --target TEXT` - CVA6 user configuration
 
 **Optional:**
-- `--board [genesys2|kc705|vc707|nexys_video]` - FPGA board (default: `genesys2`)
+- `--board [genesys2|kc705|vc707|nexys_video|kr260]` - FPGA board (default: `genesys2`)
 - `--mcs / --no-mcs` - Also generate the `.mcs` flash image (default: disabled)
 - `--clean / --no-clean` - Clean working directory before (default: clean)
 - `-j, --jobs INTEGER` - Vivado parallel jobs (default: 8)
