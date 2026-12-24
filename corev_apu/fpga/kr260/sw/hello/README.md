@@ -8,7 +8,7 @@ It prints a banner and `misa`, `mhartid`, `marchid`, then `tick N` once a second
 
 `make` gives `build/hello.elf` (and `build/hello.bin`, `build/hello.lst`). Toolchain: `riscv-none-elf-gcc` from `$RISCV/bin` if `RISCV` is set, else from `PATH`; `-march=rv64imac_zicsr -mabi=lp64` (no FP: `mstatus.FS` is off at reset).
 
-The tick rate comes from `CLK_HZ` (default 76923076, the `clock_hz` of the `kr260` entry in `flows/utils/fpga_board.py`). For a bitstream built for another clock: `make clean all CLK_HZ=<n>`.
+The tick rate comes from `CLK_HZ` (default 66666666, the `clock_hz` of the `kr260` entry in `flows/utils/fpga_board.py`). For a bitstream built for another clock: `make clean all CLK_HZ=<n>`.
 
 ## Run
 

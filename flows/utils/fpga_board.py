@@ -241,11 +241,11 @@ _BOARD_PARAMS = {
         cfgmem_interface=None,
         cfgmem_size=None,
         uart_baudrate=115200,
-        # pl_clk0 at 13 ns, the shortest whole IOPLL divisor that closes
-        # timing for fpga_linux_cv64a6 (11 ns misses by 0.52 ns, 12 ns by
-        # 0.08 ns, mostly from the PMP address registers). The PS derives it
-        # from IOPLL / 13: 76.923 MHz.
-        clock_hz=76923076,
+        # pl_clk0 at 15 ns, for margin: fpga_linux_cv64a6 misses timing by
+        # 0.52 ns at 11 ns and by 0.08 ns at 12 ns (mostly from the PMP
+        # address registers), and closes at 13 ns with only 0.09 ns to
+        # spare. The PS derives it from IOPLL / 15: 66.667 MHz.
+        clock_hz=66666666,
         dram_size={32: "0x08000000", 64: "0x80000000"},
         has_ethernet=False,
         ips=["xlnx_axi_dwidth_converter", "xlnx_axi_gpio"],

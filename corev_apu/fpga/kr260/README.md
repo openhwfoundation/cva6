@@ -50,7 +50,7 @@ cd corev_apu/fpga/kr260
 make                                   # bridge, PMU firmware, hello world
 ```
 
-`<toolchain>` is a GCC entry of your `compiler.yml` (for example `gcc-15`). The bootrom carries the board's device tree (2 GiB, 76.923 MHz, 115200 baud), so it is built per board. The scripts here look for the build of `fpga_linux_cv64a6`; for another 64-bit target, set `KR260_TARGET=<target>`.
+`<toolchain>` is a GCC entry of your `compiler.yml` (for example `gcc-15`). The bootrom carries the board's device tree (2 GiB, 66.667 MHz, 115200 baud), so it is built per board. The scripts here look for the build of `fpga_linux_cv64a6`; for another 64-bit target, set `KR260_TARGET=<target>`.
 
 `vivado-fpga-program` and `fpga-linux-boot` do not apply to this board: there is no SD card or flash, and the PS has to be set up before the PL. The scripts below do both.
 
@@ -73,7 +73,7 @@ picocom -b 115200 --imap lfcrlf /dev/serial/by-id/usb-Xilinx_KR_Carrier_Card_*-i
 
 Without make: `xsdb scripts/kr260_boot.tcl [image [fit.itb]]`, from any folder.
 
-**CoreMark** (`sw/coremark`) runs 3000 iterations, about 18 s, then prints its report. The score is the `CoreMark/MHz` line, which comes from the cycle counter; multiply it by 76.923 for the score at the board clock. Ignore `Total time (secs)` and `Iterations/Sec`: the CVA6 port of CoreMark converts cycles to seconds as if the clock were 1 MHz.
+**CoreMark** (`sw/coremark`) runs 3000 iterations, about 21 s, then prints its report. The score is the `CoreMark/MHz` line, which comes from the cycle counter; multiply it by 66.667 for the score at the board clock. Ignore `Total time (secs)` and `Iterations/Sec`: the CVA6 port of CoreMark converts cycles to seconds as if the clock were 1 MHz.
 
 **Programs for the PS load:**
 - **ELF:** it must be a 64-bit RISC-V ELF with its entry point and first section at `0x8000_0000` (where the bootrom jumps). Every section, `.bss` included, must be inside DRAM (`0x8000_0000`–`0xFFFF_FFFF`), and load addresses must equal run addresses (no `AT(...)`). The script checks this, writes the raw image to `build/<name>.bin` with `riscv-none-elf-objcopy`, and loads that. The objcopy used is `$KR260_OBJCOPY`, else `$RISCV/bin/riscv-none-elf-objcopy` if `RISCV` is set, else `riscv-none-elf-objcopy` from `PATH`.
@@ -117,7 +117,7 @@ CVA6 sees the 2 GiB of DDR bank 1 as `0x8000_0000`–`0xFFFF_FFFF`, and the PS s
 
 ## Clock
 
-The CVA6 clock is the PS `pl_clk0`, set by `clock_hz` in the `kr260` entry of `flows/utils/fpga_board.py`: 76.923 MHz (13 ns), the shortest period that closes timing for `fpga_linux_cv64a6`: it misses by 0.52 ns at 11 ns and by 0.08 ns at 12 ns, mostly on paths from the PMP address registers. The PS divides its 1000 MHz IOPLL, so only whole divisors give exact frequencies: 13 → 76.923 MHz, 12 → 83.333 MHz, 11 → 90.909 MHz, 10 → 100 MHz. `clock_hz` goes to the PS block design and to the bootrom (device tree and UART). The board is built with timing-driven implementation directives, and `vivado-fpga-build` reports an error instead of a warning when setup timing fails, since such a bitstream misbehaves on the board. After a change of `clock_hz`:
+The CVA6 clock is the PS `pl_clk0`, set by `clock_hz` in the `kr260` entry of `flows/utils/fpga_board.py`: 66.667 MHz (15 ns), chosen for margin: `fpga_linux_cv64a6` misses timing by 0.52 ns at 11 ns and by 0.08 ns at 12 ns, mostly on paths from the PMP address registers, and closes at 13 ns with only 0.09 ns to spare. The PS divides its 1000 MHz IOPLL, so only whole divisors give exact frequencies: 15 → 66.667 MHz, 13 → 76.923 MHz, 12 → 83.333 MHz, 11 → 90.909 MHz, 10 → 100 MHz. `clock_hz` goes to the PS block design and to the bootrom (device tree and UART). The board is built with timing-driven implementation directives, and `vivado-fpga-build` reports an error instead of a warning when setup timing fails, since such a bitstream misbehaves on the board. After a change of `clock_hz`:
 
 - **Bootrom:** `./cook.py fpga-bootrom … --board kr260` again, then the bitstream.
 - **Hello world and CoreMark:** `make -C sw/hello clean all CLK_HZ=<n>` (CoreMark needs no change: it counts cycles).

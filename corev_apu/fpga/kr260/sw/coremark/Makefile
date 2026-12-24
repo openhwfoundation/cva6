@@ -22,7 +22,7 @@ COMMON  := $(ROOT)/verif/tests/custom/common
 # ISA of the fpga_linux_cv64a6 target (config/target/fpga_linux_cv64a6/isa.yml)
 MARCH   ?= rv64gc_zba_zbb_zbs_zbc_zbkb
 MABI    ?= lp64d
-# 3000 iterations: about 18 s at 76.9 MHz
+# 3000 iterations: about 21 s at 66.7 MHz
 ITERATIONS ?= 3000
 
 # The flags of the CVA6 CoreMark build, printed in the report

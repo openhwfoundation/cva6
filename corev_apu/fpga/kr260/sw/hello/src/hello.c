@@ -9,7 +9,7 @@
 #include "uart.h"
 
 #ifndef CLK_HZ				/* CVA6 clock, set by the Makefile */
-#define CLK_HZ		76923076u
+#define CLK_HZ		66666666u
 #endif
 #define UART_BAUD	115200u
 

@@ -19,7 +19,7 @@ CFLAGS  := $(ARCH) -O2 -g -Wall -Wextra -ffreestanding -nostdlib -fno-builtin
 
 # CVA6 clock in Hz: clock_hz of the kr260 entry of flows/utils/fpga_board.py,
 # which the bitstream is built for. Pass CLK_HZ=<n> if that was changed.
-CLK_HZ  ?= 76923076
+CLK_HZ  ?= 66666666
 CFLAGS  += -DCLK_HZ=$(CLK_HZ)u
 # --no-warn-rwx-segments (binutils 2.39+) silences the RWX segment warning
 # of a single-region bare-metal image; older linkers do not know the option.
