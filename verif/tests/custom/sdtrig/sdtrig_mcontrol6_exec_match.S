@@ -39,6 +39,7 @@ main:
     # Install our trap handler and clear the fire counter.
     la   t0, trap_handler
     csrw mtvec, t0
+    csrsi mstatus, 8            # MIE: an action 0 trigger does not fire in M-mode without it
     la   t0, fire_count
     sw   zero, 0(t0)
 

@@ -54,8 +54,9 @@ testlist:
   - test: sdtrig_etrigger
     <<: *common_test_config
     description: >
-      etrigger firing on an exception cause and replacing it with a breakpoint,
-      then a second exception with the mask emptied keeping its own cause.
+      etrigger on an exception cause: no breakpoint in an M-mode handler (MIE=0),
+      a breakpoint before the first instruction of an S-mode handler, on a target
+      with S-mode, and none with the mask emptied.
     iterations: 1
     asm_tests: <path_var>/custom/sdtrig/sdtrig_etrigger.S
 
@@ -103,8 +104,9 @@ testlist:
   - test: sdtrig_itrigger
     <<: *common_test_config
     description: >
-      itrigger firing on a machine external interrupt and replacing it with a
-      breakpoint, using the deterministic interrupt hook irq_mei_hook.
+      itrigger on an interrupt: a breakpoint before the first instruction of an
+      S-mode handler, on a target with S-mode; none in an M-mode handler (MIE=0)
+      otherwise, using the deterministic interrupt hook irq_mei_hook.
     iterations: 1
     asm_tests: <path_var>/custom/sdtrig/sdtrig_itrigger.S
 
