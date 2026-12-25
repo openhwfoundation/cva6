@@ -631,10 +631,11 @@ module load_store_unit
   // determine whether this is a hypervisor load or store
   if (CVA6Cfg.RVH) begin
     always_comb begin : hyp_ld_st
-      // check the operator to activate the right functional unit accordingly
+      // Decode the incoming instruction: both bits are stored in its
+      // lsu_bypass entry, whose head may be another instruction.
       hs_ld_st_inst = 1'b0;
       hlvx_inst     = 1'b0;
-      case (lsu_ctrl.operation)
+      case (fu_data_i.operation)
         // all loads go here
         HLV_B, HLV_BU, HLV_H, HLV_HU, HLV_W, HSV_B, HSV_H, HSV_W, HLV_WU, HLV_D, HSV_D: begin
           hs_ld_st_inst = 1'b1;
