@@ -63,9 +63,8 @@ module macro_decoder #(
   logic popretz_inst_q, popretz_inst_d;
   logic [11:0] offset_q, offset_d;
   logic [31:0] instr_o_reg;
-  localparam logic [11:0] xlen_bytes = 12'(CVA6Cfg.XLEN / 8);
-  localparam logic [2:0] funct3 = CVA6Cfg.IS_XLEN32 ? 3'b010 : 3'b011;
-
+  localparam logic [11:0] XLEN_BYTES = 12'(CVA6Cfg.XLEN / 8);
+  localparam logic [2:0] funct3 = 3'($clog2(XLEN_BYTES));
   assign instr_o = instr_o_reg;
   always_comb begin
     illegal_instr_o            = 1'b0;
@@ -181,7 +180,7 @@ module macro_decoder #(
         default: reg_count = '0;
       endcase
 
-      stack_adj = (((reg_count * xlen_bytes) + 12'd15) & ~12'd15) + {6'b0, instr_i[3:2], 4'b0000};
+      stack_adj = (((reg_count * XLEN_BYTES) + 12'd15) & ~12'd15) + {6'b0, instr_i[3:2], 4'b0000};
     end else begin
       illegal_instr_o = illegal_instr_i;
       instr_o_reg     = instr_i;
@@ -220,16 +219,16 @@ module macro_decoder #(
 
             unique case (macro_instr)
               PUSH: begin
-                static logic [11:0] minus = -xlen_bytes;
-                offset_d = -(2 * xlen_bytes);
+                static logic [11:0] minus = -XLEN_BYTES;
+                offset_d = -(2 * XLEN_BYTES);
                 instr_o_reg = {
                   minus[11:5], store_reg, 5'h2, funct3, minus[4:0], riscv::OpcodeStore
                 };
               end
               POP, POPRET, POPRETZ: begin
-                offset_d = stack_adj - (2 * xlen_bytes);
+                offset_d = stack_adj - (2 * XLEN_BYTES);
                 popretz_inst_d = macro_instr == POPRETZ;
-                instr_o_reg = {stack_adj - xlen_bytes, 5'h2, funct3, store_reg, riscv::OpcodeLoad};
+                instr_o_reg = {stack_adj - XLEN_BYTES, 5'h2, funct3, store_reg, riscv::OpcodeLoad};
               end
               default: ;
             endcase
@@ -268,7 +267,7 @@ module macro_decoder #(
             store_reg_d = store_reg_q - 1;
           end
           reg_count_d = reg_count_q - 1;
-          offset_d = offset_q - xlen_bytes;  // decrement offset
+          offset_d = offset_q - XLEN_BYTES;  // decrement offset
         end
       end
 

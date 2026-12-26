@@ -226,7 +226,7 @@ CVA6Cfg.NrCommitPorts
   localparam logic [63:0] VS_DELEG_INTERRUPTS = {
     {32{1'b0}}, ariane_pkg::vs_deleg_interrupts(CVA6Cfg)
   };
-  localparam int SELECT_COUNTER_WIDTH = CVA6Cfg.IS_XLEN64 ? 6 : 5;
+  localparam int SELECT_COUNTER_WIDTH = $clog2(CVA6Cfg.XLEN);
 
   typedef struct packed {
     logic [CVA6Cfg.ModeW-1:0] mode;
@@ -383,7 +383,9 @@ CVA6Cfg.NrCommitPorts
   | (CVA6Cfg.XLEN'(CVA6Cfg.RVU) << 20)  // U - User mode implemented
   | (CVA6Cfg.XLEN'(CVA6Cfg.RVV) << 21)  // V - Vector extension
   | (CVA6Cfg.XLEN'(CVA6Cfg.NSX) << 23)  // X - Non-standard extensions present
-  | ((CVA6Cfg.IS_XLEN64 ? 2 : 1) << CVA6Cfg.XLEN - 2);  // MXL
+  | (CVA6Cfg.XLEN'($clog2(
+      CVA6Cfg.XLEN / 16
+  )) << CVA6Cfg.XLEN - 2);  // MXL - XLEN = 2^{MXL+4}
 
   assign pmpcfg_o  = pmpcfg_q[(CVA6Cfg.NrPMPEntries>0?CVA6Cfg.NrPMPEntries-1 : 0):0];
   assign pmpaddr_o = pmpaddr_q[(CVA6Cfg.NrPMPEntries>0?CVA6Cfg.NrPMPEntries-1 : 0):0];
