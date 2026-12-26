@@ -275,10 +275,15 @@ module cva6_tlb
           if (CVA6Cfg.RVH) begin
             // Compute G-Stage PPN based on the gpaddr
             g_content = content_q[i].gpte;
+            // Patch the G-stage PPN on every TLB hit if this entry is a 64 KiB Svnapot page
+            if (tags_q[i].is_napot_64k && CVA6Cfg.SvnapotEn) begin
+              g_content.ppn[3:0] = lu_gpaddr_o[15:12];
+            end
             if (tags_q[i].is_page[HYP_EXT][HYP_EXT]) g_content.ppn[8:0] = lu_gpaddr_o[20:12];
             if (tags_q[i].is_page[0][HYP_EXT]) g_content.ppn[17:0] = lu_gpaddr_o[29:12];
             // Output G-stage and S-stage content
-            lu_g_content_o = level_match[i][CVA6Cfg.PtLevels-1] ? content_q[i].gpte : g_content;
+            lu_g_content_o = ((tags_q[i].is_napot_64k && CVA6Cfg.SvnapotEn) || !level_match[i][CVA6Cfg.PtLevels-1])
+                ? g_content : content_q[i].gpte;
           end
         end
       end
