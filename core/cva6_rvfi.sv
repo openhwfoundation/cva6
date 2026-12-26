@@ -45,7 +45,9 @@ module cva6_rvfi
   | (CVA6Cfg.XLEN'(CVA6Cfg.RVU) << 20)  // U - User mode implemented
   | (CVA6Cfg.XLEN'(CVA6Cfg.RVV) << 21)  // V - Vector extension
   | (CVA6Cfg.XLEN'(CVA6Cfg.NSX) << 23)  // X - Non-standard extensions present
-  | ((CVA6Cfg.IS_XLEN64 ? 2 : 1) << CVA6Cfg.XLEN - 2);  // MXL
+  | ($clog2(
+      CVA6Cfg.XLEN / 16
+  ) << CVA6Cfg.XLEN - 2);  // MXL
 
   localparam logic [CVA6Cfg.XLEN-1:0] hart_id_i = '0;
 
@@ -544,7 +546,7 @@ module cva6_rvfi
 
       rvfi_instr_o[i].cause <= ex_commit_cause;
       rvfi_instr_o[i].mode <= (CVA6Cfg.DebugEn && debug_mode) ? 2'b10 : priv_lvl;
-      rvfi_instr_o[i].ixl <= CVA6Cfg.IS_XLEN64 ? 2 : 1;
+      rvfi_instr_o[i].ixl <= $clog2(CVA6Cfg.XLEN / 16);
       rvfi_instr_o[i].rs1_addr <= commit_instr_rs1[i];
       rvfi_instr_o[i].rs2_addr <= commit_instr_rs2[i];
       rvfi_instr_o[i].rd_addr <= commit_instr_rd[i];
