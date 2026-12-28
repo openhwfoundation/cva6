@@ -134,19 +134,20 @@ Here is *how* and *to what* CV-X-IF interfaces are connected to the CVA6.
    - Response
       + | If ``issue_resp.accept`` is set during a transaction (i.e. issue valid
         | and ready are set), the offloaded instruction is accepted by the coprocessor
-        | and a result transaction will happen.
+        | and, unless it is killed, a result transaction will happen.
       + | If ``issue_resp.accept`` is not set during a transaction, the offloaded
         | instruction is illegal and an illegal instruction exception will be
         | raised as soon as no result transaction are written on the writeback bus.
 
 * Commit interface
-   - | Valid signal of commit interface is connected to the valid signal of
-     | issue interface.
-   - | Id signal of commit interface is connected to issue interface id signal
-     | (i.e. scoreboard id).
-   - | Killing of offload instruction is never set. (Unsupported feature)
-   - | Therefore all accepted offloaded instructions are commited to their
-     | execution and no killing of instruction is possible in this implementation.
+   - | An accepted offload is tracked by its issue-interface id (the scoreboard id).
+   - | When that instruction reaches the scoreboard head without an exception,
+     | CVA6 sends ``commit_valid`` with ``commit_kill = 0``. This happens before
+     | the result is required, so an offload can wait for commit before returning it.
+   - | A pipeline flush or cancellation sends ``commit_kill = 1`` for each
+     | affected accepted offload. New issue transactions wait until all kills
+     | have been sent. A rejected issue transaction receives an immediate non-kill
+     | commit transaction for its ID, as required by CV-X-IF.
 
 * Result interface
    - Request
@@ -184,11 +185,9 @@ CVA6 supports all coprocessors supporting the CV-X-IF specification with the exc
 * Coprocessor requiring the Compressed interface (not implemented in CVA6 yet).
    - RISC-V Compressed extension (RVC) is already implemented in CVA6. User Space for custom compressed instruction
      is not big enough to have RVC and a custom compressed extension.
-* Stateful coprocessors.
-   - CVA6 will commit on the Commit interface all its issue transactions. Speculation
-     information is only kept in the CVA6 and speculation process is only done in CVA6.
-     The coprocessor shall be stateless otherwise it will not be able to revert its state if CVA6 kills an
-     in-flight instruction (in case of mispredict or flush).
+
+A coprocessor with architectural state must buffer accepted instructions until
+``commit_kill = 0`` and discard uncommitted instructions covered by a kill.
 
 The example coprocessor (``core/cvxif_example``) has two classes of instructions:
 stateless single and multi-cycle operations, executed speculatively and completing
