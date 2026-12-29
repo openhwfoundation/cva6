@@ -58,6 +58,7 @@ def run_cmd(
     timeout=None,
     check=True,
     capture_output=True,
+    return_success=False,
 ):
     """
     Robust command runner. Never raises (except KeyboardInterrupt):
@@ -65,6 +66,8 @@ def run_cmd(
     can check `report.failed` and let `report.end()` set the exit code.
 
     Args:
+        return_success: Return a boolean instead of output. False on a
+            launch error, timeout or nonzero exit, even with check=False.
         report: RecipeReport of the calling recipe. The command line, cwd
             and execution errors are printed and recorded through it;
             console verbosity follows `report.quiet` (tool output
@@ -83,6 +86,8 @@ def run_cmd(
         report.error(
             "Cmd is a string, Passing a command as a string is not supported. Prefer a list of arguments to avoid shell parsing issues"
         )
+        if return_success:
+            return False
         return "" if capture_output else None
 
     err = [re.compile(p, re.I) for p in (error_patterns or [])]
@@ -133,6 +138,8 @@ def run_cmd(
         if log_file:
             with log_file.open("w") as f:
                 f.write(msg + "\n")
+        if return_success:
+            return False
         return "" if capture_output else None
 
     logfile = log_file.open("w") if log_file else None
@@ -194,7 +201,7 @@ def run_cmd(
     elif check and process.returncode != 0:
         report.error(f"Command failed ({process.returncode})")
 
-    if capture_output:
-        return "".join(collected_output)
+    if return_success:
+        return not timed_out.is_set() and process.returncode == 0
 
-    return None
+    return "".join(collected_output) if capture_output else None
