@@ -184,6 +184,8 @@ module csr_regfile
     output riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg_o,
     // PMP addresses - EX_STAGE
     output logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_o,
+    // Machine security configuration - EX_STAGE
+    output riscv::mseccfg_t mseccfg_o,
     // TO_BE_COMPLETED - PERF_COUNTERS
     output logic [31:0] mcountinhibit_o,
     // RVFI
@@ -362,6 +364,8 @@ CVA6Cfg.NrCommitPorts
 
   riscv::pmpcfg_t [63:0] pmpcfg_q, pmpcfg_d, pmpcfg_next;
   logic [63:0][CVA6Cfg.PLEN-3:0] pmpaddr_q, pmpaddr_d, pmpaddr_next;
+  riscv::mseccfg_t mseccfg_q, mseccfg_d;
+  logic pmp_rlb, pmp_mml, pmp_locked;
   logic [MHPMCounterNum+3-1:0] mcountinhibit_d, mcountinhibit_q;
 
   logic Vectored;
@@ -387,6 +391,18 @@ CVA6Cfg.NrCommitPorts
 
   assign pmpcfg_o  = pmpcfg_q[(CVA6Cfg.NrPMPEntries>0?CVA6Cfg.NrPMPEntries-1 : 0):0];
   assign pmpaddr_o = pmpaddr_q[(CVA6Cfg.NrPMPEntries>0?CVA6Cfg.NrPMPEntries-1 : 0):0];
+  assign mseccfg_o = mseccfg_q;
+
+  assign pmp_rlb   = CVA6Cfg.Smepmp && mseccfg_q.rlb;
+  assign pmp_mml   = CVA6Cfg.Smepmp && mseccfg_q.mml;
+  if (CVA6Cfg.Smepmp) begin : gen_pmp_locked
+    always_comb begin
+      pmp_locked = 1'b0;
+      for (int i = 0; i < CVA6Cfg.NrPMPEntries; i++) pmp_locked |= pmpcfg_q[i].locked;
+    end
+  end else begin : gen_no_pmp_locked
+    assign pmp_locked = 1'b0;
+  end
 
   riscv::fcsr_t fcsr_q, fcsr_d;
   jvt_t jvt_q, jvt_d;
@@ -962,6 +978,14 @@ CVA6Cfg.NrCommitPorts
         // custom (non RISC-V) cache control
         riscv::CSR_DCACHE: csr_rdata = dcache_csr;
         riscv::CSR_ICACHE: csr_rdata = icache_q;
+        riscv::CSR_MSECCFG: begin
+          if (CVA6Cfg.Smepmp) csr_rdata = CVA6Cfg.XLEN'(mseccfg_q);
+          else read_access_exception = 1'b1;
+        end
+        riscv::CSR_MSECCFGH: begin
+          if (CVA6Cfg.Smepmp && CVA6Cfg.IS_XLEN32) csr_rdata = '0;
+          else read_access_exception = 1'b1;
+        end
         // PMPs
         riscv::CSR_PMPCFG0,
                 riscv::CSR_PMPCFG1,
@@ -1217,6 +1241,7 @@ CVA6Cfg.NrCommitPorts
 
     pmpcfg_d               = pmpcfg_q;
     pmpaddr_d              = pmpaddr_q;
+    mseccfg_d              = mseccfg_q;
 
     mcbie_d                = CVA6Cfg.RVZiCbom ? mcbie_q : riscv::CBIE_ILLEGAL;
     scbie_d                = CVA6Cfg.RVZiCbom ? scbie_q : riscv::CBIE_ILLEGAL;
@@ -2052,6 +2077,17 @@ CVA6Cfg.NrCommitPorts
           dcache_csr.eccPresent, dcache_csr.eccScrubberPresent, csr_wdata[CVA6Cfg.XLEN-3:0]
         };
         riscv::CSR_ICACHE: icache_d = {{CVA6Cfg.XLEN - 1{1'b0}}, csr_wdata[0]};  // enable bit
+        riscv::CSR_MSECCFG: begin
+          if (CVA6Cfg.Smepmp) begin
+            mseccfg_d.mml  = mseccfg_q.mml | csr_wdata[0];
+            mseccfg_d.mmwp = mseccfg_q.mmwp | csr_wdata[1];
+            if (mseccfg_q.rlb || !pmp_locked) mseccfg_d.rlb = csr_wdata[2];
+            flush_o = 1'b1;
+          end else update_access_exception = 1'b1;
+        end
+        riscv::CSR_MSECCFGH: begin
+          if (!CVA6Cfg.Smepmp || !CVA6Cfg.IS_XLEN32) update_access_exception = 1'b1;
+        end
         // PMP locked logic
         // 1. refuse to update any locked entry
         // 2. also refuse to update the entry below a locked TOR entry
@@ -2080,7 +2116,7 @@ CVA6Cfg.NrCommitPorts
           if (CVA6Cfg.IS_XLEN64 && pmpcfg_index[0] == 1'b1) update_access_exception = 1'b1;
           else begin
             for (int i = 0; i < CVA6Cfg.XLEN / 8; i++) begin
-              if (!pmpcfg_q[pmpcfg_index*4+i].locked)
+              if (!pmpcfg_q[pmpcfg_index*4+i].locked || pmp_rlb)
                 pmpcfg_d[pmpcfg_index*4+i] = csr_wdata[i*8+:8];
             end
           end
@@ -2155,9 +2191,9 @@ CVA6Cfg.NrCommitPorts
           // check if the entry or the entry above is locked
           // the successor entry only exists below the last pmpaddr_index, pmpcfg_q[64]
           // would be out of the declared array
-          if (CVA6Cfg.NrPMPEntries == 0 || !pmpcfg_q[pmpaddr_index].locked) begin
+          if (CVA6Cfg.NrPMPEntries == 0 || !pmpcfg_q[pmpaddr_index].locked || pmp_rlb) begin
             if (pmpaddr_index < 63) begin
-              if (!(pmpcfg_q[pmpaddr_index+1].locked && pmpcfg_q[pmpaddr_index+1].addr_mode == riscv::TOR)) begin
+              if (pmp_rlb || !(pmpcfg_q[pmpaddr_index+1].locked && pmpcfg_q[pmpaddr_index+1].addr_mode == riscv::TOR)) begin
                 pmpaddr_d[pmpaddr_index] = csr_wdata[CVA6Cfg.PLEN-3:0];
               end
             end else begin
@@ -3154,6 +3190,7 @@ CVA6Cfg.NrCommitPorts
           pmpaddr_q[i] <= '0;
         end
       end
+      mseccfg_q <= '0;
     end else begin
       priv_lvl_q <= priv_lvl_d;
       // floating-point registers
@@ -3246,6 +3283,9 @@ CVA6Cfg.NrCommitPorts
       // pmp
       pmpcfg_q               <= pmpcfg_next;
       pmpaddr_q              <= pmpaddr_next;
+      if (CVA6Cfg.Smepmp) begin
+        mseccfg_q <= mseccfg_d;
+      end
     end
   end
 
@@ -3261,8 +3301,12 @@ CVA6Cfg.NrCommitPorts
             pmpcfg_next[i].addr_mode = pmpcfg_q[i].addr_mode;
           end
           // Follow collective WARL spec for RWX fields
-          if (pmpcfg_d[i].access_type.r == '0 && pmpcfg_d[i].access_type.w == '1) begin
+          if (!pmp_mml && pmpcfg_d[i].access_type.r == '0 && pmpcfg_d[i].access_type.w == '1) begin
             pmpcfg_next[i].access_type = pmpcfg_q[i].access_type;
+          end
+          if (pmp_mml && !pmp_rlb && pmpcfg_d[i].locked && !(&pmpcfg_d[i].access_type) &&
+              (pmpcfg_d[i].access_type.x || (pmpcfg_d[i].access_type.w && !pmpcfg_d[i].access_type.r))) begin
+            pmpcfg_next[i] = pmpcfg_q[i];
           end
         end else begin
           pmpcfg_next[i] = pmpcfg_q[i];
