@@ -71,6 +71,8 @@ module cva6_example_axi
     input logic ipi_i,
     // Timer (async) interrupt - SUBSYSTEM
     input logic time_irq_i,
+    // Platform real-time counter (mtime) - SUBSYSTEM
+    input logic [63:0] time_i,
     // Debug (async) request - SUBSYSTEM
     input logic debug_req_i,
     // Probes to build RVFI, can be left open when not used - RVFI
@@ -100,6 +102,7 @@ module cva6_example_axi
       .irq_i(irq_i),
       .ipi_i(ipi_i),
       .time_irq_i(time_irq_i),
+      .time_i(time_i),
       .debug_req_i(debug_req_i),
       .rvfi_probes_o(rvfi_probes_o),
       .cvxif_req_o(cvxif_req_o),
