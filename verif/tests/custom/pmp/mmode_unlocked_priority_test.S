@@ -40,6 +40,8 @@ main:
     la t0, locked_tail
     srli t0, t0, 2
     csrw pmpaddr0, t0
+    # Entry 0 must start at zero. Wrapping to entry 7 would make it empty (#3942).
+    csrw pmpaddr7, t0
     la t0, shared_region
     srli t0, t0, 2
     csrw pmpaddr1, t0

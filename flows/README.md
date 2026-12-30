@@ -797,6 +797,12 @@ Compile and elaborate the VCS UVM simulation.
 
 **Output:** `build/<target>/elab/sim_rtl/simv` (simulation executable)
 
+With `--cvxif-rtl-copro`, the bench goes to
+`build/<target>/elab/sim_rtl_cvxif_copro/`, next to the default one.
+Other compilation modes get `sim_cov_cvxif_copro`, etc.
+The run recipes and `uvm-run-testlist` select it with the same option.
+Their outputs go to `build/<target>/simulation/sim_rtl_cvxif_copro/`.
+
 #### `vcs-uvm-run`
 
 Run a single test on the elaborated simulation.
@@ -814,6 +820,7 @@ Run a single test on the elaborated simulation.
 - `--trace-mode [gui|fast|compact|notrace]` - Trace mode (default: `notrace`)
 - `--uvm-verbosity [NONE|LOW|MEDIUM|HIGH|FULL|DEBUG]` - UVM verbosity level (default: `NONE`)
 - `--tandem-enabled / --no-tandem-enabled` - Enable SPIKE tandem (default: disabled)
+- `--cvxif-rtl-copro / --no-cvxif-rtl-copro` - Run on the bench elaborated with `--cvxif-rtl-copro` (default: disabled). The elaboration must use the same value
 - `--tb-performance-mode / --no-tb-performance-mode` - Enable testbench performance mode (default: disabled)
 - `--sim-profile / --no-sim-profile` - Enable simulation profiling (default: disabled)
 - `--interactive-gui / --no-interactive-gui` - Launch Verdi for interactive simulation (default: disabled)
@@ -934,6 +941,7 @@ Run all tests (or a single test) from a testlist with any simulator.
 - `--trace-mode [gui|fast|compact|notrace]` - Trace mode (default: `notrace`)
 - `--uvm-verbosity [NONE|LOW|MEDIUM|HIGH|FULL|DEBUG]` - UVM verbosity level (default: `NONE`)
 - `--tandem-enabled / --no-tandem-enabled` - Enable SPIKE tandem (default: disabled)
+- `--cvxif-rtl-copro / --no-cvxif-rtl-copro` - Run on the bench elaborated with `--cvxif-rtl-copro`, passed to every run (default: disabled)
 - `--tb-performance-mode / --no-tb-performance-mode` - Enable TB perf mode (default: disabled)
 - `--sim-profile / --no-sim-profile` - Enable simulation profiling (VCS only, default: disabled)
 - `--interactive-gui / --no-interactive-gui` - Launch GUI interactively (default: disabled)
@@ -985,6 +993,7 @@ Open Verdi to view simulation traces (FSDB only).
 **Optional:**
 - `-n, --testname TEXT` - Test name (compiled and simulated)
 - `--comp-mode [rtl|gate_wc_power|gate_wc_timing|coverage]` - Hardware compilation mode (default: `rtl`)
+- `--cvxif-rtl-copro / --no-cvxif-rtl-copro` - Open a run of the bench elaborated with `--cvxif-rtl-copro` (default: disabled)
 - `-s, --session TEXT` - Verdi session file (user-saved .ses file)
 
 **Example:**
@@ -1223,6 +1232,7 @@ Run every test of a testlist on one simulator.
 
 **Optional:**
 - `-s, --simulator [verilator|vcs|questa|xcelium]` - (default: `verilator`)
+- `-n, --testname TEXT` - Run only this test of the testlist (repeatable)
 - `--trace-mode`, `--sim-timeout` - Passed to each run
 - `--uvm-verbosity` - Passed to the event-driven simulators, ignored by Verilator (default: `LOW`)
 
@@ -1231,7 +1241,9 @@ Each entry of the testlist runs as `<test>_<iteration>`, the name
 
 **Output:** one directory per test as for the run recipes, and the
 result table in
-`build/<target>/simulation/testharness_<simulator>_<testlist>/cook_report.yml`
+`build/<target>/simulation/testharness_<simulator>_<testlist>/cook_report.yml`.
+Each row points to the `cook_report.yml` of its run.
+`merge-reports` attaches it to the testlist report as a child.
 
 #### Example
 
@@ -2205,8 +2217,9 @@ CAD licence pool.
 
 `--open-source` keeps only the jobs of open-source tools, on every target:
 the formatting checks, `rtl-lint`, `yosys-synth` (not on the FPGA
-targets), hello-world on the Verilator TestHarness (AXI targets) and the
-documentation. No VCS, Spyglass, DC Shell, Vivado or Quartus job:
+targets), hello-world on the Verilator TestHarness (AXI targets), the
+CV-X-IF testlists of the TestHarness and the documentation. No VCS,
+Spyglass, DC Shell, Vivado or Quartus job:
 `--techno`, `--fpga`, `--altera`, `--spyglass-targets`, `--gtech-targets`
 and `--synth-targets` are ignored, with a warning. The report records
 `open_source: true` in its context.
@@ -2214,6 +2227,14 @@ and `--synth-targets` are ignored, with a warning. The report records
 A target with a riscv-dv testlist (`config/target/<target>/verif/generated_test.yaml`)
 also runs `dv-elab`, `testlist-generate`, `generated-compile` and
 `generated-run` (tandem): its random tests, as one more testlist.
+
+The CV-X-IF directed tests run in three modes:
+- Verilator TestHarness (`cvxif-th-run`).
+- VCS UVM, the agent emulates the coprocessor (`cvxif-uvm-run`).
+- VCS UVM with the RTL coprocessor (`cvxif-copro-elab`, `cvxif-copro-run`).
+
+One `cvxif-compile` job per target serves all modes. On the dashboard, the
+group is the testlist name. The third mode adds ` (RTL copro)`.
 
 Scheduling, licence pools, reports, options, and how to add a job:
 [CONTINUOUS_INTEGRATION.md](CONTINUOUS_INTEGRATION.md#the-full-regression-macro).
