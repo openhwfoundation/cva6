@@ -106,8 +106,9 @@ module cva6_mmu
     input  ypb_mmu_ptw_rsp_t ypb_mmu_ptw_rsp_i,
     // PMP
 
-    input riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0]                   pmpcfg_i,
-    input logic           [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_i
+    input riscv::pmpcfg_t  [avoid_neg(CVA6Cfg.NrPMPEntries-1):0]                   pmpcfg_i,
+    input logic            [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_i,
+    input riscv::mseccfg_t                                                         mseccfg_i
 );
 
   // memory management, pte for cva6
@@ -386,6 +387,7 @@ module cva6_mmu
       // PMP
       .pmpcfg_i   (pmpcfg_i),
       .pmpaddr_i  (pmpaddr_i),
+      .mseccfg_i  (mseccfg_i),
       .bad_paddr_o(ptw_bad_paddr),
       .bad_gpaddr_o(ptw_bad_gpaddr),
       .aborted_req_o(aborted_ptw_req)
