@@ -1,7 +1,10 @@
-# Copyright 2026 Flavien Solt
+# Copyright 2026 National University of Singapore
 #
 # Licensed under the Solderpad Hardware Licence, Version 2.0.
 # SPDX-License-Identifier: Apache-2.0 WITH SHL-2.0
+#
+# Contributors:
+#   Flavien Solt, National University of Singapore - Original Author
 #
 # Zcmp instructions on the wrong path of a mispredicted branch must not
 # change the results of younger instructions.
