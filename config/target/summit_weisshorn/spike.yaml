@@ -17,11 +17,11 @@ spike_param_tree:
   generic_core_config: false
   max_steps: 200000
   max_steps_enabled: false
-  isa: rv64imach_zicsr_zifencei_zcb_zcmp
+  isa: rv64imach_zicsr_zifencei_zcb_zcmp_smepmp
   priv: MSU
   core_configs:
     -
-      isa: rv64imach_zicsr_zifencei_zcb_zcmp
+      isa: rv64imach_zicsr_zifencei_zcb_zcmp_smepmp
       extensions: cv32a60x
       boot_addr: 2147483648
       marchid_override_mask: 0xFFFFFFFF
