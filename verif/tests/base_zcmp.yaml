@@ -59,6 +59,11 @@ testlist:
     <<: *zcmp_config
     asm_tests: <path_var>/custom/Zcmp/cm_mva01s_equal_regs_test.S
 
+  - test: zcmp-cancelled-pop-load
+    iterations: 1
+    <<: *zcmp_config
+    asm_tests: <path_var>/custom/issues/zcmp-cancelled-pop-load.S
+
   - test: cm_push_pop
     iterations: 1
     <<: *zcmp_legacy_config

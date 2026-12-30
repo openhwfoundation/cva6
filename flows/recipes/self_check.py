@@ -50,6 +50,7 @@ VERSION_COMMANDS = {
     "asciidoctor": (["asciidoctor", "--version"], None),
     "sphinx-build": (["sphinx-build", "--version"], None),
     "verible-verilog-format": (["verible-verilog-format", "--version"], None),
+    "sail": (["sail", "--version"], None),
     "black": (["black", "--version"], None),
     "pylint": (["pylint", "--version"], None),
 }
@@ -57,6 +58,15 @@ VERSION_COMMANDS = {
 # The lint baselines (expected_lint.yml) and the TestHarness are built
 # with the Verilator installed by this script
 VERILATOR_INSTALL_SCRIPT = Path("verif") / "regress" / "install-verilator.sh"
+
+# sail-build compiles the sail-riscv model with this Sail version or later
+SAIL_REQUIRED_VERSION = (
+    Path("verif")
+    / "formal-model"
+    / "sail-riscv"
+    / "cmake"
+    / "sail_required_version.txt"
+)
 
 
 # Tools whose version is read from their installation path rather than
@@ -112,6 +122,19 @@ def expected_verilator_version(repo_dir):
         return None
     match = re.search(r'^VERILATOR_HASH="v?([\d.]+)"', text, re.M)
     return match.group(1) if match else None
+
+
+def required_sail_version(repo_dir):
+    "Minimum Sail version of the sail-riscv submodule (e.g. 0.20.3), or None"
+    try:
+        return (repo_dir / SAIL_REQUIRED_VERSION).read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+
+
+def version_tuple(version):
+    "'0.20.3' -> (0, 20, 3)"
+    return tuple(int(x) for x in version.split("."))
 
 
 # ==========================================================
@@ -170,6 +193,7 @@ def self_check(
         ("bytefield-svg", "Bytefield - bit field diagrams of the RISC-V manuals"),
         ("sphinx-build", "Sphinx - documentation user manual"),
         ("verible-verilog-format", "Verible - RTL formatter"),
+        ("sail", "Sail - compiler of the sail-riscv formal model"),
         ("black", "Black - Python formatter"),
         ("pylint", "Pylint - Python linter"),
     ]
@@ -209,6 +233,22 @@ def self_check(
                 )
             else:
                 report.success(f"verilator: version {expected}, as expected")
+
+        # An older Sail fails to compile the model of the sail-riscv submodule
+        required = required_sail_version(Path.cwd())
+        if "sail" in found and required:
+            version = tool_version("sail", scratch, report)
+            match = re.search(r"Sail (\d+(?:\.\d+)*)", version)
+            if match is None or version_tuple(match.group(1)) < version_tuple(required):
+                report.warning(
+                    f"sail {version or '(unknown version)'} found at "
+                    f"{shutil.which('sail')}, sail-riscv requires {required} "
+                    f"or later ({SAIL_REQUIRED_VERSION})"
+                )
+            else:
+                report.success(
+                    f"sail: version {match.group(1)}, {required} or later required"
+                )
 
     # rtl-lint runs slang through the pyslang module only
     try:

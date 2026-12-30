@@ -20,6 +20,7 @@ module issue_read_operands
 #(
     parameter config_pkg::cva6_cfg_t CVA6Cfg = config_pkg::cva6_cfg_empty,
     parameter type branchpredict_sbe_t = logic,
+    parameter type exception_t = logic,
     parameter type fu_data_t = logic,
     parameter type scoreboard_entry_t = logic,
     parameter type forwarding_t = logic,
@@ -94,12 +95,6 @@ module issue_read_operands
     output logic [CVA6Cfg.NrIssuePorts-1:0] alu2_valid_o,
     // CSR is valid - EX_STAGE
     output logic [CVA6Cfg.NrIssuePorts-1:0] csr_valid_o,
-    // CVXIF FU is valid - EX_STAGE
-    output logic [CVA6Cfg.NrIssuePorts-1:0] cvxif_valid_o,
-    // CVXIF is FU ready - EX_STAGE
-    input logic cvxif_ready_i,
-    // CVXIF offloader instruction value - EX_STAGE
-    output logic [31:0] cvxif_off_instr_o,
     // CVA6 Hart ID - SUBSYSTEM
     input logic [CVA6Cfg.XLEN-1:0] hart_id_i,
     // CVXIF Issue interface
@@ -116,9 +111,10 @@ module issue_read_operands
     output x_commit_t x_commit_o,
     // Writeback Handling of CVXIF
     output logic x_transaction_accepted_o,
-    output logic x_transaction_rejected_o,
     output logic x_issue_writeback_o,
     output logic [CVA6Cfg.TRANS_ID_BITS-1:0] x_id_o,
+    // Exception raised at issue on port 0 (CV-X-IF rejection) - SCOREBOARD
+    output exception_t issue_ex_o,
     // Destination register in the register file - COMMIT_STAGE
     input logic [CVA6Cfg.NrCommitPorts-1:0][4:0] waddr_i,
     // Value to write to register file - COMMIT_STAGE
@@ -173,8 +169,6 @@ module issue_read_operands
   logic [CVA6Cfg.NrIssuePorts-1:0] lsu_valid_n, lsu_valid_q;
   logic [CVA6Cfg.NrIssuePorts-1:0] csr_valid_n, csr_valid_q;
   logic [CVA6Cfg.NrIssuePorts-1:0] branch_valid_n, branch_valid_q;
-  logic [CVA6Cfg.NrIssuePorts-1:0] cvxif_valid_n, cvxif_valid_q;
-  logic [31:0] cvxif_off_instr_n, cvxif_off_instr_q;
   logic                                                            cvxif_instruction_valid;
 
   //RAW detection
@@ -234,7 +228,7 @@ module issue_read_operands
 
   // CVXIF Signals
   logic cvxif_req_allowed;
-  logic x_transaction_rejected, x_transaction_rejected_n;
+  logic x_transaction_rejected;
   logic [OPERANDS_PER_INSTR-1:0] rs_valid;
   logic [OPERANDS_PER_INSTR-1:0][CVA6Cfg.XLEN-1:0] rs;
 
@@ -280,6 +274,19 @@ module issue_read_operands
   assign x_issue_writeback_o = x_issue_resp_i.writeback;
   assign x_id_o = x_issue_req_o.id;
 
+  // Exception raised at issue on port 0: an instruction rejected by the coprocessor is illegal
+  if (CVA6Cfg.CvxifEn) begin : gen_issue_ex
+    always_comb begin
+      issue_ex_o       = '0;
+      issue_ex_o.valid = x_transaction_rejected;
+      issue_ex_o.cause = riscv::ILLEGAL_INSTR;
+      // tval holds the offending instruction, never a guest virtual address (gva = 0)
+      issue_ex_o.tval  = CVA6Cfg.TvalEn ? CVA6Cfg.XLEN'(orig_instr_i[0]) : '0;
+    end
+  end else begin : gen_no_issue_ex
+    assign issue_ex_o = '0;
+  end
+
   // ID <-> EX registers
 
   for (genvar i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin
@@ -300,8 +307,6 @@ module issue_read_operands
   assign fpu_fmt_o = fpu_fmt_q;
   assign fpu_rm_o = fpu_rm_q;
   assign alu2_valid_o = alu2_valid_q;
-  assign cvxif_valid_o = CVA6Cfg.CvxifEn ? cvxif_valid_q : '0;
-  assign cvxif_off_instr_o = CVA6Cfg.CvxifEn ? cvxif_off_instr_q : '0;
   assign stall_issue_o = stall_raw[0];
 
   assign alu_bypass_o = alu_bypass_q;
@@ -613,7 +618,12 @@ module issue_read_operands
       end
 
       if (CVA6Cfg.CvxifEn) begin
-        stall_raw[0] = x_transaction_rejected ? 1'b0 : stall_rs1[0] || stall_rs2[0] || stall_rs3[0];
+        // A completed CV-X-IF issue handshake (accepted or rejected) binds the core to the
+        // instruction: it must be allocated in the scoreboard in this cycle, otherwise the same id
+        // is offered again. The coprocessor only accepts once the registers it reads are valid
+        // (rs_valid); a pending RAW on a register it does not read must not block the allocation.
+        stall_raw[0] = (x_transaction_accepted_o || x_transaction_rejected) ? 1'b0 :
+            (stall_rs1[0] || stall_rs2[0] || stall_rs3[0]);
       end
     end
 
@@ -812,37 +822,6 @@ module issue_read_operands
       alu2_valid_q   <= alu2_valid_n;
       csr_valid_q    <= csr_valid_n;
       branch_valid_q <= branch_valid_n;
-    end
-  end
-
-  if (CVA6Cfg.CvxifEn) begin
-    always_comb begin
-      cvxif_valid_n = '0;
-      cvxif_off_instr_n = 32'b0;
-      for (int unsigned i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin
-        if (!issue_instr_i[i].ex.valid && issue_instr_valid_i[i] && issue_ack_o[i]) begin
-          case (issue_instr_i[i].fu)
-            CVXIF: begin
-              cvxif_valid_n[i]  = 1'b1;
-              cvxif_off_instr_n = orig_instr_i[i];
-            end
-            default: ;
-          endcase
-        end
-      end
-      if (flush_i) begin
-        cvxif_valid_n = '0;
-        cvxif_off_instr_n = 32'b0;
-      end
-    end
-    always_ff @(posedge clk_i or negedge rst_ni) begin
-      if (!rst_ni) begin
-        cvxif_valid_q <= '0;
-        cvxif_off_instr_q <= 32'b0;
-      end else begin
-        cvxif_valid_q <= cvxif_valid_n;
-        cvxif_off_instr_q <= cvxif_off_instr_n;
-      end
     end
   end
 
@@ -1059,10 +1038,6 @@ module issue_read_operands
         is_zcmt_n = issue_instr_i[0].is_zcmt;
       end
     end
-    x_transaction_rejected_n = 1'b0;
-    if (issue_instr_i[0].fu == CVXIF) begin
-      x_transaction_rejected_n = x_transaction_rejected;
-    end
   end
 
 
@@ -1074,12 +1049,11 @@ module issue_read_operands
       if (CVA6Cfg.RVH) begin
         tinst_q <= '0;
       end
-      pc_o                     <= '0;
-      is_zcmt_o                <= '0;
-      instr_fragsize_m1_o      <= '0;
-      branch_predict_o         <= '0;
-      x_transaction_rejected_o <= 1'b0;
-      alu_bypass_q             <= '0;
+      pc_o                <= '0;
+      is_zcmt_o           <= '0;
+      instr_fragsize_m1_o <= '0;
+      branch_predict_o    <= '0;
+      alu_bypass_q        <= '0;
     end else begin
       fu_data_q <= fu_data_n;
       alu_bypass_q <= alu_bypass_n;
@@ -1104,7 +1078,6 @@ module issue_read_operands
       if (CVA6Cfg.RVH) begin
         tinst_q <= tinst_n;
       end
-      x_transaction_rejected_o <= x_transaction_rejected_n;
     end
   end
 
@@ -1123,6 +1096,14 @@ module issue_read_operands
         fu_data_q[i].operand_b
     )))
     else `ASSERT_WARNING("Got unknown value in one of the operands");
+  end
+
+  // A completed CV-X-IF issue handshake must allocate the instruction in the scoreboard, otherwise
+  // the same id is offered again while still in flight (CV-X-IF v1.0.0: in-flight ids are unique).
+  if (CVA6Cfg.CvxifEn) begin : gen_assert_cvxif_issue_ack
+    assert property (@(posedge clk_i) disable iff (!rst_ni)
+        (x_transaction_accepted_o || x_transaction_rejected) |-> issue_ack_o[0])
+    else `ASSERT_ERROR("CV-X-IF issue handshake completed without issue acknowledge");
   end
   //pragma translate_on
 

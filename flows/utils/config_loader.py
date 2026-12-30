@@ -18,7 +18,6 @@ from rich.panel import Panel
 console = Console()
 
 config_dir = Path(os.getenv("CONFIG_DIR", Path.cwd() / "flows" / "config"))
-print(config_dir)
 
 
 def _read_config(config_file: str, verbose: bool):

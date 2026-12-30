@@ -418,10 +418,6 @@ module cva6_pipeline
   exception_t x_exception_ex_id;
   logic x_we_ex_id;
   logic [4:0] x_rd_ex_id;
-  logic [CVA6Cfg.NrIssuePorts-1:0] x_issue_valid_id_ex;
-  logic x_issue_ready_ex_id;
-  logic [31:0] x_off_instr_id_ex;
-  logic x_transaction_rejected;
   // --------------
   // EX <-> COMMIT
   // --------------
@@ -501,6 +497,7 @@ module cva6_pipeline
   logic single_step_csr_commit;
   riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg;
   logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr;
+  riscv::mseccfg_t mseccfg;
   logic [31:0] mcountinhibit_csr_perf;
   //jvt
   jvt_t jvt;
@@ -570,6 +567,7 @@ CVA6Cfg.NrCommitPorts
   lsu_ctrl_t rvfi_lsu_ctrl;
   logic [CVA6Cfg.PLEN-1:0] rvfi_mem_paddr;
   logic [CVA6Cfg.NrIssuePorts-1:0] rvfi_is_compressed;
+  logic [CVA6Cfg.NrIssuePorts-1:0] rvfi_decoded_valid;
   rvfi_probes_csr_t rvfi_csr;
 
   // --------------
@@ -613,6 +611,7 @@ CVA6Cfg.NrCommitPorts
       .v_i                (v),
       .pmpcfg_i           (pmpcfg),
       .pmpaddr_i          (pmpaddr),
+      .mseccfg_i          (mseccfg),
       .areq_o             (fetch_areq_frontend_ex),
       .arsp_i             (fetch_arsp_ex_frontend),
       .ypb_fetch_req_o    (ypb_fetch_req_o),
@@ -669,6 +668,7 @@ CVA6Cfg.NrCommitPorts
       .is_ctrl_flow_o      (is_ctrl_fow_id_issue),
       .issue_instr_ack_i   (issue_instr_issue_id),
       .rvfi_is_compressed_o(rvfi_is_compressed),
+      .rvfi_decoded_valid_o(rvfi_decoded_valid),
       .priv_lvl_i          (priv_lvl),
       .v_i                 (v),
       .fs_i                (fs),
@@ -778,72 +778,68 @@ CVA6Cfg.NrCommitPorts
   ) issue_stage_i (
       .clk_i,
       .rst_ni,
-      .sb_full_o               (sb_full),
-      .flush_unissued_instr_i  (flush_unissued_instr_ctrl_id),
-      .flush_i                 (flush_ctrl_id),
+      .sb_full_o             (sb_full),
+      .flush_unissued_instr_i(flush_unissued_instr_ctrl_id),
+      .flush_i               (flush_ctrl_id),
       // ID Stage
-      .decoded_instr_i         (issue_entry_id_issue),
-      .decoded_instr_i_prev    (issue_entry_id_issue_prev),
-      .orig_instr_i            (orig_instr_id_issue),
-      .decoded_instr_valid_i   (issue_entry_valid_id_issue),
-      .is_ctrl_flow_i          (is_ctrl_fow_id_issue),
-      .decoded_instr_ack_o     (issue_instr_issue_id),
+      .decoded_instr_i       (issue_entry_id_issue),
+      .decoded_instr_i_prev  (issue_entry_id_issue_prev),
+      .orig_instr_i          (orig_instr_id_issue),
+      .decoded_instr_valid_i (issue_entry_valid_id_issue),
+      .is_ctrl_flow_i        (is_ctrl_fow_id_issue),
+      .decoded_instr_ack_o   (issue_instr_issue_id),
       // Functional Units
-      .rs1_forwarding_o        (rs1_forwarding_id_ex),
-      .rs2_forwarding_o        (rs2_forwarding_id_ex),
-      .fu_data_o               (fu_data_id_ex),
-      .alu_bypass_o            (alu_bypass_id_ex),
-      .pc_o                    (pc_id_ex),
-      .is_zcmt_o               (zcmt_id_ex),
-      .instr_fragsize_m1_o     (instr_fragsize_m1_id_ex),
-      .tinst_o                 (tinst_ex),
+      .rs1_forwarding_o      (rs1_forwarding_id_ex),
+      .rs2_forwarding_o      (rs2_forwarding_id_ex),
+      .fu_data_o             (fu_data_id_ex),
+      .alu_bypass_o          (alu_bypass_id_ex),
+      .pc_o                  (pc_id_ex),
+      .is_zcmt_o             (zcmt_id_ex),
+      .instr_fragsize_m1_o   (instr_fragsize_m1_id_ex),
+      .tinst_o               (tinst_ex),
       // fixed latency unit ready
-      .flu_ready_i             (flu_ready_ex_id),
+      .flu_ready_i           (flu_ready_ex_id),
       // ALU
-      .alu_valid_o             (alu_valid_id_ex),
-      .aes_valid_o             (aes_valid_id_ex),
+      .alu_valid_o           (alu_valid_id_ex),
+      .aes_valid_o           (aes_valid_id_ex),
       // Branches and Jumps
-      .branch_valid_o          (branch_valid_id_ex),            // branch is valid
-      .branch_predict_o        (branch_predict_id_ex),          // branch predict to ex
-      .resolve_branch_i        (resolve_branch_ex_id),          // in order to resolve the branch
+      .branch_valid_o        (branch_valid_id_ex),            // branch is valid
+      .branch_predict_o      (branch_predict_id_ex),          // branch predict to ex
+      .resolve_branch_i      (resolve_branch_ex_id),          // in order to resolve the branch
       // LSU
-      .lsu_ready_i             (lsu_ready_ex_id),
-      .lsu_valid_o             (lsu_valid_id_ex),
+      .lsu_ready_i           (lsu_ready_ex_id),
+      .lsu_valid_o           (lsu_valid_id_ex),
       // Multiplier
-      .mult_valid_o            (mult_valid_id_ex),
+      .mult_valid_o          (mult_valid_id_ex),
       // FPU
-      .fpu_ready_i             (fpu_ready_ex_id),
-      .fpu_early_valid_i       (fpu_early_valid_ex_id),
-      .fpu_valid_o             (fpu_valid_id_ex),
-      .fpu_fmt_o               (fpu_fmt_id_ex),
-      .fpu_rm_o                (fpu_rm_id_ex),
+      .fpu_ready_i           (fpu_ready_ex_id),
+      .fpu_early_valid_i     (fpu_early_valid_ex_id),
+      .fpu_valid_o           (fpu_valid_id_ex),
+      .fpu_fmt_o             (fpu_fmt_id_ex),
+      .fpu_rm_o              (fpu_rm_id_ex),
       // ALU2
-      .alu2_valid_o            (alu2_valid_id_ex),
+      .alu2_valid_o          (alu2_valid_id_ex),
       // CSR
-      .csr_valid_o             (csr_valid_id_ex),
+      .csr_valid_o           (csr_valid_id_ex),
       // CVXIF
-      .xfu_valid_o             (x_issue_valid_id_ex),
-      .xfu_ready_i             (x_issue_ready_ex_id),
-      .x_off_instr_o           (x_off_instr_id_ex),
-      .hart_id_i               (hart_id_i),
-      .x_issue_ready_i         (x_issue_ready),
-      .x_issue_resp_i          (x_issue_resp),
-      .x_issue_valid_o         (x_issue_valid),
-      .x_issue_req_o           (x_issue_req),
-      .x_register_ready_i      (x_register_ready),
-      .x_register_valid_o      (x_register_valid),
-      .x_register_o            (x_register),
-      .x_commit_valid_o        (x_commit_valid),
-      .x_commit_o              (x_commit),
-      .x_transaction_rejected_o(x_transaction_rejected),
+      .hart_id_i             (hart_id_i),
+      .x_issue_ready_i       (x_issue_ready),
+      .x_issue_resp_i        (x_issue_resp),
+      .x_issue_valid_o       (x_issue_valid),
+      .x_issue_req_o         (x_issue_req),
+      .x_register_ready_i    (x_register_ready),
+      .x_register_valid_o    (x_register_valid),
+      .x_register_o          (x_register),
+      .x_commit_valid_o      (x_commit_valid),
+      .x_commit_o            (x_commit),
       // Commit
-      .trans_id_i              (trans_id_ex_id),
-      .resolved_branch_i       (resolved_branch),
-      .wbdata_i                (wbdata_ex_id),
-      .ex_ex_i                 (ex_ex_ex_id),
-      .wt_valid_i              (wt_valid_ex_id),
-      .x_we_i                  (x_we_ex_id),
-      .x_rd_i                  (x_rd_ex_id),
+      .trans_id_i            (trans_id_ex_id),
+      .resolved_branch_i     (resolved_branch),
+      .wbdata_i              (wbdata_ex_id),
+      .ex_ex_i               (ex_ex_ex_id),
+      .wt_valid_i            (wt_valid_ex_id),
+      .x_we_i                (x_we_ex_id),
+      .x_rd_i                (x_rd_ex_id),
 
       .waddr_i                   (waddr_commit_id),
       .wdata_i                   (wdata_commit_id),
@@ -964,10 +960,6 @@ CVA6Cfg.NrCommitPorts
       .alu2_valid_i            (alu2_valid_id_ex),
       .amo_valid_commit_i      (amo_valid_commit),
       // CoreV-X-Interface
-      .x_valid_i               (x_issue_valid_id_ex),
-      .x_ready_o               (x_issue_ready_ex_id),
-      .x_off_instr_i           (x_off_instr_id_ex),
-      .x_transaction_rejected_i(x_transaction_rejected),
       .x_trans_id_o            (x_trans_id_ex_id),
       .x_exception_o           (x_exception_ex_id),
       .x_result_o              (x_result_ex_id),
@@ -1020,6 +1012,7 @@ CVA6Cfg.NrCommitPorts
       // PMP
       .pmpcfg_i                     (pmpcfg),
       .pmpaddr_i                    (pmpaddr),
+      .mseccfg_i                    (mseccfg),
       //RVFI
       .rvfi_lsu_ctrl_o              (rvfi_lsu_ctrl),
       .rvfi_mem_paddr_o             (rvfi_mem_paddr),
@@ -1192,6 +1185,7 @@ CVA6Cfg.NrCommitPorts
       .perf_we_o                          (we_csr_perf),
       .pmpcfg_o                           (pmpcfg),
       .pmpaddr_o                          (pmpaddr),
+      .mseccfg_o                          (mseccfg),
       .mcountinhibit_o                    (mcountinhibit_csr_perf),
       .mcbie_o                            (mcbie),
       .scbie_o                            (scbie),
@@ -1500,6 +1494,8 @@ CVA6Cfg.NrCommitPorts
       .flush_i            (flush_ctrl_if),
       .issue_instr_ack_i  (issue_instr_issue_id),
       .fetch_entry_valid_i(fetch_valid_if_id),
+      .fetch_entry_ready_i(fetch_ready_id_if),
+      .decoded_valid_i    (rvfi_decoded_valid),
       .instruction_i      (rvfi_fetch_instr),
       .is_compressed_i    (rvfi_is_compressed),
 

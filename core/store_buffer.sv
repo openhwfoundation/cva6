@@ -168,6 +168,10 @@ module store_buffer
   // ----------------------------------------
 
   logic direct_req_from_speculative;
+  // the request sent from the speculative queue completes this cycle
+  logic spec_done_now;
+  assign spec_done_now = ((!CVA6Cfg.StoreAckOnGrant || spec_is_cbo) && ypb_store_rsp_i.rvalid) ||
+      (CVA6Cfg.StoreAckOnGrant && !spec_is_cbo && ypb_store_rsp_i.pgnt);
   // we will never kill a request in the store buffer since we already know that the translation is valid
   // e.g.: a kill request will only be necessary if we are not sure if the requested memory address will result in a TLB fault
 
@@ -238,10 +242,14 @@ module store_buffer
         commit_status_cnt--;
       end
     end else if (speculative_queue_q[speculative_read_pointer_q].valid) begin
-      if (commit_i && (commit_write_pointer_q == speculative_read_pointer_q) && !inflight_full) begin
+      // Direct path: the store committed this cycle is the speculative head and,
+      // with the commit queue empty, the oldest store not yet sent.
+      if (commit_i && (commit_status_cnt_q == 0) && !inflight_full) begin
         ypb_store_req_o.preq = ((!CVA6Cfg.StoreAckOnGrant || spec_is_cbo) && pending_rvalid_q) ? '0 : 1'b1;
         direct_req_from_speculative = 1'b1;
-        if (ypb_store_rsp_i.pgnt) pending_rvalid_n = 1'b1;
+        // granted but not completed: it moves to the commit queue (below) and
+        // waits there; a request completed now leaves nothing to wait for
+        if (ypb_store_rsp_i.pgnt && !spec_done_now) pending_rvalid_n = 1'b1;
       end
     end
 
@@ -249,7 +257,7 @@ module store_buffer
     // ignored; otherwise it waits for rvalid. A CBO always waits for rvalid.
 
     // shift the store request from the speculative buffer to the non-speculative
-    if (commit_i && !((((!CVA6Cfg.StoreAckOnGrant || spec_is_cbo) && ypb_store_rsp_i.rvalid) || (CVA6Cfg.StoreAckOnGrant && !spec_is_cbo && ypb_store_rsp_i.pgnt)) && direct_req_from_speculative)) begin
+    if (commit_i && !(spec_done_now && direct_req_from_speculative)) begin
       commit_queue_n[commit_write_pointer_q] = speculative_queue_q[speculative_read_pointer_q];
       commit_write_pointer_n = commit_write_pointer_n + 1'b1;
       commit_status_cnt++;

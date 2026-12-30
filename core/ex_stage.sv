@@ -149,12 +149,6 @@ module ex_stage
     output logic fpu_early_valid_o,
     // ALU2 instruction is valid - ISSUE_STAGE
     input logic [CVA6Cfg.NrIssuePorts-1:0] alu2_valid_i,
-    // CVXIF instruction is valid - ISSUE_STAGE
-    input logic [CVA6Cfg.NrIssuePorts-1:0] x_valid_i,
-    // CVXIF is ready - ISSUE_STAGE
-    output logic x_ready_o,
-    // CVXIF undecoded instruction
-    input logic [31:0] x_off_instr_i,
     // CVXIF transaction ID - ISSUE_STAGE
     output logic [CVA6Cfg.TRANS_ID_BITS-1:0] x_trans_id_o,
     // CVXIF exception - ISSUE_STAGE
@@ -171,8 +165,6 @@ module ex_stage
     input logic x_result_valid_i,
     input x_result_t x_result_i,
     output logic x_result_ready_o,
-    // CVXIF Issue transaction rejected -> illegal instruction - ISSUE_STAGE
-    input logic x_transaction_rejected_i,
     //Trigger module communication
     output logic [CVA6Cfg.VLEN-1:0] sdtrig_lsu_inputs_operand_a_o,
     output logic [CVA6Cfg.XLEN-1:0] sdtrig_lsu_inputs_operand_c_o,
@@ -262,6 +254,8 @@ module ex_stage
     input riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg_i,
     // Report the PMP addresses - CSR_REGFILE
     input logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_i,
+    // Report the machine security configuration - CSR_REGFILE
+    input riscv::mseccfg_t mseccfg_i,
     // Information dedicated to RVFI - RVFI
     output lsu_ctrl_t rvfi_lsu_ctrl_o,
     // Information dedicated to RVFI - RVFI
@@ -319,14 +313,13 @@ module ex_stage
   always_comb begin
     // data silence operation
     one_cycle_data = one_cycle_select[0] ? fu_data_i[0] : '0;
+    // Fences are only issued on port 0, which has the CSR unit
     rs1_forwarding = rs1_forwarding_i[0];
     rs2_forwarding = rs2_forwarding_i[0];
 
     if (CVA6Cfg.SuperscalarEn) begin
       if (one_cycle_select[CVA6Cfg.NrIssuePorts-1]) begin
         one_cycle_data = fu_data_i[CVA6Cfg.NrIssuePorts-1];
-        rs1_forwarding = rs1_forwarding_i[CVA6Cfg.NrIssuePorts-1];
-        rs2_forwarding = rs2_forwarding_i[CVA6Cfg.NrIssuePorts-1];
       end
     end
   end
@@ -631,6 +624,7 @@ module ex_stage
       .tinst_i                (lsu_tinst),
       .pmpcfg_i,
       .pmpaddr_i,
+      .mseccfg_i,
       .rvfi_lsu_ctrl_o,
       .rvfi_mem_paddr_o,
       //Trigger module command signals
@@ -657,31 +651,15 @@ module ex_stage
     assign sdtrig_lsu_inputs_valid_o = '0;
   end
 
-  if (CVA6Cfg.CvxifEn) begin : gen_cvxif
-    fu_data_t cvxif_data;
-    always_comb begin
-      cvxif_data = x_valid_i[0] ? fu_data_i[0] : '0;
-      if (CVA6Cfg.SuperscalarEn) begin
-        if (x_valid_i[CVA6Cfg.NrIssuePorts-1]) begin
-          cvxif_data = fu_data_i[CVA6Cfg.NrIssuePorts-1];
-        end
-      end
-    end
+  // The CV-X-IF result interface carries no exception (no memory interface)
+  assign x_exception_o = '0;
 
+  if (CVA6Cfg.CvxifEn) begin : gen_cvxif
     cvxif_fu #(
         .CVA6Cfg(CVA6Cfg),
-        .exception_t(exception_t),
         .x_result_t(x_result_t)
     ) cvxif_fu_i (
-        .clk_i,
-        .rst_ni,
-        .x_valid_i(|x_valid_i),
-        .x_trans_id_i(cvxif_data.trans_id),
-        .x_illegal_i(x_transaction_rejected_i),
-        .x_off_instr_i,
-        .x_ready_o,
         .x_trans_id_o,
-        .x_exception_o,
         .x_result_o,
         .x_valid_o,
         .x_we_o,
@@ -693,7 +671,6 @@ module ex_stage
   end else begin : gen_no_cvxif
     assign x_result_ready_o = '0;
     assign x_trans_id_o     = '0;
-    assign x_exception_o    = '0;
     assign x_result_o       = '0;
     assign x_valid_o        = '0;
     assign x_we_o           = '0;

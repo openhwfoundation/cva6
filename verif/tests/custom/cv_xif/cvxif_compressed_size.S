@@ -13,9 +13,13 @@
 # memory. The PC must advance by 2 bytes past it, and the link address of
 # a jump that follows depends on the size of the jump only.
 #
-# cus_cnop is followed by jal, c.jal, jalr and not-taken branches, at both
-# 2-byte alignments in a 4-byte word; the link registers are checked
-# against labels, and cus_cadd is checked inside a compressed sequence.
+# cus_cnop is followed by jal, c.jal (c.jalr on RV64), jalr and not-taken
+# branches, at both 2-byte alignments. The link registers are checked
+# against labels. cus_cadd is checked inside a compressed sequence.
+#
+# cus_cnop and cus_cadd use the C0 encodings with funct3 = 111. These are
+# c.sd on RV64 and c.fsw on RV32F. The test builds on RV64, but it is meant
+# for RV32 without F, where these encodings go to the coprocessor.
 
 #include "cvxif_macros.h"
 
@@ -35,11 +39,18 @@ target1:
   la t0, after_jal1
   bne ra, t0, fail
 
-  # ---- cus_cnop at a 4-byte boundary + 2, then c.jal ----
+  # ---- cus_cnop at a 4-byte boundary + 2, then c.jal (c.jalr on RV64) ----
+#if __riscv_xlen == 64
+  la t1, target2
+#endif
   .option rvc
   c.nop
   cus_cnop
+#if __riscv_xlen == 64
+  c.jalr t1
+#else
   c.jal target2
+#endif
 after_cjal2:
   .option norvc
   j fail

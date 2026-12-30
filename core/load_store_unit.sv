@@ -167,6 +167,8 @@ module load_store_unit
     input riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg_i,
     // PMP address - CSR_REGFILE
     input logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_i,
+    // Machine security configuration - CSR_REGFILE
+    input riscv::mseccfg_t mseccfg_i,
 
     // RVFI information - RVFI
     output lsu_ctrl_t                    rvfi_lsu_ctrl_o,
@@ -342,7 +344,8 @@ module load_store_unit
         .ypb_mmu_ptw_rsp_i(ypb_mmu_ptw_rsp_i),
 
         .pmpcfg_i,
-        .pmpaddr_i
+        .pmpaddr_i,
+        .mseccfg_i
     );
   end else begin : gen_no_mmu
     // fetch request without MMU, virtual and physical address are identical
@@ -403,7 +406,8 @@ module load_store_unit
       .ld_st_priv_lvl_i(ld_st_priv_lvl_i),
       .ld_st_v_i       (ld_st_v_i),
       .pmpcfg_i        (pmpcfg_i),
-      .pmpaddr_i       (pmpaddr_i)
+      .pmpaddr_i       (pmpaddr_i),
+      .mseccfg_i       (mseccfg_i)
   );
 
 
@@ -515,6 +519,7 @@ module load_store_unit
       .tinst_o              (ld_tinst),
       .hs_ld_st_inst_o      (ld_hs_ld_st_inst),
       .hlvx_inst_o          (ld_hlvx_inst),
+      .ld_st_v_i            (ld_st_v_i),
       .paddr_i              (ld_paddr),
       .ex_i                 (ld_ex_s1),
       .dtlb_hit_i           (dtlb_hit),
@@ -631,10 +636,11 @@ module load_store_unit
   // determine whether this is a hypervisor load or store
   if (CVA6Cfg.RVH) begin
     always_comb begin : hyp_ld_st
-      // check the operator to activate the right functional unit accordingly
+      // Decode the incoming instruction: both bits are stored in its
+      // lsu_bypass entry, whose head may be another instruction.
       hs_ld_st_inst = 1'b0;
       hlvx_inst     = 1'b0;
-      case (lsu_ctrl.operation)
+      case (fu_data_i.operation)
         // all loads go here
         HLV_B, HLV_BU, HLV_H, HLV_HU, HLV_W, HSV_B, HSV_H, HSV_W, HLV_WU, HLV_D, HSV_D: begin
           hs_ld_st_inst = 1'b1;
