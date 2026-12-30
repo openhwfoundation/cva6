@@ -230,6 +230,8 @@ module cva6_rvfi
   logic flush;
   logic [CVA6Cfg.NrIssuePorts-1:0] issue_instr_ack;
   logic [CVA6Cfg.NrIssuePorts-1:0] fetch_entry_valid;
+  logic [CVA6Cfg.NrIssuePorts-1:0] fetch_entry_ready;
+  logic [CVA6Cfg.NrIssuePorts-1:0] decoded_valid;
   logic [CVA6Cfg.NrIssuePorts-1:0][31:0] instruction;
   logic [CVA6Cfg.NrIssuePorts-1:0] is_compressed;
   logic [CVA6Cfg.NrIssuePorts-1:0][31:0] truncated;
@@ -308,6 +310,8 @@ module cva6_rvfi
   assign flush = instr.flush;
   assign issue_instr_ack = instr.issue_instr_ack;
   assign fetch_entry_valid = instr.fetch_entry_valid;
+  assign fetch_entry_ready = instr.fetch_entry_ready;
+  assign decoded_valid = instr.decoded_valid;
   assign instruction = instr.instruction;
   assign is_compressed = instr.is_compressed;
 
@@ -367,52 +371,63 @@ module cva6_rvfi
     assign truncated[i] = (is_compressed[i]) ? {16'b0, instruction[i][15:0]} : instruction[i];
   end
 
+  // Copy of the decode stage issue register, with the fetched encoding (the
+  // decoded instruction is not visible at commit). It must take the same
+  // entries as id_stage: keep it in sync with id_stage. id_stage can write an
+  // entry as not valid (port 1 holding a compressed instruction, port 0
+  // waiting), and keeps a fetch entry during a Zcmp/Zcmt expansion.
   typedef struct packed {
     logic        valid;
     logic [31:0] instr;
     logic        is_compressed;
   } issue_struct_t;
   issue_struct_t [CVA6Cfg.NrIssuePorts-1:0] issue_n, issue_q;
-  logic took0;
 
-  always_comb begin
-    issue_n = issue_q;
-    took0   = 1'b0;
+  if (CVA6Cfg.SuperscalarEn) begin : gen_issue_copy_superscalar
+    logic port0_taken;
+    always_comb begin
+      issue_n = issue_q;
+      port0_taken = 1'b0;
 
-    for (int unsigned i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin
-      if (issue_instr_ack[i]) begin
-        issue_n[i].valid = 1'b0;
+      if (issue_instr_ack[0]) issue_n[0].valid = 1'b0;
+      if (issue_instr_ack[1]) issue_n[1].valid = 1'b0;
+
+      if (!issue_n[0].valid) begin
+        if (issue_n[1].valid) begin
+          issue_n[0] = issue_n[1];
+          issue_n[1].valid = 1'b0;
+        end else if (fetch_entry_valid[0]) begin
+          port0_taken = 1'b1;
+          issue_n[0]  = '{decoded_valid[0], truncated[0], is_compressed[0]};
+        end
+      end
+
+      if (!issue_n[1].valid) begin
+        if (port0_taken) begin
+          if (fetch_entry_valid[1] && fetch_entry_ready[0]) begin
+            issue_n[1] = '{decoded_valid[1], truncated[1], is_compressed[1]};
+          end
+        end else if (fetch_entry_valid[0]) begin
+          issue_n[1] = '{decoded_valid[0], truncated[0], is_compressed[0]};
+        end
+      end
+
+      if (flush) begin
+        issue_n[0].valid = 1'b0;
+        issue_n[1].valid = 1'b0;
       end
     end
+  end else begin : gen_issue_copy_scalar
+    always_comb begin
+      issue_n = issue_q;
 
-    if (!issue_n[CVA6Cfg.NrIssuePorts-1].valid) begin
-      issue_n[CVA6Cfg.NrIssuePorts-1].valid = fetch_entry_valid[0];
-      issue_n[CVA6Cfg.NrIssuePorts-1].instr = truncated[0];
-      issue_n[CVA6Cfg.NrIssuePorts-1].is_compressed = is_compressed[0];
-      took0 = 1'b1;
-    end
+      if (issue_instr_ack[0]) issue_n[0].valid = 1'b0;
 
-    if (!issue_n[0].valid) begin
-      issue_n[0] = issue_n[CVA6Cfg.NrIssuePorts-1];
-      issue_n[CVA6Cfg.NrIssuePorts-1].valid = 1'b0;
-    end
-
-    if (!issue_n[CVA6Cfg.NrIssuePorts-1].valid) begin
-      if (took0) begin
-        issue_n[CVA6Cfg.NrIssuePorts-1].valid = fetch_entry_valid[CVA6Cfg.NrIssuePorts-1];
-        issue_n[CVA6Cfg.NrIssuePorts-1].instr = truncated[CVA6Cfg.NrIssuePorts-1];
-        issue_n[CVA6Cfg.NrIssuePorts-1].is_compressed = is_compressed[CVA6Cfg.NrIssuePorts-1];
-      end else begin
-        issue_n[CVA6Cfg.NrIssuePorts-1].valid = fetch_entry_valid[0];
-        issue_n[CVA6Cfg.NrIssuePorts-1].instr = truncated[0];
-        issue_n[CVA6Cfg.NrIssuePorts-1].is_compressed = is_compressed[0];
+      if (!issue_n[0].valid && fetch_entry_valid[0]) begin
+        issue_n[0] = '{decoded_valid[0], truncated[0], is_compressed[0]};
       end
-    end
 
-    if (flush) begin
-      for (int unsigned i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin
-        issue_n[i].valid = 1'b0;
-      end
+      if (flush) issue_n[0].valid = 1'b0;
     end
   end
 

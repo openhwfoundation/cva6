@@ -103,6 +103,8 @@
   logic flush; \
   logic [Cfg.NrIssuePorts-1:0] issue_instr_ack; \
   logic [Cfg.NrIssuePorts-1:0] fetch_entry_valid; \
+  logic [Cfg.NrIssuePorts-1:0] fetch_entry_ready; \
+  logic [Cfg.NrIssuePorts-1:0] decoded_valid; \
   logic [Cfg.NrIssuePorts-1:0][31:0] instruction; \
   logic [Cfg.NrIssuePorts-1:0] is_compressed; \
   logic [Cfg.NrIssuePorts-1:0][Cfg.XLEN-1:0] rs1; \

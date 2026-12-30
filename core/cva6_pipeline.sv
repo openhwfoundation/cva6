@@ -499,6 +499,7 @@ module cva6_pipeline
   logic single_step_csr_commit;
   riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg;
   logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr;
+  riscv::mseccfg_t mseccfg;
   logic [31:0] mcountinhibit_csr_perf;
   //jvt
   jvt_t jvt;
@@ -568,6 +569,7 @@ CVA6Cfg.NrCommitPorts
   lsu_ctrl_t rvfi_lsu_ctrl;
   logic [CVA6Cfg.PLEN-1:0] rvfi_mem_paddr;
   logic [CVA6Cfg.NrIssuePorts-1:0] rvfi_is_compressed;
+  logic [CVA6Cfg.NrIssuePorts-1:0] rvfi_decoded_valid;
   rvfi_probes_csr_t rvfi_csr;
 
   // --------------
@@ -611,6 +613,7 @@ CVA6Cfg.NrCommitPorts
       .v_i                (v),
       .pmpcfg_i           (pmpcfg),
       .pmpaddr_i          (pmpaddr),
+      .mseccfg_i          (mseccfg),
       .areq_o             (fetch_areq_frontend_ex),
       .arsp_i             (fetch_arsp_ex_frontend),
       .ypb_fetch_req_o    (ypb_fetch_req_o),
@@ -667,6 +670,7 @@ CVA6Cfg.NrCommitPorts
       .is_ctrl_flow_o      (is_ctrl_fow_id_issue),
       .issue_instr_ack_i   (issue_instr_issue_id),
       .rvfi_is_compressed_o(rvfi_is_compressed),
+      .rvfi_decoded_valid_o(rvfi_decoded_valid),
       .priv_lvl_i          (priv_lvl),
       .v_i                 (v),
       .fs_i                (fs),
@@ -1010,6 +1014,7 @@ CVA6Cfg.NrCommitPorts
       // PMP
       .pmpcfg_i                     (pmpcfg),
       .pmpaddr_i                    (pmpaddr),
+      .mseccfg_i                    (mseccfg),
       //RVFI
       .rvfi_lsu_ctrl_o              (rvfi_lsu_ctrl),
       .rvfi_mem_paddr_o             (rvfi_mem_paddr),
@@ -1183,6 +1188,7 @@ CVA6Cfg.NrCommitPorts
       .perf_we_o                          (we_csr_perf),
       .pmpcfg_o                           (pmpcfg),
       .pmpaddr_o                          (pmpaddr),
+      .mseccfg_o                          (mseccfg),
       .mcountinhibit_o                    (mcountinhibit_csr_perf),
       .mcbie_o                            (mcbie),
       .scbie_o                            (scbie),
@@ -1491,6 +1497,8 @@ CVA6Cfg.NrCommitPorts
       .flush_i            (flush_ctrl_if),
       .issue_instr_ack_i  (issue_instr_issue_id),
       .fetch_entry_valid_i(fetch_valid_if_id),
+      .fetch_entry_ready_i(fetch_ready_id_if),
+      .decoded_valid_i    (rvfi_decoded_valid),
       .instruction_i      (rvfi_fetch_instr),
       .is_compressed_i    (rvfi_is_compressed),
 
