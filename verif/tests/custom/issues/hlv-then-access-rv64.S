@@ -1,7 +1,10 @@
-# Copyright 2026 Flavien Solt
+# Copyright 2026 National University of Singapore
 #
 # Licensed under the Solderpad Hardware Licence, Version 2.0.
 # SPDX-License-Identifier: Apache-2.0 WITH SHL-2.0
+#
+# Contributors:
+#   Flavien Solt, National University of Singapore - Original Author
 #
 # A load in HS-mode directly after an HLV.D of the same virtual address
 # must use the translation of HS-mode. satp maps VA_X to hs_page. vsatp
