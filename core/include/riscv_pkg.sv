@@ -494,6 +494,8 @@ package riscv;
     CSR_MTVAL2           = 12'h34B,
     CSR_MENVCFG          = 12'h30A,
     CSR_MENVCFGH         = 12'h31A,
+    CSR_MSECCFG          = 12'h747,
+    CSR_MSECCFGH         = 12'h757,
     CSR_PMPCFG0          = 12'h3A0,
     CSR_PMPCFG1          = 12'h3A1,
     CSR_PMPCFG2          = 12'h3A2,
@@ -856,6 +858,12 @@ package riscv;
     pmp_addr_mode_t addr_mode;    // Off, TOR, NA4, NAPOT
     pmpcfg_access_t access_type;
   } pmpcfg_t;
+
+  typedef struct packed {
+    logic rlb;
+    logic mmwp;
+    logic mml;
+  } mseccfg_t;
 
   // -----
   // Debug
