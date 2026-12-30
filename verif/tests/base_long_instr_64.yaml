@@ -27,6 +27,11 @@ testlist:
     <<: *long_instr_test_config
     asm_tests: <path_var>/custom/long_instr/long_instr_alu.S
 
+  - test: long_instr_48_no_c
+    iterations: 1
+    <<: *long_instr_test_config
+    asm_tests: <path_var>/custom/long_instr/long_instr_48_no_c.S
+
   - test: long_instr_flow_64
     iterations: 1
     <<: *long_instr_test_config

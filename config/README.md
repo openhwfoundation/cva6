@@ -151,7 +151,7 @@ points are in it.
 | ALU | XLEN, B, ZKN |
 
 Single values: BigEndianEn, CustomInstrWidth (0, 48, 64), DclsEn,
-DcacheEccEnable, PMP entries, TvalEn, DebugEn, NrLoadBufEntries (1, 2 to
+DcacheEccEnable, PMP entries, Smepmp, TvalEn, DebugEn, NrLoadBufEntries (1, 2 to
 15, 16 and more), NrLoadPipeRegs and
 NrStorePipeRegs (0, 1, 2), each also paired with the memory subsystem or the
 privilege where they interact.
