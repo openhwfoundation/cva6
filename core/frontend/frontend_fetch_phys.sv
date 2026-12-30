@@ -79,6 +79,8 @@ module frontend_fetch_phys
     input riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg_i,
     // PMP addresses - CSR
     input logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_i,
+    // Machine security configuration - CSR
+    input riscv::mseccfg_t mseccfg_i,
     // YPB Fetch Request channel - CACHES
     output ypb_fetch_req_t ypb_fetch_req_o,
     // YPB Fetch Response channel - CACHES
@@ -192,6 +194,7 @@ module frontend_fetch_phys
       .priv_lvl_i,
       .pmpcfg_i,
       .pmpaddr_i,
+      .mseccfg_i,
       .access_fault_o(req_access_fault)
   );
   always_comb begin
@@ -533,6 +536,13 @@ module frontend_fetch_phys
       rsp_ex_o.tval2 = fault_ex.tval2;
       rsp_ex_o.tinst = fault_ex.tinst;
       rsp_ex_o.gva   = fault_ex.gva;
+      // As tval, the GPA of a guest-page fault on the final translation
+      // (tinst 0) is that of the address the fetch started from. A fault
+      // of an implicit access keeps the GPA of its PTE, and zero stays zero.
+      if (CVA6Cfg.MmuPresent && CVA6Cfg.FETCH_ALIGN_BITS > 2 &&
+          fault_ex.cause == riscv::INSTR_GUEST_PAGE_FAULT && fault_ex.tinst == '0 &&
+          fault_ex.tval2 != '0)
+        rsp_ex_o.tval2[CVA6Cfg.FETCH_ALIGN_BITS-1:0] = fault_vaddr[CVA6Cfg.FETCH_ALIGN_BITS-1:0];
     end
   end
 

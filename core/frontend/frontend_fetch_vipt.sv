@@ -105,6 +105,8 @@ module frontend_fetch_vipt
     input riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg_i,
     // PMP addresses - CSR
     input logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_i,
+    // Machine security configuration - CSR
+    input riscv::mseccfg_t mseccfg_i,
     // YPB Fetch Request channel - CACHES
     output ypb_fetch_req_t ypb_fetch_req_o,
     // YPB Fetch Response channel - CACHES
@@ -131,6 +133,8 @@ module frontend_fetch_vipt
   localparam bit FetchCheckFaults = CVA6Cfg.NrPMPEntries != 0 || CVA6Cfg.NrExecuteRegionRules != 0;
   localparam int unsigned Tval2Bits = CVA6Cfg.RVH ? CVA6Cfg.GPLEN : 1;
   localparam int unsigned TinstBits = CVA6Cfg.RVH ? 32 : 1;
+  // A fetch block wider than 4 bytes hides address bits that htval keeps
+  localparam bit Tval2FromStart = DecodeGuestFault && CVA6Cfg.FETCH_ALIGN_BITS > 2;
   typedef struct packed {
     logic valid;
     // The cause is INSTR_GUEST_PAGE_FAULT
@@ -347,6 +351,7 @@ module frontend_fetch_vipt
       .priv_lvl_i,
       .pmpcfg_i,
       .pmpaddr_i,
+      .mseccfg_i,
       .access_fault_o(tag_access_fault)
   );
   assign tag_ex = add_access_fault(tag_translation_ex_q, tag_access_fault, v_i);
@@ -664,6 +669,11 @@ module frontend_fetch_vipt
         {(CVA6Cfg.XLEN - CVA6Cfg.VLEN) {1'b0}},
         (CVA6Cfg.MmuPresent || tag_fault_pending) ? fault_vaddr : inflight_vaddr_q
       };
+    // As tval, the GPA of a guest-page fault on the final translation
+    // (tinst 0) is that of the address the fetch started from. A fault of
+    // an implicit access keeps the GPA of its PTE, and zero stays zero.
+    if (Tval2FromStart && fault_ex.guest_page_fault && fault_ex.tinst == '0 && fault_ex.tval2 != '0)
+      rsp_ex_o.tval2[CVA6Cfg.FETCH_ALIGN_BITS-1:0] = fault_vaddr[CVA6Cfg.FETCH_ALIGN_BITS-1:0];
   end
 
   //pragma translate_off
