@@ -187,6 +187,11 @@ the TestHarness: `zephyr-hello-world`, built with the `zephyr-sdk`
 toolchain, then the run on fpga_linux_cv32a6 on Verilator and on
 fpga_linux_cv64a6 on VCS.
 
+The dashboard shows both apart from the bare-metal Hello world: an `OS`
+column of the matrix (the worst status of their jobs) and an `OS boot`
+section in the detail of the target, with the build, the compilation and
+the run of each.
+
 The targets of `CVXIF_TESTHARNESS_TARGETS` run the CV-X-IF directed tests
 of `verif/tests/testlist_cvxif.yaml` on the Verilator TestHarness, the only
 bench that instantiates the example coprocessor: `cvxif-compile:<target>`
