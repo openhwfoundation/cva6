@@ -497,6 +497,7 @@ module cva6_pipeline
   logic single_step_csr_commit;
   riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg;
   logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr;
+  riscv::mseccfg_t mseccfg;
   logic [31:0] mcountinhibit_csr_perf;
   //jvt
   jvt_t jvt;
@@ -609,6 +610,7 @@ CVA6Cfg.NrCommitPorts
       .v_i                (v),
       .pmpcfg_i           (pmpcfg),
       .pmpaddr_i          (pmpaddr),
+      .mseccfg_i          (mseccfg),
       .areq_o             (fetch_areq_frontend_ex),
       .arsp_i             (fetch_arsp_ex_frontend),
       .ypb_fetch_req_o    (ypb_fetch_req_o),
@@ -1008,6 +1010,7 @@ CVA6Cfg.NrCommitPorts
       // PMP
       .pmpcfg_i                     (pmpcfg),
       .pmpaddr_i                    (pmpaddr),
+      .mseccfg_i                    (mseccfg),
       //RVFI
       .rvfi_lsu_ctrl_o              (rvfi_lsu_ctrl),
       .rvfi_mem_paddr_o             (rvfi_mem_paddr),
@@ -1180,6 +1183,7 @@ CVA6Cfg.NrCommitPorts
       .perf_we_o                          (we_csr_perf),
       .pmpcfg_o                           (pmpcfg),
       .pmpaddr_o                          (pmpaddr),
+      .mseccfg_o                          (mseccfg),
       .mcountinhibit_o                    (mcountinhibit_csr_perf),
       .mcbie_o                            (mcbie),
       .scbie_o                            (scbie),

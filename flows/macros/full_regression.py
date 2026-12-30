@@ -176,6 +176,7 @@ TARGETS = [
 #                  stval)
 #   base_pmp       PMP entries
 #   base_rv64_pmp  PMP entries and RVS on RV64
+#   base_rv64_smepmp  Smepmp, eight PMP entries and RVS on RV64
 #   base_rv64_pmp_mmu  PMP entries and an MMU on RV64
 #   base_rv64_pmp_tval  PMP entries, RVA and TvalEn on RV64 (one test runs an
 #                  AMO, the trap handlers check mtval)
@@ -508,6 +509,7 @@ TESTLISTS = {
         "base_rv64_h_zicntr",
         "base_rv64_h_hpm",
         "base_rv64_h_pmp",
+        "base_rv64_smepmp",
         "base_rv64_zcmp",
         "base_le",
         "base_zicbom_h",
