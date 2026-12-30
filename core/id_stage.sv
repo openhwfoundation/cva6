@@ -58,6 +58,8 @@ module id_stage #(
     // Handshake's acknowledge between decode and issue - ISSUE
     input logic [CVA6Cfg.NrIssuePorts-1:0] issue_instr_ack_i,
     output logic [CVA6Cfg.NrIssuePorts-1:0] rvfi_is_compressed_o,
+    // Valid bit written in the issue slot, per fetch port - RVFI
+    output logic [CVA6Cfg.NrIssuePorts-1:0] rvfi_decoded_valid_o,
     // Current privilege level - CSR_REGFILE
     input riscv::priv_lvl_t priv_lvl_i,
     // Current virtualization mode - CSR_REGFILE
@@ -360,6 +362,7 @@ module id_stage #(
   end
 
   assign rvfi_is_compressed_o = is_compressed_rvc;
+  assign rvfi_decoded_valid_o = decoded_instruction_valid;
 
   // A custom instruction longer than 32 bits replaces the output of the
   // compressed, macro and coprocessor decoders
@@ -368,11 +371,12 @@ module id_stage #(
       custom_long_decoder #(
           .CVA6Cfg(CVA6Cfg)
       ) custom_long_decoder_i (
-          .instr_i  (fetch_entry_i[i].instruction),
-          .valid_o  (is_long[i]),
-          .illegal_o(is_illegal_long[i]),
-          .instr_o  (instruction_long[i]),
-          .imm_o    (imm_long[i])
+          .instr_i      (fetch_entry_i[i].instruction),
+          .fragsize_m1_i(fetch_entry_i[i].fragsize_m1),
+          .valid_o      (is_long[i]),
+          .illegal_o    (is_illegal_long[i]),
+          .instr_o      (instruction_long[i]),
+          .imm_o        (imm_long[i])
       );
     end else begin : gen_no_long
       assign is_long[i] = 1'b0;
@@ -589,6 +593,18 @@ module id_stage #(
     compressed_valid_known :
     assert property (@(posedge clk_i) disable iff (!rst_ni) !$isunknown(compressed_valid_o))
     else `ASSERT_ERROR("[id_stage] compressed_valid_o is unknown");
+  end
+  // The frontend and the long decoder agree on the size of an instruction:
+  // it is decoded as long exactly when the realigner sized it above 32 bits.
+  if (CVA6Cfg.CustomInstrWidth > 32) begin : gen_long_size_agrees
+    for (genvar i = 0; i < CVA6Cfg.NrIssuePorts; i++) begin : gen_port
+      logic [3:0] size_bytes;
+      assign size_bytes = 4'(ariane_pkg::instr_bytes(CVA6Cfg, 32'(fetch_entry_i[i].fragsize_m1)));
+      long_size_agrees :
+      assert property (@(posedge clk_i) disable iff (!rst_ni)
+          fetch_entry_valid_i[i] |-> is_long[i] == (size_bytes > 4))
+      else `ASSERT_ERROR("[id_stage] the long decoder and the realigner disagree on a size");
+    end
   end
   // pragma translate_on
 
