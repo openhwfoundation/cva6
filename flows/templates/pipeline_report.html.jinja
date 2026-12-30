@@ -297,6 +297,15 @@ function jobClass(j) {
   const gate = String(ctx.comp_mode || "").startsWith("gate");
   if (/^spyglass/.test(r)) return "spyglass";
   if (r === "rtl-lint") return "rtl_lint";
+  /* An operating system booted on the TestHarness: the proxy kernel
+   * (pk-build, then a program compiled and run under it, pk-*) and Zephyr
+   * (zephyr-build, then its run, zephyr-*). A section of their own, apart
+   * from the bare-metal Hello world. pk-build has no test name. */
+  const pk = test.startsWith("pk-"), zephyr = test.startsWith("zephyr-");
+  if (r === "pk-build" || (r === "sw-compile" && pk)) return "os_pk_comp";
+  if (r === "zephyr-build" || (r === "sw-compile" && zephyr)) return "os_zephyr_comp";
+  if (/-testharness-run$/.test(r) && pk) return "os_pk_run";
+  if (/-testharness-run$/.test(r) && zephyr) return "os_zephyr_run";
   /* The TestHarness is another testbench: its elaboration and its runs
    * are verdicts of their own, next to those of the UVM one. */
   if (r === "vcs-testharness-comp") return "th_vcs_elab";
@@ -340,7 +349,8 @@ function jobClass(j) {
   if (/formating$|^pylint-run$|^self-check$|^git-dependencies$/.test(r)) return "lint";
   /* Setup work that prepares a target without testing anything
    * (riscv-isa-modify patches the ISA to work around a missing extension):
-   * no verdict worth a matrix column, kept in the per-target detail. */
+   * no verdict worth a matrix column, a card of its own in the per-target
+   * detail. */
   if (r === "riscv-isa-modify") return "setup";
   return "other";
 }
@@ -582,6 +592,10 @@ const MATRIX_MODEL = [
                   ["Sim VCS UVM", { classes: ["hello_run"] }],
                   ["Sim VCS TH", { classes: ["th_vcs_run"] }],
                   ["Sim Verilator TH", { classes: ["th_run"] }]]],
+  /* Proxy kernel and Zephyr on the TestHarness, on the targets that boot
+   * them: the worst of their build, compilation and run jobs. */
+  ["OS",         [["", { classes: ["os_pk_comp", "os_pk_run",
+                                   "os_zephyr_comp", "os_zephyr_run"] }]]],
   ["Testlist",   [["", { classes: ["testlist_gen", "testlist_comp", "testlist_run"],
                          testlists: true }]]],
   /* Bench cells show the score KPI; when the benchmark jobs ran but
@@ -617,8 +631,9 @@ const MATRIX_GROUPS = MATRIX_MODEL
   .filter((g) => g.cols.length);
 
 /* Per-target details: static topology of collapsed cards, rendered by
- * targetSections() below (Lint, RTL elaboration, Helloworld,
- * Testlists, Coremark, Dhrystone, Synthesis, Post simulation). */
+ * targetSections() below (Lint, RTL elaboration, Helloworld, OS boot,
+ * Testlists, Coremark, Dhrystone, Synthesis, Documentation, FPGA, Post
+ * simulation, Setup). */
 /* PASS with a non-blocking tandem mismatch: the job (or one of its
  * testlist children) ran on a Spike-incompatible ISA and the tandem
  * comparison reported mismatches downgraded to warnings. */
@@ -1263,8 +1278,8 @@ function testlistCards(jobs) {
   return html;
 }
 /* Static per-target topology: compact collapsed cards, in this order.
- * Main sections are always shown (— badge when empty); Post simulation
- * and Other only when they have results. */
+ * Main sections are always shown (— badge when empty); OS boot, Post
+ * simulation, Setup and Other only when they have results. */
 function targetSections(jobs) {
   const by = (...cls) => jobs.filter((j) => cls.includes(j._class));
   let html = "";
@@ -1289,6 +1304,15 @@ function targetSections(jobs) {
     ["TestHarness Verilator — elaboration", by("th_elab")],
     ["TestHarness Verilator — run simulation", by("th_run")],
     ["Spike — Run simulation", by("spike"), true]]);
+  /* Only on the targets that boot an operating system, like Post
+   * simulation: an empty card on every other target would say nothing. */
+  const pkComp = by("os_pk_comp");
+  const os = [["proxy-kernel — build", pkComp.filter((j) => j.recipe === "pk-build")],
+              ["proxy-kernel — compilation", pkComp.filter((j) => j.recipe !== "pk-build")],
+              ["proxy-kernel — run simulation", by("os_pk_run")],
+              ["Zephyr — compilation", by("os_zephyr_comp")],
+              ["Zephyr — run simulation", by("os_zephyr_run")]];
+  if (os.some(([, js]) => js.length)) html += groupCard("OS boot", os);
   html += testlistCards(jobs);
   html += groupCard("Coremark", [
     ["Compilation", by("coremark_comp")],
@@ -1309,12 +1333,16 @@ function targetSections(jobs) {
   const post = [["Netlist elaboration", by("postsim_elab")],
                 ["Netlist run simulation", by("postsim_run")]];
   if (post.some(([, js]) => js.length)) html += groupCard("Post simulation", post);
+  /* Setup work (riscv-isa-modify) where it ran: no verdict of its own,
+   * listed last so the cards above keep the order of the matrix. */
+  if (by("setup").length) html += jobsCard("Setup", by("setup"));
   const placedCls = ["spyglass", "rtl_lint", "rtl_elab", "hello_comp", "spike", "hello_run",
     "hello_run_stall", "th_vcs_elab", "th_vcs_run", "th_elab", "th_run",
+    "os_pk_comp", "os_pk_run", "os_zephyr_comp", "os_zephyr_run",
     "dv_elab", "testlist_gen", "testlist_comp", "testlist_run", "coremark_comp", "coremark_run",
     "dhrystone_comp", "dhrystone_run", "synthesis", "synthesis_yosys", "docs",
     "fpga_bootrom_comp", "fpga_bootrom", "fpga_build", "fpga_program", "fpga_boot",
-    "postsim_elab", "postsim_run"];
+    "postsim_elab", "postsim_run", "setup"];
   const leftover = jobs.filter((j) => !placedCls.includes(j._class));
   if (leftover.length) {
     html += eagerCard(sectionHead(worstStatus(leftover), "Other"),
