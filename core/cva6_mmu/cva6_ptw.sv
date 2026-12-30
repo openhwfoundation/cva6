@@ -90,6 +90,7 @@ module cva6_ptw
     // PMP
     input riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg_i,
     input logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_i,
+    input riscv::mseccfg_t mseccfg_i,
     output logic [CVA6Cfg.PLEN-1:0] bad_paddr_o,
     output logic [CVA6Cfg.GPLEN-1:0] bad_gpaddr_o,
     output logic aborted_req_o
@@ -173,6 +174,13 @@ module cva6_ptw
       else vs_u_err = (ld_st_priv_lvl_i == riscv::PRIV_LVL_U) ? !pte.u : (pte.u && !vs_sum_i);
     end
   end
+
+  // The G stage checks every access as a U-mode access, the implicit read of
+  // a VS-stage PTE included. A G-stage leaf without U that maps a VS-stage
+  // page table thus ends the walk with a guest-page fault.
+  logic g_int_u_err;
+  assign g_int_u_err = CVA6Cfg.RVH && ptw_stage_q == G_INTERMED_STAGE && !pte.u;
+
   // Translation enables of the walk being started or in progress: the instruction side or the
   // load/store side. An instruction walk can overlap a load/store (such as an HLV) in another
   // virtualization mode, so the two sides must not be mixed.
@@ -315,6 +323,7 @@ module cva6_ptw
       // Configuration
       .conf_addr_i  (pmpaddr_i),
       .conf_i       (pmpcfg_i),
+      .mseccfg_i    (mseccfg_i),
       .allow_o      (allow_access)
   );
 
@@ -421,6 +430,9 @@ module cva6_ptw
                 pptr[CVA6Cfg.SV+HYP_EXT*2-1:CVA6Cfg.SV-(CVA6Cfg.VpnLen/CVA6Cfg.PtLevels)],
                 (CVA6Cfg.PtLevels)'(0)
               };
+            end else begin
+              // htval and mtval2 cannot hold this GPA: report zero
+              gptw_pptr_n = '0;
             end
           end else if ((walk_en_g && !walk_en_s) && CVA6Cfg.RVH) begin
             ptw_stage_d = G_FINAL_STAGE;
@@ -557,7 +569,8 @@ module cva6_ptw
                 // doesn't put a useless entry into the TLB. The same idea applies
                 // to the access flag since we let the access flag be managed by SW.
                 if ((!pte.x && (!CVA6Cfg.RVH || ptw_stage_q != G_INTERMED_STAGE)) || !pte.a
-                    || (CVA6Cfg.RVH && ptw_stage_q == G_INTERMED_STAGE && !pte.r) || vs_u_err) begin
+                    || (CVA6Cfg.RVH && ptw_stage_q == G_INTERMED_STAGE && !pte.r) || vs_u_err
+                    || g_int_u_err) begin
                   state_d = PROPAGATE_ERROR;
                   if (CVA6Cfg.RVH) ptw_stage_d = ptw_stage_q;
                 end else if ((CVA6Cfg.RVH && ((ptw_stage_q == G_FINAL_STAGE) || !enable_g_translation_i)) || !CVA6Cfg.RVH)
@@ -579,7 +592,7 @@ module cva6_ptw
                     // the same applies if the dirty flag is not set
                     // g-intermediate nodes however never need write-permission
                     && (!lsu_is_store_i || (pte.w && pte.d) || (ptw_stage_q == G_INTERMED_STAGE && CVA6Cfg.RVH))
-                    && !vs_u_err
+                    && !vs_u_err && !g_int_u_err
                 ) begin
                   if ((CVA6Cfg.RVH && ((ptw_stage_q == G_FINAL_STAGE) || !en_ld_st_g_translation_i)) || !CVA6Cfg.RVH)
                     shared_tlb_update_o.valid = 1'b1;
@@ -606,6 +619,8 @@ module cva6_ptw
                   state_d = PROPAGATE_ERROR;
                   ptw_stage_d = G_FINAL_STAGE;
                   shared_tlb_update_o.valid = 1'b0;
+                  // htval and mtval2 cannot hold this GPA: report zero
+                  gpaddr_n = '0;
                 end
               end
               // this is a pointer to the next TLB level
