@@ -26,6 +26,8 @@ module cva6_rvfi_probes
     input logic                                  flush_i,
     input logic [CVA6Cfg.NrIssuePorts-1:0]       issue_instr_ack_i,
     input logic [CVA6Cfg.NrIssuePorts-1:0]       fetch_entry_valid_i,
+    input logic [CVA6Cfg.NrIssuePorts-1:0]       fetch_entry_ready_i,
+    input logic [CVA6Cfg.NrIssuePorts-1:0]       decoded_valid_i,
     input logic [CVA6Cfg.NrIssuePorts-1:0][31:0] instruction_i,
     input logic [CVA6Cfg.NrIssuePorts-1:0]       is_compressed_i,
 
@@ -70,6 +72,8 @@ module cva6_rvfi_probes
     instr.flush = flush_i;
     instr.issue_instr_ack = issue_instr_ack_i;
     instr.fetch_entry_valid = fetch_entry_valid_i;
+    instr.fetch_entry_ready = fetch_entry_ready_i;
+    instr.decoded_valid = decoded_valid_i;
     instr.instruction = instruction_i;
     instr.is_compressed = is_compressed_i;
 

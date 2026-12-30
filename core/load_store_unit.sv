@@ -167,6 +167,8 @@ module load_store_unit
     input riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg_i,
     // PMP address - CSR_REGFILE
     input logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_i,
+    // Machine security configuration - CSR_REGFILE
+    input riscv::mseccfg_t mseccfg_i,
 
     // RVFI information - RVFI
     output lsu_ctrl_t                    rvfi_lsu_ctrl_o,
@@ -342,7 +344,8 @@ module load_store_unit
         .ypb_mmu_ptw_rsp_i(ypb_mmu_ptw_rsp_i),
 
         .pmpcfg_i,
-        .pmpaddr_i
+        .pmpaddr_i,
+        .mseccfg_i
     );
   end else begin : gen_no_mmu
     // fetch request without MMU, virtual and physical address are identical
@@ -403,7 +406,8 @@ module load_store_unit
       .ld_st_priv_lvl_i(ld_st_priv_lvl_i),
       .ld_st_v_i       (ld_st_v_i),
       .pmpcfg_i        (pmpcfg_i),
-      .pmpaddr_i       (pmpaddr_i)
+      .pmpaddr_i       (pmpaddr_i),
+      .mseccfg_i       (mseccfg_i)
   );
 
 
