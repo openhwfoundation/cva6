@@ -12,8 +12,12 @@
 #     - hlvx_gstage, gstage_store_pt_ro and gstage_mxr_pt: two-stage walks
 #       through VS-stage page tables mapped read-only, non-executable or
 #       execute-only at the G stage.
+#     - gstage-u-vs-table: G-stage leaves without U that map VS-stage
+#       page tables raise guest-page faults.
 #     - htval-mtval2-warl, hgatp-mode-warl, envcfg-fiom, mret-mpv, i3317-reg-write: CSR
 #       write rules and trap causes in and around V=1.
+#     - htval-gpa-out-of-range: a guest-page fault on a GPA wider than
+#       Sv39x4 writes zero or that GPA to mtval2.
 #     - mstatus-wpri-h: reserved mstatus fields read as zero, MPV and GVA
 #       being writable.
 #     - mprv-mpv-vsatp: with MPRV=1 and MPV=1, vsatp controls the VS stage
@@ -44,6 +48,8 @@
 #       taken into HS-mode writes zero to htinst.
 #     - vs-stage-fault-priority: under two-stage translation, a VS-stage
 #       page fault comes before a G-stage fault of the leaf's GPA.
+#     - interrupt-gva: an interrupt taken where V=1 code would raise an
+#       exception writes zero to GVA and to htval or mtval2.
 # ------------------------------------------------------------------------------
 
 custom_test_config: &custom_test_config
@@ -72,10 +78,20 @@ testlist:
     <<: *p_test_config
     asm_tests: <path_var>/custom/hlvx_gstage/gstage_mxr_pt.S
 
+  - test: gstage-u-vs-table
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/gstage-u-vs-table-rv64.S
+
   - test: htval-mtval2-warl
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/htval-mtval2-warl-rv64.S
+
+  - test: htval-gpa-out-of-range
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/htval-gpa-out-of-range-rv64.S
 
   - test: rv64h-p-hgatp-mode-warl
     iterations: 1
@@ -198,3 +214,8 @@ testlist:
     iterations: 1
     <<: *custom_test_config
     asm_tests: <path_var>/custom/issues/vs-stage-fault-priority-rv64.S
+
+  - test: interrupt-gva
+    iterations: 1
+    <<: *custom_test_config
+    asm_tests: <path_var>/custom/issues/interrupt-gva-rv64.S

@@ -1491,6 +1491,10 @@ CVA6Cfg.NrCommitPorts
             if (!CVA6Cfg.FpPresent) begin
               mstatus_d.fs = riscv::Off;
             end
+            // Without an MMU, satp.MODE is read-only zero, which makes SUM read-only zero
+            if (!CVA6Cfg.MmuPresent) begin
+              mstatus_d.sum = riscv::Off;
+            end
             // hardwire to zero if vector extension is not present
             if (!CVA6Cfg.RVV) begin
               mstatus_d.vs = riscv::Off;
@@ -1567,9 +1571,11 @@ CVA6Cfg.NrCommitPorts
               satp = satp_t'(csr_wdata);
               // only make ASID_LEN - 1 bit stick, that way software can figure out how many ASID bits are supported
               satp.asid = satp.asid & {{(CVA6Cfg.ASIDW - CVA6Cfg.ASID_WIDTH) {1'b0}}, {CVA6Cfg.ASID_WIDTH{1'b1}}};
-              // only update if we actually support this mode
+              // only update if we actually support this mode: without an MMU,
+              // only Bare
               if (config_pkg::vm_mode_t'(satp.mode) == config_pkg::ModeOff ||
-                                config_pkg::vm_mode_t'(satp.mode) == CVA6Cfg.MODE_SV)
+                  (CVA6Cfg.MmuPresent &&
+                   config_pkg::vm_mode_t'(satp.mode) == CVA6Cfg.MODE_SV))
                 satp_d = satp;
             end
             // changing the mode can have side-effects on address translation (e.g.: other instructions), re-fetch
@@ -1763,6 +1769,10 @@ CVA6Cfg.NrCommitPorts
             mstatus_d.mxr  = riscv::Off;
             mstatus_d.tvm  = riscv::Off;
             mstatus_d.tsr  = riscv::Off;
+          end
+          // Without an MMU, satp.MODE is read-only zero, which makes SUM read-only zero
+          if (!CVA6Cfg.MmuPresent) begin
+            mstatus_d.sum = riscv::Off;
           end
           if (!CVA6Cfg.RVU) begin
             mstatus_d.tw   = riscv::Off;
@@ -2379,8 +2389,9 @@ CVA6Cfg.NrCommitPorts
                 riscv::VIRTUAL_INSTRUCTION
               } || ex_i.cause[CVA6Cfg.XLEN-1]) ? '0 : {{CVA6Cfg.XLEN - 32 {1'b0}}, ex_i.tinst};
             hstatus_d.spvp = v_q ? priv_lvl_q[0] : hstatus_d.spvp;
-            htval_d = {{CVA6Cfg.XLEN - CVA6Cfg.GPLEN + 2{1'b0}}, ex_i.tval2[CVA6Cfg.GPLEN-1:2]};
-            hstatus_d.gva = ex_i.gva;
+            htval_d = ex_i.cause[CVA6Cfg.XLEN-1] ? '0 :
+                {{CVA6Cfg.XLEN - CVA6Cfg.GPLEN + 2{1'b0}}, ex_i.tval2[CVA6Cfg.GPLEN-1:2]};
+            hstatus_d.gva = ex_i.gva && !ex_i.cause[CVA6Cfg.XLEN-1];
             hstatus_d.spv = v_q;
           end
         end
@@ -2428,8 +2439,9 @@ CVA6Cfg.NrCommitPorts
                     riscv::INSTR_PAGE_FAULT,
                     riscv::VIRTUAL_INSTRUCTION
                   } || ex_i.cause[CVA6Cfg.XLEN-1]) ? '0 : {{CVA6Cfg.XLEN - 32 {1'b0}}, ex_i.tinst};
-          mtval2_d = {{CVA6Cfg.XLEN - CVA6Cfg.GPLEN + 2{1'b0}}, ex_i.tval2[CVA6Cfg.GPLEN-1:2]};
-          mstatus_d.gva = ex_i.gva;
+          mtval2_d = ex_i.cause[CVA6Cfg.XLEN-1] ? '0 :
+              {{CVA6Cfg.XLEN - CVA6Cfg.GPLEN + 2{1'b0}}, ex_i.tval2[CVA6Cfg.GPLEN-1:2]};
+          mstatus_d.gva = ex_i.gva && !ex_i.cause[CVA6Cfg.XLEN-1];
         end
       end
 

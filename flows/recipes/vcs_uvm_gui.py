@@ -18,6 +18,7 @@ from flows.utils.manifest import (
     require_manifest_option,
 )
 from flows.utils.recipe_report import RecipeReport
+from flows.utils.uvm_testbench import uvm_sim_dir
 from flows.utils.run_cmd import run_cmd
 from flows.utils.autocompletion import (
     CompMode,
@@ -51,6 +52,10 @@ def vcs_uvm_gui(
         autocompletion=autocompletion_testname_compiled,
     ),
     comp_mode: CompMode = typer.Option(CompMode.rtl, help="Hardware compilation mode"),
+    cvxif_rtl_copro: bool = typer.Option(
+        False,
+        help="Open a run of the testbench elaborated with --cvxif-rtl-copro",
+    ),
     session: str = typer.Option(
         None,
         "--session",
@@ -71,21 +76,15 @@ def vcs_uvm_gui(
             "target": target,
             "test_name": test_name,
             "comp_mode": comp_mode,
+            "cvxif_rtl_copro": cvxif_rtl_copro,
             "session": session,
         },
         quiet=quiet,
     )
 
-    # Mode dir
-    if comp_mode == CompMode.rtl:
-        inout_dir = "sim_rtl"
-    elif comp_mode == CompMode.coverage:
-        inout_dir = "sim_cov"
-    elif comp_mode == CompMode.gate_wc_timing:
-        inout_dir = "sim_gate_wc_timing"
-    elif comp_mode == CompMode.gate_wc_power:
-        inout_dir = "sim_gate_wc_power"
-    else:
+    # Mode dir (see flows/utils/uvm_testbench.py)
+    inout_dir = uvm_sim_dir(comp_mode, cvxif_rtl_copro)
+    if inout_dir is None:
         report.error_exit("Unknown comp_mode", env=True)
 
     # Test tools in path
