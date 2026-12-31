@@ -80,6 +80,10 @@
      - ``bit``
      - Zihpm RISC-V extension
 
+   * - ``SstcEn``
+     - ``bit``
+     - Sstc RISC-V extension (supervisor timer compare: stimecmp, vstimecmp with H)
+
    * - ``BigEndianEn``
      - ``bit``
      - Big endian data accesses: mstatus.MBE, SBE and UBE are writable

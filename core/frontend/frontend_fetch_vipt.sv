@@ -105,6 +105,8 @@ module frontend_fetch_vipt
     input riscv::pmpcfg_t [avoid_neg(CVA6Cfg.NrPMPEntries-1):0] pmpcfg_i,
     // PMP addresses - CSR
     input logic [avoid_neg(CVA6Cfg.NrPMPEntries-1):0][CVA6Cfg.PLEN-3:0] pmpaddr_i,
+    // Machine security configuration - CSR
+    input riscv::mseccfg_t mseccfg_i,
     // YPB Fetch Request channel - CACHES
     output ypb_fetch_req_t ypb_fetch_req_o,
     // YPB Fetch Response channel - CACHES
@@ -123,11 +125,16 @@ module frontend_fetch_vipt
   // neither is kept. The cause is kept as the two comparisons rsp_ex_o
   // decodes, each tied to 0 in a configuration where it is not decoded.
   // tval2, tinst and gva exist with the hypervisor only, one bit tied to 0
-  // otherwise.
+  // otherwise. With an MMU an access fault occurs without PMP entries too:
+  // the execute regions and the page table walk raise it.
   localparam bit DecodeGuestFault = CVA6Cfg.MmuPresent && CVA6Cfg.RVH;
-  localparam bit DecodeAccessFault = CVA6Cfg.MmuPresent && CVA6Cfg.NrPMPEntries != 0;
+  localparam bit DecodeAccessFault = CVA6Cfg.MmuPresent;
+  // Without an MMU, fetch faults come from PMP entries or execute regions
+  localparam bit FetchCheckFaults = CVA6Cfg.NrPMPEntries != 0 || CVA6Cfg.NrExecuteRegionRules != 0;
   localparam int unsigned Tval2Bits = CVA6Cfg.RVH ? CVA6Cfg.GPLEN : 1;
   localparam int unsigned TinstBits = CVA6Cfg.RVH ? 32 : 1;
+  // A fetch block wider than 4 bytes hides address bits that htval keeps
+  localparam bit Tval2FromStart = DecodeGuestFault && CVA6Cfg.FETCH_ALIGN_BITS > 2;
   typedef struct packed {
     logic valid;
     // The cause is INSTR_GUEST_PAGE_FAULT
@@ -157,10 +164,10 @@ module frontend_fetch_vipt
   // rsp_ex_valid_o tells whether the exception is raised.
   function automatic exception_t to_exception(fetch_fault_t fault);
     to_exception = '0;
-    to_exception.valid = (CVA6Cfg.MmuPresent || CVA6Cfg.NrPMPEntries != 0);
+    to_exception.valid = (CVA6Cfg.MmuPresent || FetchCheckFaults);
     if (fault.guest_page_fault) begin
       to_exception.cause = riscv::INSTR_GUEST_PAGE_FAULT;
-    end else if (CVA6Cfg.NrPMPEntries != 0 && (CVA6Cfg.MmuPresent ? fault.access_fault : 1'b1)) begin
+    end else if (CVA6Cfg.MmuPresent ? fault.access_fault : FetchCheckFaults) begin
       to_exception.cause = riscv::INSTR_ACCESS_FAULT;
     end else begin
       to_exception.cause = riscv::INSTR_PAGE_FAULT;
@@ -344,6 +351,7 @@ module frontend_fetch_vipt
       .priv_lvl_i,
       .pmpcfg_i,
       .pmpaddr_i,
+      .mseccfg_i,
       .access_fault_o(tag_access_fault)
   );
   assign tag_ex = add_access_fault(tag_translation_ex_q, tag_access_fault, v_i);
@@ -419,9 +427,9 @@ module frontend_fetch_vipt
   assign itlb_faulted = itlb_state_q[2] && itlb_state_q[0];
   // The translation waited for faults, from the registered result of the walk
   assign itlb_fault_valid = itlb_faulted && !flush_all && !flush_last_i && fault_state_q != FAULT_SENT;
-  // Without an MMU nor PMP entries no fetch fault exists. A fault already
+  // Without an MMU nor fetch checks no fetch fault exists. A fault already
   // returned ends the fetch stream: no later tag phase returns a fault.
-  assign tag_fault_found = (CVA6Cfg.MmuPresent || CVA6Cfg.NrPMPEntries != 0) &&
+  assign tag_fault_found = (CVA6Cfg.MmuPresent || FetchCheckFaults) &&
       fault_state_q != FAULT_SENT && (tag_state_q == TAG_HIT && tag_ex.valid || itlb_faulted);
   assign tag_fault = tag_fault_found && !flush_all && !flush_last_i;
   assign tag_fault_pending = tag_fault || fault_state_q == FAULT_HELD;
@@ -661,6 +669,11 @@ module frontend_fetch_vipt
         {(CVA6Cfg.XLEN - CVA6Cfg.VLEN) {1'b0}},
         (CVA6Cfg.MmuPresent || tag_fault_pending) ? fault_vaddr : inflight_vaddr_q
       };
+    // As tval, the GPA of a guest-page fault on the final translation
+    // (tinst 0) is that of the address the fetch started from. A fault of
+    // an implicit access keeps the GPA of its PTE, and zero stays zero.
+    if (Tval2FromStart && fault_ex.guest_page_fault && fault_ex.tinst == '0 && fault_ex.tval2 != '0)
+      rsp_ex_o.tval2[CVA6Cfg.FETCH_ALIGN_BITS-1:0] = fault_vaddr[CVA6Cfg.FETCH_ALIGN_BITS-1:0];
   end
 
   //pragma translate_off
