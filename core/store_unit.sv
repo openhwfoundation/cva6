@@ -92,30 +92,18 @@ module store_unit
 );
 
   // align data to address e.g.: shift data to be naturally 64
-  function automatic [CVA6Cfg.XLEN-1:0] data_align(logic [2:0] addr, logic [63:0] data);
-    // Set addr[2] to 1'b0 when 32bits
-    logic [ 2:0] addr_tmp = {(addr[2] && CVA6Cfg.IS_XLEN64), addr[1:0]};
-    logic [63:0] data_tmp = {64{1'b0}};
-    case (addr_tmp)
-      3'b000: data_tmp[CVA6Cfg.XLEN-1:0] = {data[CVA6Cfg.XLEN-1:0]};
-      3'b001:
-      data_tmp[CVA6Cfg.XLEN-1:0] = {data[CVA6Cfg.XLEN-9:0], data[CVA6Cfg.XLEN-1:CVA6Cfg.XLEN-8]};
-      3'b010:
-      data_tmp[CVA6Cfg.XLEN-1:0] = {data[CVA6Cfg.XLEN-17:0], data[CVA6Cfg.XLEN-1:CVA6Cfg.XLEN-16]};
-      3'b011:
-      data_tmp[CVA6Cfg.XLEN-1:0] = {data[CVA6Cfg.XLEN-25:0], data[CVA6Cfg.XLEN-1:CVA6Cfg.XLEN-24]};
-      default:
-      if (CVA6Cfg.IS_XLEN64) begin
-        case (addr_tmp)
-          3'b100:  data_tmp = {data[31:0], data[63:32]};
-          3'b101:  data_tmp = {data[23:0], data[63:24]};
-          3'b110:  data_tmp = {data[15:0], data[63:16]};
-          3'b111:  data_tmp = {data[7:0], data[63:8]};
-          default: data_tmp = {data[63:0]};
-        endcase
-      end
-    endcase
-    return data_tmp[CVA6Cfg.XLEN-1:0];
+  function automatic [CVA6Cfg.XLEN-1:0] data_align(logic [$clog2(CVA6Cfg.XLEN/8)-1:0] addr,
+                                                   logic [CVA6Cfg.XLEN-1:0] data);
+    localparam int unsigned XLEN_BYTES = CVA6Cfg.XLEN / 8;
+    logic [CVA6Cfg.XLEN-1:0] data_tmp;
+
+    for (int unsigned i = 0; i < XLEN_BYTES; i++) begin
+      typedef int unsigned uint_t;  // To prevent a verilator warning
+      int unsigned src_byte = (i + XLEN_BYTES - uint_t'(addr)) % XLEN_BYTES;
+      data_tmp[i*8+:8] = data[src_byte*8+:8];
+    end
+
+    return data_tmp;
   endfunction
 
   // it doesn't matter what we are writing back as stores don't return anything
@@ -265,7 +253,7 @@ module store_unit
   always_comb begin
     st_be_n = lsu_ctrl_i.be;
     // AMOs included: their operand goes out on the byte lanes of be, like store data
-    st_data_n = data_align(lsu_ctrl_i.vaddr[2:0], {{64 - CVA6Cfg.XLEN{1'b0}}, endian_data});
+    st_data_n = data_align(lsu_ctrl_i.vaddr[$clog2(CVA6Cfg.XLEN/8)-1:0], endian_data);
     st_data_size_n = extract_transfer_size(lsu_ctrl_i.operation);
     // save AMO op for next cycle
     if (CVA6Cfg.RVA) begin

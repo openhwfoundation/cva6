@@ -53,7 +53,7 @@ module alu
   logic [$clog2(CVA6Cfg.XLEN)-1 : 0] lz_tz_count;  // Count Leading Zeros
   logic [                       4:0] lz_tz_wcount;  // Count Leading Zeros Word
   logic lz_tz_empty, lz_tz_wempty;
-  logic [CVA6Cfg.XLEN-1:0] orcbw_result, rev8w_result;
+  logic [CVA6Cfg.XLEN-1:0] orcb, rev8;
 
   logic [CVA6Cfg.XLEN-1:0] brev8_reversed;
   logic [            31:0] unzip_gen;
@@ -243,25 +243,10 @@ module alu
     end
   end
 
-  if (CVA6Cfg.RVB) begin : gen_orcbw_rev8w_results
-    assign orcbw = {
-      {8{|operand_a[31:24]}}, {8{|operand_a[23:16]}}, {8{|operand_a[15:8]}}, {8{|operand_a[7:0]}}
-    };
-    assign rev8w = {{operand_a[7:0]}, {operand_a[15:8]}, {operand_a[23:16]}, {operand_a[31:24]}};
-    if (CVA6Cfg.IS_XLEN64) begin : gen_64b
-      assign orcbw_result = {
-        {8{|operand_a[63:56]}},
-        {8{|operand_a[55:48]}},
-        {8{|operand_a[47:40]}},
-        {8{|operand_a[39:32]}},
-        orcbw
-      };
-      assign rev8w_result = {
-        rev8w, {operand_a[39:32]}, {operand_a[47:40]}, {operand_a[55:48]}, {operand_a[63:56]}
-      };
-    end else begin : gen_32b
-      assign orcbw_result = orcbw;
-      assign rev8w_result = rev8w;
+  if (CVA6Cfg.RVB) begin : gen_orcb_rev8_results
+    for (genvar i = 0; i < CVA6Cfg.XLEN / 8; i++) begin : gen_byte_ops
+      assign orcb[i*8+:8] = {8{|operand_a[i*8+:8]}};
+      assign rev8[i*8+:8] = operand_a[(CVA6Cfg.XLEN/8-1-i)*8+:8];
     end
   end
 
@@ -367,13 +352,15 @@ module alu
 
         // Bitwise Rotation
         ROL:
-        result_o = (CVA6Cfg.IS_XLEN64) ? ((operand_a << operand_b[5:0]) | (operand_a >> (CVA6Cfg.XLEN-operand_b[5:0]))) : ((operand_a << operand_b[4:0]) | (operand_a >> (CVA6Cfg.XLEN-operand_b[4:0])));
+        result_o = (operand_a << operand_b[$clog2(CVA6Cfg.XLEN)-1:0]) |
+            (operand_a >> (CVA6Cfg.XLEN - operand_b[$clog2(CVA6Cfg.XLEN)-1:0]));
 
         ROR, RORI:
-        result_o = (CVA6Cfg.IS_XLEN64) ? ((operand_a >> operand_b[5:0]) | (operand_a << (CVA6Cfg.XLEN-operand_b[5:0]))) : ((operand_a >> operand_b[4:0]) | (operand_a << (CVA6Cfg.XLEN-operand_b[4:0])));
+        result_o = (operand_a >> operand_b[$clog2(CVA6Cfg.XLEN)-1:0]) |
+            (operand_a << (CVA6Cfg.XLEN - operand_b[$clog2(CVA6Cfg.XLEN)-1:0]));
 
-        ORCB: result_o = orcbw_result;
-        REV8: result_o = rev8w_result;
+        ORCB: result_o = orcb;
+        REV8: result_o = rev8;
 
         default:
         if (fu_data_i.operation == SLLIUW && CVA6Cfg.IS_XLEN64)
@@ -392,10 +379,8 @@ module alu
     // ZKN instructions
     if (CVA6Cfg.ZKN && CVA6Cfg.RVB) begin
       unique case (fu_data_i.operation)
-        PACK:
-        result_o = (CVA6Cfg.IS_XLEN32) ? ({operand_b[15:0], operand_a[15:0]}) : ({operand_b[31:0], operand_a[31:0]});
-        PACK_H:
-        result_o = (CVA6Cfg.IS_XLEN32) ? ({16'b0, operand_b[7:0], operand_a[7:0]}) : ({48'b0, operand_b[7:0], operand_a[7:0]});
+        PACK: result_o = {operand_b[CVA6Cfg.XLEN/2-1:0], operand_a[CVA6Cfg.XLEN/2-1:0]};
+        PACK_H: result_o = {{CVA6Cfg.XLEN - 16{1'b0}}, operand_b[7:0], operand_a[7:0]};
         BREV8: result_o = brev8_reversed;
         XPERM8: result_o = xperm8_result;
         XPERM4: result_o = xperm4_result;
