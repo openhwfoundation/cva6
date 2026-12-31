@@ -20,7 +20,7 @@ from flows.utils.autocompletion import (
     TraceMode,
     autocompletion_target,
 )
-from flows.utils.uvm_testbench import core_v_verif_defines
+from flows.utils.uvm_testbench import core_v_verif_defines, uvm_sim_dir
 from flows.utils.target_config import (
     UVM_HIERS,
     dut_hier,
@@ -75,16 +75,9 @@ def questa_uvm_comp(
 
     repo_dir = Path.cwd()
 
-    # Mode dir
-    if comp_mode == CompMode.rtl:
-        inout_dir = "sim_rtl"
-    elif comp_mode == CompMode.coverage:
-        inout_dir = "sim_cov"
-    elif comp_mode == CompMode.gate_wc_timing:
-        inout_dir = "sim_gate_wc_timing"
-    elif comp_mode == CompMode.gate_wc_power:
-        inout_dir = "sim_gate_wc_power"
-    else:
+    # Mode dir (see flows/utils/uvm_testbench.py)
+    inout_dir = uvm_sim_dir(comp_mode, cvxif_rtl_copro)
+    if inout_dir is None:
         report.error_exit("Unknown comp_mode", env=True)
 
     # Test tools in path
