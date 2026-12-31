@@ -32,6 +32,7 @@ module clint #(
     output axi_resp_t           axi_resp_o,
     input  logic                rtc_i,       // Real-time clock in (usually 32.768 kHz)
     output logic [NR_CORES-1:0] timer_irq_o, // Timer interrupts
+    output logic [63:0]         mtime_o,     // real-time counter
     output logic [NR_CORES-1:0] ipi_o        // software interrupt (a.k.a inter-process-interrupt)
 );
     // register offset
@@ -163,6 +164,8 @@ module clint #(
             endcase
         end
     end
+
+    assign mtime_o = mtime_q;
 
     // -----------------------------
     // IRQ Generation
