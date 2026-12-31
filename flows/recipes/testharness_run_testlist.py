@@ -28,6 +28,7 @@ from flows.utils.autocompletion import (
     UvmVerbosity,
     autocompletion_target,
     autocompletion_testlist,
+    autocompletion_testname_in_testlist,
 )
 from flows.utils.recipe_report import RecipeReport
 from flows.recipes.questa_testharness_run import questa_testharness_run
@@ -72,6 +73,13 @@ def testharness_run_testlist(
         help="Testlist of the tests to run",
         autocompletion=autocompletion_testlist,
     ),
+    test_name: list[str] = typer.Option(
+        None,
+        "--testname",
+        "-n",
+        help="Run only this test of the testlist (repeatable)",
+        autocompletion=autocompletion_testname_in_testlist,
+    ),
     comp_mode: CompMode = typer.Option(
         CompMode.rtl, help="Compilation mode; only rtl is supported"
     ),
@@ -109,6 +117,7 @@ def testharness_run_testlist(
             "simulator": simulator.value,
             "target": target,
             "testlist": testlist,
+            "test_name": test_name,
             "comp_mode": comp_mode.value,
             "trace_mode": trace_mode.value,
         },
@@ -135,6 +144,8 @@ def testharness_run_testlist(
             report.error_exit(
                 f"Each entry of {testlist_file} needs a string 'test'", env=True
             )
+        if test_name and entry["test"] not in test_name:
+            continue
         for iteration in range(entry.get("iterations", 1)):
             names.append(f"{entry['test']}_{iteration}")
     if not names:
@@ -143,8 +154,13 @@ def testharness_run_testlist(
 
     for name in names:
         report.step(f"Run {name}")
-        run_dir = (
-            build_root / "simulation" / f"sim_rtl_{simulator.value}_testharness" / name
+        # Report of the run. merge-reports attaches it to this report as a child.
+        child_report = (
+            build_root
+            / "simulation"
+            / f"sim_rtl_{simulator.value}_testharness"
+            / name
+            / "cook_report.yml"
         )
         # Each test already has its own output directory, hence run_name.
         # The options are passed explicitly: one left out of a recipe
@@ -173,10 +189,10 @@ def testharness_run_testlist(
                     questa_testharness_run(**arguments)
                 else:
                     xcelium_testharness_run(**arguments)
-            results.add_row(status="pass", test=name, report=str(run_dir))
+            results.add_row(status="pass", test=name, report=str(child_report))
         except typer.Exit:
             report.error(f"{name}: Returned error")
-            results.add_row(status="fail", test=name, report=str(run_dir))
+            results.add_row(status="fail", test=name, report=str(child_report))
 
     report.print_metric(results)
     n_total = len(results.values)

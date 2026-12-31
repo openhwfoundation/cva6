@@ -93,6 +93,8 @@ package config_pkg;
     bit                          RVZifencei;
     // Zihpm RISC-V extension
     bit                          RVZihpm;
+    // Sstc RISC-V extension
+    bit                          SstcEn;
     // Big endian data accesses: mstatus.MBE, SBE and UBE are writable
     bit                          BigEndianEn;
     // Longest custom instruction in bits: 0 (none), 48 (needs RVC) or 64
@@ -157,6 +159,8 @@ package config_pkg;
     bit [63:0]                   PMPEntryReadOnly;
     // PMP NA4 and NAPOT mode enable
     bit                          PMPNapotEn;
+    // Smepmp extension enable
+    bit                          Smepmp;
     // Number of PMA non-idempotent regions. A load from one waits to be
     // non-speculative. The fetch is speculative: no execute region may
     // overlap a non-idempotent one.
@@ -349,6 +353,7 @@ package config_pkg;
     bit          RVZicntr;
     bit          RVZifencei;
     bit          RVZihpm;
+    bit          SstcEn;
     bit          BigEndianEn;
     int unsigned CustomInstrWidth;
 
@@ -413,6 +418,7 @@ package config_pkg;
     logic [63:0][63:0] PMPAddrRstVal;
     bit [63:0] PMPEntryReadOnly;
     bit PMPNapotEn;
+    bit Smepmp;
     int unsigned NrNonIdempotentRules;
     logic [NrMaxRules-1:0][63:0] NonIdempotentAddrBase;
     logic [NrMaxRules-1:0][63:0] NonIdempotentLength;

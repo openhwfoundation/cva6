@@ -297,6 +297,15 @@ function jobClass(j) {
   const gate = String(ctx.comp_mode || "").startsWith("gate");
   if (/^spyglass/.test(r)) return "spyglass";
   if (r === "rtl-lint") return "rtl_lint";
+  /* An operating system booted on the TestHarness: the proxy kernel
+   * (pk-build, then a program compiled and run under it, pk-*) and Zephyr
+   * (zephyr-build, then its run, zephyr-*). A section of their own, apart
+   * from the bare-metal Hello world. pk-build has no test name. */
+  const pk = test.startsWith("pk-"), zephyr = test.startsWith("zephyr-");
+  if (r === "pk-build" || (r === "sw-compile" && pk)) return "os_pk_comp";
+  if (r === "zephyr-build" || (r === "sw-compile" && zephyr)) return "os_zephyr_comp";
+  if (/-testharness-run$/.test(r) && pk) return "os_pk_run";
+  if (/-testharness-run$/.test(r) && zephyr) return "os_zephyr_run";
   /* The TestHarness is another testbench: its elaboration and its runs
    * are verdicts of their own, next to those of the UVM one. */
   if (r === "vcs-testharness-comp") return "th_vcs_elab";
@@ -340,7 +349,8 @@ function jobClass(j) {
   if (/formating$|^pylint-run$|^self-check$|^git-dependencies$/.test(r)) return "lint";
   /* Setup work that prepares a target without testing anything
    * (riscv-isa-modify patches the ISA to work around a missing extension):
-   * no verdict worth a matrix column, kept in the per-target detail. */
+   * no verdict worth a matrix column, a card of its own in the per-target
+   * detail. */
   if (r === "riscv-isa-modify") return "setup";
   return "other";
 }
@@ -582,6 +592,10 @@ const MATRIX_MODEL = [
                   ["Sim VCS UVM", { classes: ["hello_run"] }],
                   ["Sim VCS TH", { classes: ["th_vcs_run"] }],
                   ["Sim Verilator TH", { classes: ["th_run"] }]]],
+  /* Proxy kernel and Zephyr on the TestHarness, on the targets that boot
+   * them: the worst of their build, compilation and run jobs. */
+  ["OS",         [["", { classes: ["os_pk_comp", "os_pk_run",
+                                   "os_zephyr_comp", "os_zephyr_run"] }]]],
   ["Testlist",   [["", { classes: ["testlist_gen", "testlist_comp", "testlist_run"],
                          testlists: true }]]],
   /* Bench cells show the score KPI; when the benchmark jobs ran but
@@ -617,8 +631,9 @@ const MATRIX_GROUPS = MATRIX_MODEL
   .filter((g) => g.cols.length);
 
 /* Per-target details: static topology of collapsed cards, rendered by
- * targetSections() below (Lint, RTL elaboration, Helloworld,
- * Testlists, Coremark, Dhrystone, Synthesis, Post simulation). */
+ * targetSections() below (Lint, RTL elaboration, Helloworld, OS boot,
+ * Testlists, Coremark, Dhrystone, Synthesis, Documentation, FPGA, Post
+ * simulation, Setup). */
 /* PASS with a non-blocking tandem mismatch: the job (or one of its
  * testlist children) ran on a Spike-incompatible ISA and the tandem
  * comparison reported mismatches downgraded to warnings. */
@@ -707,15 +722,9 @@ function matrixStageCell(jobs, statusOnly) {
  * badge per testlist made the row wrap on the targets running many. */
 function matrixTestlistCell(jobs) {
   if (!jobs.length) return `<td class="cell-status">${STATUS_BADGE.none}</td>`;
-  const byList = new Map();
-  for (const j of jobs) {
-    const name = String((j.context && j.context.testlist) || "")
-      .split("/").pop().replace(/\.ya?ml$/, "").replace(/^base_/, "");
-    if (!byList.has(name)) byList.set(name, []);
-    byList.get(name).push(j);
-  }
-  const lists = [...byList.entries()].sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([name, js]) => [name, worstStatus(js)]);
+  const lists = [...testlistGroups(jobs).entries()]
+    .map(([name, js]) => [name.replace(/^base_/, ""), worstStatus(js)])
+    .sort((a, b) => a[0].localeCompare(b[0]));
   /* pass-tandem counts as a pass, as it does in the matrix elsewhere; the
    * colour is the worst testlist, ENV when one only failed on its setup */
   const nPass = lists.filter(([, st]) => st.startsWith("pass")).length;
@@ -1172,6 +1181,35 @@ function testlistName(j) {
   const tl = (j.context && j.context.testlist) || "";
   return tl ? tl.split("/").pop().replace(/\.[^.]*$/, "") : "custom";
 }
+/* Group of a testlist job. It is the testlist name, plus the bench when one
+ * testlist runs on two benches of a target. Rows are keyed by test name, so
+ * the runs would merge otherwise. Used by the CV-X-IF lists: agent bench and
+ * RTL coprocessor bench (--cvxif-rtl-copro). */
+function testlistKey(j) {
+  const variant = j.context && j.context.cvxif_rtl_copro ? " (RTL copro)" : "";
+  return testlistName(j) + variant;
+}
+/* Testlist jobs of a target, by group (testlistKey). The compilation has no
+ * bench, so it goes in every group of its testlist. A testlist that was only
+ * compiled is its own group. The CI dashboard (other repository) does the
+ * same. */
+function testlistGroups(jobs) {
+  const groups = new Map();  /* group key -> jobs[] */
+  const add = (key, j) => {
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(j);
+  };
+  const comps = jobs.filter((j) => j._class === "testlist_comp");
+  for (const j of jobs) if (j._class !== "testlist_comp") add(testlistKey(j), j);
+  for (const j of comps) {
+    const name = testlistName(j);
+    const keys = [...groups.keys()].filter((k) =>
+      groups.get(k).some((g) => testlistName(g) === name));
+    if (!keys.length) keys.push(name);
+    for (const k of keys) add(k, j);
+  }
+  return groups;
+}
 function entryStatus(e) {  /* per-test comp/run entry: doc wins over row */
   if (e.doc && e.doc.status === "pass" && e.doc.context && e.doc.context.tandem_mismatch)
     return "pass-tandem";
@@ -1228,14 +1266,8 @@ function testlistCards(jobs) {
   const tlJobs = jobs.filter((j) =>
     ["testlist_gen", "testlist_comp", "testlist_run"].includes(j._class));
   if (!tlJobs.length) return plainCard(sectionHead(null, "Testlists"));
-  const groups = new Map();  /* testlist name -> jobs[] */
-  for (const j of tlJobs) {
-    const n = testlistName(j);
-    if (!groups.has(n)) groups.set(n, []);
-    groups.get(n).push(j);
-  }
   let html = "";
-  for (const [name, js] of groups) {
+  for (const [name, js] of testlistGroups(tlJobs)) {
     const tests = testlistTests(js);
     let body = "";
     for (const [test, e] of tests) {
@@ -1263,8 +1295,8 @@ function testlistCards(jobs) {
   return html;
 }
 /* Static per-target topology: compact collapsed cards, in this order.
- * Main sections are always shown (— badge when empty); Post simulation
- * and Other only when they have results. */
+ * Main sections are always shown (— badge when empty); OS boot, Post
+ * simulation, Setup and Other only when they have results. */
 function targetSections(jobs) {
   const by = (...cls) => jobs.filter((j) => cls.includes(j._class));
   let html = "";
@@ -1289,6 +1321,15 @@ function targetSections(jobs) {
     ["TestHarness Verilator — elaboration", by("th_elab")],
     ["TestHarness Verilator — run simulation", by("th_run")],
     ["Spike — Run simulation", by("spike"), true]]);
+  /* Only on the targets that boot an operating system, like Post
+   * simulation: an empty card on every other target would say nothing. */
+  const pkComp = by("os_pk_comp");
+  const os = [["proxy-kernel — build", pkComp.filter((j) => j.recipe === "pk-build")],
+              ["proxy-kernel — compilation", pkComp.filter((j) => j.recipe !== "pk-build")],
+              ["proxy-kernel — run simulation", by("os_pk_run")],
+              ["Zephyr — compilation", by("os_zephyr_comp")],
+              ["Zephyr — run simulation", by("os_zephyr_run")]];
+  if (os.some(([, js]) => js.length)) html += groupCard("OS boot", os);
   html += testlistCards(jobs);
   html += groupCard("Coremark", [
     ["Compilation", by("coremark_comp")],
@@ -1309,12 +1350,16 @@ function targetSections(jobs) {
   const post = [["Netlist elaboration", by("postsim_elab")],
                 ["Netlist run simulation", by("postsim_run")]];
   if (post.some(([, js]) => js.length)) html += groupCard("Post simulation", post);
+  /* Setup work (riscv-isa-modify) where it ran: no verdict of its own,
+   * listed last so the cards above keep the order of the matrix. */
+  if (by("setup").length) html += jobsCard("Setup", by("setup"));
   const placedCls = ["spyglass", "rtl_lint", "rtl_elab", "hello_comp", "spike", "hello_run",
     "hello_run_stall", "th_vcs_elab", "th_vcs_run", "th_elab", "th_run",
+    "os_pk_comp", "os_pk_run", "os_zephyr_comp", "os_zephyr_run",
     "dv_elab", "testlist_gen", "testlist_comp", "testlist_run", "coremark_comp", "coremark_run",
     "dhrystone_comp", "dhrystone_run", "synthesis", "synthesis_yosys", "docs",
     "fpga_bootrom_comp", "fpga_bootrom", "fpga_build", "fpga_program", "fpga_boot",
-    "postsim_elab", "postsim_run"];
+    "postsim_elab", "postsim_run", "setup"];
   const leftover = jobs.filter((j) => !placedCls.includes(j._class));
   if (leftover.length) {
     html += eagerCard(sectionHead(worstStatus(leftover), "Other"),
