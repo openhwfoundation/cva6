@@ -115,3 +115,11 @@ testlist:
       takes the action of that trigger and sets hit0 in it only.
     iterations: 1
     asm_tests: <path_var>/custom/sdtrig/sdtrig_loadaddr_two_triggers.S
+
+  - test: sdtrig_chain_first_trigger
+    <<: *common_test_config
+    description: >
+      Trigger 0 has no previous trigger: the chain bit of the last trigger
+      does not hold back a load trigger at index 0.
+    iterations: 1
+    asm_tests: <path_var>/custom/sdtrig/sdtrig_chain_first_trigger.S
