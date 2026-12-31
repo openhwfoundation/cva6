@@ -316,6 +316,7 @@ module issue_read_operands
     // If it is a ALU -> ALU, we can fuse all operation beside CPOP (maybe can be optimized OP -> CPOP, to explore)
     assign is_alu_bypass =
       (issue_instr_i[0].fu == ALU && issue_instr_i[1].fu == ALU) &&
+      !issue_instr_i[0].ex.valid &&
       !((issue_instr_i[0].op inside {CPOP, CPOPW}) || (issue_instr_i[1].op inside {CPOP, CPOPW}));
   end else begin
     assign is_alu_bypass = 1'b0;
@@ -853,6 +854,11 @@ module issue_read_operands
       if (!issue_ack_o[0]) begin
         issue_ack_o[CVA6Cfg.NrIssuePorts-1] = 1'b0;
       end
+      // A faulting first instruction retires through the trap path. Do not
+      // launch the younger slot, even when its operands are ready to bypass.
+      if (issue_instr_valid_i[0] && issue_instr_i[0].ex.valid) begin
+        issue_ack_o[CVA6Cfg.NrIssuePorts-1] = 1'b0;
+      end
     end
   end
 
@@ -1104,6 +1110,11 @@ module issue_read_operands
     assert property (@(posedge clk_i) disable iff (!rst_ni)
         (x_transaction_accepted_o || x_transaction_rejected) |-> issue_ack_o[0])
     else `ASSERT_ERROR("CV-X-IF issue handshake completed without issue acknowledge");
+  end
+  if (CVA6Cfg.SuperscalarEn) begin : gen_assert_fault_blocks_younger_issue
+    assert property (@(posedge clk_i) disable iff (!rst_ni)
+        (issue_instr_valid_i[0] && issue_instr_i[0].ex.valid) |-> !issue_ack_o[CVA6Cfg.NrIssuePorts-1])
+    else `ASSERT_ERROR("Younger instruction issued with a faulting first instruction");
   end
   //pragma translate_on
 
