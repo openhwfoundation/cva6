@@ -302,8 +302,11 @@ module load_unit
   );
 
   logic paddr_nonidempotent;
+  // Translation preserves the page offset. Use the address of this load so a
+  // non-idempotent register within an otherwise idempotent page is not issued
+  // speculatively before it reaches the head of the scoreboard.
   assign paddr_nonidempotent = config_pkg::is_inside_nonidempotent_regions(
-      CVA6Cfg, {{52 - CVA6Cfg.PPNW{1'b0}}, dtlb_ppn_i, 12'd0}
+      CVA6Cfg, {{52 - CVA6Cfg.PPNW{1'b0}}, dtlb_ppn_i, lsu_ctrl_i.vaddr[11:0]}
   );
 
   // Check that NI operations follow the necessary conditions
