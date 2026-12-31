@@ -1304,10 +1304,8 @@ CVA6Cfg.NrCommitPorts
             // ebreak bits of unsupported modes are hardwired to zero
             if (!CVA6Cfg.RVS) dcsr_d.ebreaks = 1'b0;
             if (!CVA6Cfg.RVU) dcsr_d.ebreaku = 1'b0;
-            if (!CVA6Cfg.RVH) begin
-              dcsr_d.ebreakvs = 1'b0;
-              dcsr_d.ebreakvu = 1'b0;
-            end
+            if (!CVA6Cfg.RVH || !CVA6Cfg.RVS) dcsr_d.ebreakvs = 1'b0;
+            if (!CVA6Cfg.RVH || !CVA6Cfg.RVU) dcsr_d.ebreakvu = 1'b0;
             // dcsr.cause is written by hardware only, preserve on a software write
             dcsr_d.cause = dcsr_q.cause;
             // reserved fields are hardwired to zero
