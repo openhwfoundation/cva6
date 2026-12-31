@@ -171,6 +171,12 @@ CVA6Cfg.NrCommitPorts
       fire_req_Etrigger,
       fire_req_Itrigger;
   logic [$clog2(CVA6Cfg.SdtrigNrTriggers)-1:0] previous_trigg_i;
+  // chain bit of the previous trigger, and whether it ends a matching link;
+  // trigger 0 has no previous trigger
+  logic prev_chain, prev_linked;
+  // the previous trigger has chain=1 and did not match: the chain holds this
+  // trigger back, so it neither fires nor records a hit
+  logic chain_held;
   logic sdtrig_commit_icount_valid_d;
   logic [CVA6Cfg.XLEN-1:0] sdtrig_commit_action_d;
   logic [(CVA6Cfg.NrCommitPorts > 1 ? $clog2(
@@ -218,6 +224,7 @@ CVA6Cfg.NrCommitPorts
   // A trigger fires in the privilege mode the current one maps to: M, S/HS or
   // U outside virtualization, VS or VU (vs, vu) when the hart is virtualized.
   function automatic logic mode_match(logic m, logic s, logic u, logic vs, logic vu);
+    if (CVA6Cfg.DebugEn && debug_mode_i) return 1'b0;
     unique case (priv_lvl_i)
       riscv::PRIV_LVL_M: return m;
       riscv::PRIV_LVL_S: return (CVA6Cfg.RVH && v_i) ? vs : s;
@@ -318,6 +325,9 @@ CVA6Cfg.NrCommitPorts
     end else if (CVA6Cfg.SdtrigTriggerChaining) trigger_chain_vector_d = trigger_chain_vector_q;
 
     previous_trigg_i               = '0;
+    prev_chain                     = 1'b0;
+    prev_linked                    = 1'b0;
+    chain_held                     = 1'b0;
 
     //Trigger fire requests reset
     fire_req_SX.valid              = 1'b0;
@@ -353,6 +363,9 @@ CVA6Cfg.NrCommitPorts
           previous_trigg_i = $bits(
               previous_trigg_i
           )'((i - 1 + CVA6Cfg.SdtrigNrTriggers) % CVA6Cfg.SdtrigNrTriggers);
+        prev_chain = i != 0 && trigger_32_tdata1_d[previous_trigg_i].mc6_type.chain;
+        prev_linked = i != 0 && trigger_chain_vector_d[previous_trigg_i];
+        chain_held  = CVA6Cfg.SdtrigTriggerChaining && prev_chain && !prev_linked;
         priv_match[i] = 1'b0;
         // icount match logic
         if (trigger_type_d[i] == 4'd3 && CVA6Cfg.SdtrigIcount) begin
@@ -487,13 +500,15 @@ CVA6Cfg.NrCommitPorts
                 end
               end
               //Request fire
-              if (priv_match[i] && fetch_sdtrig_valid_i[n] && (CVA6Cfg.SdtrigMcontrol6ExecAddr && matchEA || CVA6Cfg.SdtrigMcontrol6ExecData && matchED)) begin
-                trigger_32_tdata1_d[i].mc6_type.hit0 = 1'b1;  //before
-                trigger_32_tdata1_d[i].mc6_type.hit1 = 1'b0;
+              if (priv_match[i] && (CVA6Cfg.SdtrigMcontrol6ExecAddr && matchEA || CVA6Cfg.SdtrigMcontrol6ExecData && matchED)) begin
+                if (!chain_held) begin
+                  trigger_32_tdata1_d[i].mc6_type.hit0 = 1'b1;  //before
+                  trigger_32_tdata1_d[i].mc6_type.hit1 = 1'b0;
+                end
                 if (CVA6Cfg.SdtrigTriggerChaining) begin
-                  if(!trigger_32_tdata1_d[previous_trigg_i].mc6_type.chain && trigger_32_tdata1_d[i].mc6_type.chain || trigger_chain_vector_d[previous_trigg_i] && trigger_32_tdata1_d[i].mc6_type.chain)
+                  if(!prev_chain && trigger_32_tdata1_d[i].mc6_type.chain || prev_linked && trigger_32_tdata1_d[i].mc6_type.chain)
                     trigger_chain_vector_d[i] = 1'b1;
-                  if(trigger_chain_vector_d[previous_trigg_i] && !trigger_32_tdata1_d[i].mc6_type.chain || !trigger_32_tdata1_d[previous_trigg_i].mc6_type.chain && !trigger_32_tdata1_d[i].mc6_type.chain) begin
+                  if(prev_linked && !trigger_32_tdata1_d[i].mc6_type.chain || !prev_chain && !trigger_32_tdata1_d[i].mc6_type.chain) begin
                     if (matchEA && CVA6Cfg.SdtrigMcontrol6ExecAddr) begin
                       fire_req_EA[n].valid = 1'b1;
 
@@ -522,12 +537,14 @@ CVA6Cfg.NrCommitPorts
                 end
               end
               if (priv_match[i] && CVA6Cfg.SdtrigMcontrol6ExecData && matchED) begin
-                trigger_32_tdata1_d[i].mc6_type.hit0 = 1'b1;  //before
-                trigger_32_tdata1_d[i].mc6_type.hit1 = 1'b0;
+                if (!chain_held) begin
+                  trigger_32_tdata1_d[i].mc6_type.hit0 = 1'b1;  //before
+                  trigger_32_tdata1_d[i].mc6_type.hit1 = 1'b0;
+                end
                 if (CVA6Cfg.SdtrigTriggerChaining) begin
-                  if(!trigger_32_tdata1_d[previous_trigg_i].mc6_type.chain && trigger_32_tdata1_d[i].mc6_type.chain || trigger_chain_vector_d[previous_trigg_i] && trigger_32_tdata1_d[i].mc6_type.chain)
+                  if(!prev_chain && trigger_32_tdata1_d[i].mc6_type.chain || prev_linked && trigger_32_tdata1_d[i].mc6_type.chain)
                     trigger_chain_vector_d[i] = 1'b1;
-                  if(trigger_chain_vector_d[previous_trigg_i] && !trigger_32_tdata1_d[i].mc6_type.chain || !trigger_32_tdata1_d[previous_trigg_i].mc6_type.chain && !trigger_32_tdata1_d[i].mc6_type.chain) begin
+                  if(prev_linked && !trigger_32_tdata1_d[i].mc6_type.chain || !prev_chain && !trigger_32_tdata1_d[i].mc6_type.chain) begin
                     fire_req_ED[n].valid = 1'b1;
                     if(CVA6Cfg.SdtrigSupportedActions[0] && trigger_32_tdata1_d[i].mc6_type.action == 4'd0) begin
                       fire_req_ED[n].action = riscv::BREAKPOINT;
@@ -572,12 +589,14 @@ CVA6Cfg.NrCommitPorts
             end
             //Request fire
             if (priv_match[i] && matchSX) begin
-              trigger_32_tdata1_d[i].mc6_type.hit0 = 1'b1;  //before
-              trigger_32_tdata1_d[i].mc6_type.hit1 = 1'b0;
+              if (!chain_held) begin
+                trigger_32_tdata1_d[i].mc6_type.hit0 = 1'b1;  //before
+                trigger_32_tdata1_d[i].mc6_type.hit1 = 1'b0;
+              end
               if (CVA6Cfg.SdtrigTriggerChaining) begin
-                if(!trigger_32_tdata1_d[previous_trigg_i].mc6_type.chain && trigger_32_tdata1_d[i].mc6_type.chain || trigger_chain_vector_d[previous_trigg_i] && trigger_32_tdata1_d[i].mc6_type.chain)
+                if(!prev_chain && trigger_32_tdata1_d[i].mc6_type.chain || prev_linked && trigger_32_tdata1_d[i].mc6_type.chain)
                   trigger_chain_vector_d[i] = 1'b1;
-                if(trigger_chain_vector_d[previous_trigg_i] && !trigger_32_tdata1_d[i].mc6_type.chain || !trigger_32_tdata1_d[previous_trigg_i].mc6_type.chain && !trigger_32_tdata1_d[i].mc6_type.chain) begin
+                if(prev_linked && !trigger_32_tdata1_d[i].mc6_type.chain || !prev_chain && !trigger_32_tdata1_d[i].mc6_type.chain) begin
                   if (matchSX && CVA6Cfg.SdtrigMcontrol6Store) fire_req_SX.valid = 1'b1;
                   unique case (trigger_32_tdata1_d[i].mc6_type.action)
                     4'd0:
@@ -624,12 +643,14 @@ CVA6Cfg.NrCommitPorts
                 // Load data match: break after the load (hit0 and hit1 set), so that the
                 // loaded value is written back first.
                 if (priv_match[i] && matchLD) begin
-                  trigger_32_tdata1_d[i].mc6_type.hit0 = 1'b1;
-                  trigger_32_tdata1_d[i].mc6_type.hit1 = 1'b1;  //immediately after
+                  if (!chain_held) begin
+                    trigger_32_tdata1_d[i].mc6_type.hit0 = 1'b1;
+                    trigger_32_tdata1_d[i].mc6_type.hit1 = 1'b1;  //immediately after
+                  end
                   if (CVA6Cfg.SdtrigTriggerChaining) begin
-                    if(!trigger_32_tdata1_d[previous_trigg_i].mc6_type.chain && trigger_32_tdata1_d[i].mc6_type.chain || trigger_chain_vector_d[previous_trigg_i] && trigger_32_tdata1_d[i].mc6_type.chain)
+                    if(!prev_chain && trigger_32_tdata1_d[i].mc6_type.chain || prev_linked && trigger_32_tdata1_d[i].mc6_type.chain)
                       trigger_chain_vector_d[i] = 1'b1;
-                    if(trigger_chain_vector_d[previous_trigg_i] && !trigger_32_tdata1_d[i].mc6_type.chain || !trigger_32_tdata1_d[previous_trigg_i].mc6_type.chain && !trigger_32_tdata1_d[i].mc6_type.chain) begin
+                    if(prev_linked && !trigger_32_tdata1_d[i].mc6_type.chain || !prev_chain && !trigger_32_tdata1_d[i].mc6_type.chain) begin
                       fire_req_LD.valid = 1'b1;
                       unique case (trigger_32_tdata1_d[i].mc6_type.action)
                         4'd0:
@@ -665,12 +686,14 @@ CVA6Cfg.NrCommitPorts
                 end
                 //Load trigger on address fire logic
                 if (priv_match[i] && matchLA) begin
-                  trigger_32_tdata1_d[i].mc6_type.hit0 = 1'b1;  //before
-                  trigger_32_tdata1_d[i].mc6_type.hit1 = 1'b0;
+                  if (!chain_held) begin
+                    trigger_32_tdata1_d[i].mc6_type.hit0 = 1'b1;  //before
+                    trigger_32_tdata1_d[i].mc6_type.hit1 = 1'b0;
+                  end
                   if (CVA6Cfg.SdtrigTriggerChaining) begin
-                    if(!trigger_32_tdata1_d[previous_trigg_i].mc6_type.chain && trigger_32_tdata1_d[i].mc6_type.chain || trigger_chain_vector_d[previous_trigg_i] && trigger_32_tdata1_d[i].mc6_type.chain)
+                    if(!prev_chain && trigger_32_tdata1_d[i].mc6_type.chain || prev_linked && trigger_32_tdata1_d[i].mc6_type.chain)
                       trigger_chain_vector_d[i] = 1'b1;
-                    if(trigger_chain_vector_d[previous_trigg_i] && !trigger_32_tdata1_d[i].mc6_type.chain || !trigger_32_tdata1_d[previous_trigg_i].mc6_type.chain && !trigger_32_tdata1_d[i].mc6_type.chain) begin
+                    if(prev_linked && !trigger_32_tdata1_d[i].mc6_type.chain || !prev_chain && !trigger_32_tdata1_d[i].mc6_type.chain) begin
                       fire_req_LA.valid = 1'b1;
                       unique case (trigger_32_tdata1_d[i].mc6_type.action)
                         4'd0:

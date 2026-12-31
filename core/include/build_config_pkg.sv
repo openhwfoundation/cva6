@@ -112,6 +112,7 @@ package build_config_pkg;
     cfg.RVZicntr = CVA6Cfg.RVZicntr;
     cfg.RVZifencei = CVA6Cfg.RVZifencei;
     cfg.RVZihpm = CVA6Cfg.RVZihpm;
+    cfg.SstcEn = CVA6Cfg.SstcEn;
     cfg.NR_SB_ENTRIES = CVA6Cfg.NrScoreboardEntries;
     cfg.TRANS_ID_BITS = $clog2(CVA6Cfg.NrScoreboardEntries);
 
@@ -164,6 +165,7 @@ package build_config_pkg;
     cfg.PMPAddrRstVal = CVA6Cfg.PMPAddrRstVal;
     cfg.PMPEntryReadOnly = CVA6Cfg.PMPEntryReadOnly;
     cfg.PMPNapotEn = CVA6Cfg.PMPNapotEn;
+    cfg.Smepmp = CVA6Cfg.Smepmp && (CVA6Cfg.NrPMPEntries > 0);
     cfg.NrNonIdempotentRules = CVA6Cfg.NrNonIdempotentRules;
     cfg.NonIdempotentAddrBase = CVA6Cfg.NonIdempotentAddrBase;
     cfg.NonIdempotentLength = CVA6Cfg.NonIdempotentLength;

@@ -113,6 +113,13 @@ Interrupts
 
 These signals are level sensitive. It means the interrupt is raised until it is cleared.
 
+With the Sstc extension (``SstcEn``), the supervisor timer interrupt is also raised
+by the core itself: while ``menvcfg.STCE`` is set, ``mip.STIP`` is read-only and
+is set when the ``time_i`` input (the platform ``mtime`` from the CLINT) is greater than or equal
+to ``stimecmp``. With the hypervisor extension, ``hip.VSTIP`` is the logical-OR of
+``hvip.VSTIP`` and of ``time_i + htimedelta >= vstimecmp`` while ``henvcfg.STCE``
+is also set.
+
 The exception code field (``mcause`` CSR) depends on the interrupt source.
 
 Wait for Interrupt
