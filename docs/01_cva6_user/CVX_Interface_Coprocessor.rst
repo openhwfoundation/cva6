@@ -60,16 +60,16 @@ CV-X-IF aims to:
 * Offload CVA6 illegal instructions to the coprocessor to be executed.
 * Get the results of offloaded instructions from the coprocessor so they are written back into the CVA6 register file.
 * Add standard RISC-V instructions unsupported by CVA6 or custom instructions and implement them in a coprocessor.
-* Kill offloaded instructions to allow speculative execution in the coprocessor. (Unsupported in CVA6 yet)
+* Kill offloaded instructions to allow speculative execution in the coprocessor.
 * Connect the coprocessor to memory via the CVA6 Load and Store Unit. (Unsupported in CVA6 yet)
 
 The coprocessor operates like another functional unit so it is connected to
 the CVA6 in the execute stage.
 
-Only the 3 mandatory interfaces from the CV-X-IF specification (issue, commit and result
-) have been implemented.
-Compressed interface, Memory Interface and Memory result interface are not yet
-implemented in the CVA6.
+The 3 mandatory interfaces from the CV-X-IF specification (issue, commit and result)
+have been implemented. The compressed interface is implemented too. It is driven
+from the decode stage (``cvxif_compressed_if_driver``).
+Memory Interface and Memory result interface are not yet implemented in the CVA6.
 
 Supported Parameters
 ~~~~~~~~~~~~~~~~~~~~
@@ -115,38 +115,83 @@ a third read port is added to the CVA6 general purpose register file.
 
 Description of interface connections between CVA6 and Coprocessor
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-In CVA6 execute stage, there is a new functional unit dedicated to drive the CV-X-IF interfaces.
+The issue and register interfaces are driven from the issue stage
+(``cvxif_issue_register_if_driver``). The commit interface is driven from the
+commit control of the issue stage (``cvxif_commit_ctrl``). The result interface
+is driven from the CV-X-IF functional unit of the execute stage (``cvxif_fu``).
 Here is *how* and *to what* CV-X-IF interfaces are connected to the CVA6.
 
 * Issue interface
    - Request
-      + | Operands are connected to ``issue_req.rs`` signals
+      + | An instruction is only offloaded on the first issue port, one at a time.
       + | Scoreboard transaction id is connected to ``issue_req.id`` signal.
         | Therefore scoreboard ids and offloaded instruction ids are linked
         | together (equal in this implementation). It allows the CVA6 to do out
         | of order execution with the coprocessor in the same way as other
         | functional units.
-      + | Undecoded instruction is connected to ``issue_req.instruction``
-      + | Valid signal for CVXIF functional unit is connected to
-        | ``issue_req.valid``
-      + | All ``issue_req.rs_valid`` signals are set to 1. The validity of source
-        | registers is assured by the validity of valid signal sent from issue stage.
+      + | Undecoded instruction is connected to ``issue_req.instr``.
+      + | ``issue_valid`` is set for a valid instruction of the CVXIF functional
+        | unit without decode exception. It is cleared during a flush. It stays
+        | set until the coprocessor completes the transaction (``issue_ready``).
+        | Until then, the instruction is not acknowledged to the scoreboard.
    - Response
-      + | If ``issue_resp.accept`` is set during a transaction (i.e. issue valid
-        | and ready are set), the offloaded instruction is accepted by the coprocessor
-        | and a result transaction will happen.
-      + | If ``issue_resp.accept`` is not set during a transaction, the offloaded
-        | instruction is illegal and an illegal instruction exception will be
-        | raised as soon as no result transaction are written on the writeback bus.
+      + | The transaction completes when ``issue_valid`` and ``issue_ready`` are
+        | both set. The instruction is then allocated in the scoreboard in the
+        | same cycle, whether it is accepted or rejected. This holds even if a
+        | source register it does not read is still being waited for. So the
+        | coprocessor never sees the same id offered twice while it is in flight.
+      + | If ``issue_resp.accept`` is set, the coprocessor accepts the offloaded
+        | instruction. The instruction gets one commit transaction. If it is not
+        | killed, it also gets one result transaction.
+      + | If ``issue_resp.accept`` is not set, the offloaded instruction is
+        | illegal. It is allocated in the scoreboard with no functional unit and
+        | an illegal instruction exception. It completes the next cycle and traps
+        | at commit. It never uses the writeback port of the coprocessor results.
+
+* Register interface
+   - | Issue and register transactions are synchronous
+     | (``X_ISSUE_REGISTER_SPLIT = 0``). ``register_valid`` is ``issue_valid``.
+     | ``register.id`` and ``register.hartid`` are those of the issue request.
+   - | Operands are connected to ``register.rs``: ``rs1``, ``rs2``, and ``rs3``
+     | with 3 source registers. They are forwarded like the operands of the
+     | other functional units.
+   - | ``register.rs_valid[i]`` is set when operand ``i`` has no pending
+     | read-after-write hazard. If an older instruction still produces an
+     | operand, the operand is given later while the transaction is held. The
+     | coprocessor only accepts the instruction once the registers it reads are
+     | valid. It ignores the validity of the registers it does not read.
 
 * Commit interface
-   - | Valid signal of commit interface is connected to the valid signal of
-     | issue interface.
-   - | Id signal of commit interface is connected to issue interface id signal
-     | (i.e. scoreboard id).
-   - | Killing of offload instruction is never set. (Unsupported feature)
-   - | Therefore all accepted offloaded instructions are commited to their
-     | execution and no killing of instruction is possible in this implementation.
+   - | An offloaded instruction is speculative while an older instruction can
+     | still kill it, by a trap or a flush at retirement. Every instruction
+     | that completed its issue transaction, accepted or rejected, is covered
+     | by exactly one commit transaction. One transaction may cover several
+     | instructions. At most one transaction is sent per cycle, by priority:
+   - | Flush of the scoreboard: ``commit_kill = 1`` is sent for the oldest
+     | pending instruction, accepted or not. This kills it and all younger ones.
+   - | Head of the scoreboard: no older instruction can kill it any more.
+     | ``commit_kill = 1`` is only sent for an accepted head with an exception.
+     | Otherwise ``commit_kill = 0`` is sent, also for a rejected head. The
+     | coprocessor does not hold a rejected head, and ``commit_kill = 1``
+     | would also kill the younger offloaded instructions. The commit of an
+     | accepted head is held while a trigger (Sdtrig) is about to raise its
+     | exception on it. The flush of that exception kills it.
+   - | Safe point of the scoreboard. The safe prefix is the set of entries from
+     | the head up to the first one whose retirement could still trap or flush
+     | the pipeline. Every entry of the prefix will retire. An accepted
+     | instruction is safe from its allocation, because without the memory
+     | interface a coprocessor result has no exception. So one commit with
+     | ``commit_kill = 0`` names the youngest pending accepted instruction of
+     | the prefix. It covers this instruction and every older one. The commit is
+     | thus sent before the instruction reaches the head, for example behind a
+     | division. A rejected instruction has an exception, so it is never in the
+     | prefix. The safe point is off in debug mode, during single step and
+     | while an icount, etrigger or itrigger trigger is armed. The commit is
+     | then sent at the head.
+   - | Commit ids are ``commit.id`` = scoreboard id, ``commit.hartid`` = hart id.
+     | An instruction committed with ``commit_kill = 0`` always retires.
+     | A commit delayed by a higher priority transaction is sent in a later
+     | cycle.
 
 * Result interface
    - Request
@@ -162,16 +207,11 @@ Here is *how* and *to what* CV-X-IF interfaces are connected to the CVA6.
       + | Write enable signal of result interface is connected to a dedicated CV-X-IF WE
         | signal in CVA6 which signals scoreboard if a writeback should happen
         | or not to the CVA6 register file.
-      + | ``exccode`` and ``exc`` signal of result interface are connected to exception
-        | signals of writeback bus. Exception from coprocessor does not write
-        | the ``tval`` field in exception signal of writeback bus.
-      + | Three registers are added to hold illegal instruction information in
-        | case a result transaction and a non-accepted issue transaction happen
-        | in the same cycle. Result transactions will be written to the writeback
-        | bus in this case having priority over the non-accepted instruction due
-        | to being linked to an older offloaded instruction. Once the writeback
-        | bus is free, an illegal instruction exception will be raised thanks to
-        | information held in these three registers.
+      + | A coprocessor result carries no exception.
+      + | A result only arrives after the commit transaction of its instruction.
+        | The scoreboard head waits for it as for any other functional unit. The
+        | commit of an accepted instruction is sent at the latest when it reaches
+        | the head. So there is no deadlock.
 
 Coprocessor recommendations for use with CVA6's CV-X-IF
 -------------------------------------------------------
@@ -181,19 +221,33 @@ CVA6 supports all coprocessors supporting the CV-X-IF specification with the exc
 * Coprocessor requiring the Memory interface and Memory result interface (not implemented in CVA6 yet).
    - All memory transaction should happen via the Issue interface, i.e. Load into CVA6 register file
      then initialize an issue transaction.
-* Coprocessor requiring the Compressed interface (not implemented in CVA6 yet).
-   - RISC-V Compressed extension (RVC) is already implemented in CVA6. User Space for custom compressed instruction
-     is not big enough to have RVC and a custom compressed extension.
-* Stateful coprocessors.
-   - CVA6 will commit on the Commit interface all its issue transactions. Speculation
-     information is only kept in the CVA6 and speculation process is only done in CVA6.
-     The coprocessor shall be stateless otherwise it will not be able to revert its state if CVA6 kills an
-     in-flight instruction (in case of mispredict or flush).
 
-The example coprocessor (``core/cvxif_example``) has two classes of instructions:
-stateless single and multi-cycle operations, executed speculatively and completing
-out of order, and stateful operations on an accumulator, executed in program order
-once committed (see ``cvxif_instr_pkg::is_stateful_op``).
+On the compressed interface, CVA6 only offers to the coprocessor a 16-bit instruction
+that it decodes as illegal. CVA6 implements the RISC-V Compressed extension (RVC),
+which leaves little encoding space for custom compressed instructions.
+
+Stateful coprocessors are supported. The coprocessor chooses, per instruction,
+what it may execute speculatively.
+
+* A stateless instruction only writes its destination register. It may be
+  executed as soon as it is accepted. Its result is only returned after its
+  commit transaction with ``commit_kill = 0``. The result is dropped if the
+  instruction is killed.
+* A stateful instruction changes a state of the coprocessor. It must not change
+  that state before its commit transaction with ``commit_kill = 0``. At that
+  point it is sure to retire. A killed one never runs, so no undo is needed.
+* The coprocessor must accept any ``commit.id``, even one it does not hold, such
+  as a rejected instruction. CVA6 commits in program order. So ``commit_kill = 0``
+  on an unknown id changes nothing. ``commit_kill = 1`` on an unknown id (a
+  flush) kills every uncommitted instruction.
+* The coprocessor can hold ``issue_ready`` low when it cannot take a new
+  instruction, for example when its instruction table is full. It can also hold
+  it low while it waits for an operand (``register.rs_valid``).
+
+The example coprocessor (``core/cvxif_example``) implements both classes. Its
+stateless single and multi-cycle operations run speculatively and can complete
+out of order. Its stateful operations on an accumulator run in program order once
+committed (see ``cvxif_instr_pkg::is_stateful_op``).
 
 Instructions of the example coprocessor
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

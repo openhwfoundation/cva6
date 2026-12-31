@@ -93,7 +93,8 @@ ${CVA6_REPO_DIR}/core/include/wt_cache_pkg.sv
 ${CVA6_REPO_DIR}/core/include/build_config_pkg.sv
 ${CVA6_REPO_DIR}/core/include/aes_pkg.sv
 ${CVA6_REPO_DIR}/core/cvxif_compressed_if_driver.sv
-${CVA6_REPO_DIR}/core/cvxif_issue_register_commit_if_driver.sv
+${CVA6_REPO_DIR}/core/cvxif_issue_register_if_driver.sv
+${CVA6_REPO_DIR}/core/cvxif_commit_ctrl.sv
 ${CVA6_REPO_DIR}/core/cvxif_example/include/cvxif_instr_pkg.sv
 ${CVA6_REPO_DIR}/core/cvxif_fu.sv
 ${CVA6_REPO_DIR}/core/cvxif_example/cvxif_example_coprocessor.sv
