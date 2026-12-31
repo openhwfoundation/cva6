@@ -317,6 +317,7 @@ module cva6_pipeline
   logic                                           x_compressed_valid;
   x_compressed_req_t                              x_compressed_req;
   logic                                           x_issue_valid;
+  logic                                           x_issue_allow;
   x_issue_req_t                                   x_issue_req;
   logic                                           x_register_valid;
   x_register_t                                    x_register;
@@ -775,7 +776,6 @@ CVA6Cfg.NrCommitPorts
       .x_issue_req_t      (x_issue_req_t),
       .x_issue_resp_t     (x_issue_resp_t),
       .x_register_t       (x_register_t),
-      .x_commit_t         (x_commit_t),
       .regfile_inputs_t   (regfile_inputs_t)
   ) issue_stage_i (
       .clk_i,
@@ -827,13 +827,12 @@ CVA6Cfg.NrCommitPorts
       .hart_id_i             (hart_id_i),
       .x_issue_ready_i       (x_issue_ready),
       .x_issue_resp_i        (x_issue_resp),
+      .x_issue_allow_i       (x_issue_allow),
       .x_issue_valid_o       (x_issue_valid),
       .x_issue_req_o         (x_issue_req),
       .x_register_ready_i    (x_register_ready),
       .x_register_valid_o    (x_register_valid),
       .x_register_o          (x_register),
-      .x_commit_valid_o      (x_commit_valid),
-      .x_commit_o            (x_commit),
       // Commit
       .trans_id_i            (trans_id_ex_id),
       .resolved_branch_i     (resolved_branch),
@@ -861,6 +860,42 @@ CVA6Cfg.NrCommitPorts
       .dcls_common_regfile_data_i(common_regfile_rdata),
       .dcls_common_regfile_ctrl_o(common_regfile_ctrl)
   );
+
+  // Only the scoreboard head has no older instruction that can still trap.
+  // Release an accepted offload at that point, before waiting for its result.
+  if (CVA6Cfg.CvxifEn) begin : gen_cvxif_commit_ctrl
+    logic [CVA6Cfg.NrCommitPorts-1:0][CVA6Cfg.TRANS_ID_BITS-1:0] x_retire_id;
+    for (genvar i = 0; i < CVA6Cfg.NrCommitPorts; i++) begin : gen_x_retire_id
+      assign x_retire_id[i] = commit_instr_id_commit[i].trans_id;
+    end
+    cvxif_commit_ctrl #(
+        .NrEntries    (CVA6Cfg.NR_SB_ENTRIES),
+        .NrCommitPorts(CVA6Cfg.NrCommitPorts),
+        .IdWidth      (CVA6Cfg.TRANS_ID_BITS),
+        .HartWidth    (CVA6Cfg.XLEN),
+        .x_commit_t   (x_commit_t)
+    ) cvxif_commit_ctrl_i (
+        .clk_i,
+        .rst_ni,
+        .hart_id_i,
+        .issue_accept_i(x_issue_valid && x_issue_ready && x_issue_resp.accept),
+        .issue_reject_i(x_issue_valid && x_issue_ready && !x_issue_resp.accept),
+        .issue_id_i(x_issue_req.id),
+        .head_id_i(commit_instr_id_commit[0].trans_id),
+        .head_drop_i(commit_drop_id_commit[0]),
+        .head_exception_i(ex_commit.valid || commit_instr_id_commit[0].ex.valid),
+        .flush_i(flush_ctrl_id),
+        .retire_valid_i(commit_ack_commit_id),
+        .retire_id_i(x_retire_id),
+        .issue_allow_o(x_issue_allow),
+        .commit_valid_o(x_commit_valid),
+        .commit_o(x_commit)
+    );
+  end else begin : gen_no_cvxif_commit_ctrl
+    assign x_issue_allow  = 1'b1;
+    assign x_commit_valid = 1'b0;
+    assign x_commit       = '0;
+  end
 
   if (CVA6Cfg.DclsEn & CVA6Cfg.DclsCommonRegfile) begin
     assign dcls_to_common_o.regfile_inputs = common_regfile_ctrl;

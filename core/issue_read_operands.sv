@@ -29,7 +29,6 @@ module issue_read_operands
     parameter type x_issue_req_t = logic,
     parameter type x_issue_resp_t = logic,
     parameter type x_register_t = logic,
-    parameter type x_commit_t = logic,
     parameter type regfile_inputs_t = logic
 ) (
     // Subsystem Clock - SUBSYSTEM
@@ -100,15 +99,13 @@ module issue_read_operands
     // CVXIF Issue interface
     input logic x_issue_ready_i,
     input x_issue_resp_t x_issue_resp_i,
+    input logic x_issue_allow_i,
     output logic x_issue_valid_o,
     output x_issue_req_t x_issue_req_o,
     // CVXIF Register interface
     input logic x_register_ready_i,
     output logic x_register_valid_o,
     output x_register_t x_register_o,
-    // CVXIF Commit interface
-    output logic x_commit_valid_o,
-    output x_commit_t x_commit_o,
     // Writeback Handling of CVXIF
     output logic x_transaction_accepted_o,
     output logic x_issue_writeback_o,
@@ -236,8 +233,7 @@ module issue_read_operands
       .CVA6Cfg       (CVA6Cfg),
       .x_issue_req_t (x_issue_req_t),
       .x_issue_resp_t(x_issue_resp_t),
-      .x_register_t  (x_register_t),
-      .x_commit_t    (x_commit_t)
+      .x_register_t  (x_register_t)
   ) i_cvxif_issue_register_commit_if_driver (
       .clk_i           (clk_i),
       .rst_ni          (rst_ni),
@@ -245,13 +241,12 @@ module issue_read_operands
       .hart_id_i       (hart_id_i),
       .issue_ready_i   (x_issue_ready_i),
       .issue_resp_i    (x_issue_resp_i),
+      .allow_issue_i   (x_issue_allow_i),
       .issue_valid_o   (x_issue_valid_o),
       .issue_req_o     (x_issue_req_o),
       .register_ready_i(x_register_ready_i),
       .register_valid_o(x_register_valid_o),
       .register_o      (x_register_o),
-      .commit_valid_o  (x_commit_valid_o),
-      .commit_o        (x_commit_o),
       .valid_i         (cvxif_instruction_valid),
       .x_off_instr_i   (orig_instr_i[0]),
       .x_trans_id_i    (issue_instr_i[0].trans_id),

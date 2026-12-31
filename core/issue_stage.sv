@@ -27,7 +27,6 @@ module issue_stage
     parameter type x_issue_req_t = logic,
     parameter type x_issue_resp_t = logic,
     parameter type x_register_t = logic,
-    parameter type x_commit_t = logic,
     parameter type regfile_inputs_t = logic
 ) (
     // Subsystem Clock - SUBSYSTEM
@@ -105,6 +104,7 @@ module issue_stage
     input logic x_issue_ready_i,
     // CVXIF Issue interface response - EX_STAGE
     input x_issue_resp_t x_issue_resp_i,
+    input logic x_issue_allow_i,
     // CVXIF Issue interface valid - EX_STAGE
     output logic x_issue_valid_o,
     // CVXIF Issue interface request - EX_STAGE
@@ -115,10 +115,6 @@ module issue_stage
     output logic x_register_valid_o,
     // CVXIF register interface - EX_STAGE
     output x_register_t x_register_o,
-    // CVXIF Commit interface - EX_STAGE
-    output logic x_commit_valid_o,
-    // CVXIF Commit interface - EX_STAGE
-    output x_commit_t x_commit_o,
     // Transaction ID - EX_STAGE
     input logic [CVA6Cfg.NrWbPorts-1:0][CVA6Cfg.TRANS_ID_BITS-1:0] trans_id_i,
     // Result from branch unit - EX_STAGE
@@ -243,7 +239,6 @@ module issue_stage
       .x_issue_req_t      (x_issue_req_t),
       .x_issue_resp_t     (x_issue_resp_t),
       .x_register_t       (x_register_t),
-      .x_commit_t         (x_commit_t),
       .regfile_inputs_t   (regfile_inputs_t)
   ) i_issue_read_operands (
       .clk_i,
@@ -281,13 +276,12 @@ module issue_stage
       .hart_id_i               (hart_id_i),
       .x_issue_ready_i         (x_issue_ready_i),
       .x_issue_resp_i          (x_issue_resp_i),
+      .x_issue_allow_i         (x_issue_allow_i),
       .x_issue_valid_o         (x_issue_valid_o),
       .x_issue_req_o           (x_issue_req_o),
       .x_register_ready_i      (x_register_ready_i),
       .x_register_valid_o      (x_register_valid_o),
       .x_register_o            (x_register_o),
-      .x_commit_valid_o        (x_commit_valid_o),
-      .x_commit_o              (x_commit_o),
       .issue_ex_o              (issue_ex_iro_sb),
       .x_transaction_accepted_o(x_transaction_accepted_iro_sb),
       .x_issue_writeback_o     (x_issue_writeback_iro_sb),
