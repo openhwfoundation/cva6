@@ -3584,7 +3584,7 @@ CVA6Cfg.NrCommitPorts
           .sdtrig_load_valid_i                (sdtrig_load_valid_i),
           .priv_lvl_i                         (priv_lvl_o),
           .v_i                                (v_o),
-          .debug_mode_i                       (debug_mode_q),
+          .debug_mode_i                       (debug_mode),
           .mret_i                             (mret),
           .sret_i                             (sret),
           .instr_count_d                      (instret_d[13:0]),
