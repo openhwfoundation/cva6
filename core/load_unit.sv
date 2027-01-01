@@ -155,6 +155,25 @@ module load_unit
   ldbuf_id_t aid_q;
   logic [(CVA6Cfg.XLEN/8)-1:0] be_q;
 
+  // With TwoPhaseReq, an ungranted vreq must stay asserted with a stable
+  // payload until vgnt (matching frontend_fetch_vipt). If a flush or stall
+  // invalidates it before vgnt, keep it asserted as stale and abort on vgnt.
+  typedef enum logic [1:0] {
+    VREQ_NONE       = 2'b00,
+    VREQ_HELD       = 2'b01,
+    VREQ_HELD_STALE = 2'b11
+  } vreq_state_e;
+  vreq_state_e vreq_state_d, vreq_state_q;
+  logic vreq_held, vreq_stale;
+  logic [CVA6Cfg.VLEN-1:0] vreq_vaddr_q;
+  logic [(CVA6Cfg.XLEN/8)-1:0] vreq_be_q;
+  ldbuf_id_t vreq_aid_q;
+  ldbuf_id_t ldbuf_alloc_index;
+
+  assign vreq_held  = CVA6Cfg.TwoPhaseReq && vreq_state_q[0];
+  assign vreq_stale = CVA6Cfg.TwoPhaseReq && vreq_state_q[1];
+  assign ldbuf_alloc_index = vreq_held ? vreq_aid_q : ldbuf_windex;
+
 
 
   assign ldbuf_full = &ldbuf_valid_q && !(LDBUF_FALLTHROUGH && ldbuf_r);
@@ -195,8 +214,8 @@ module load_unit
     end
     //  Track a new outstanding operation in the load buffer
     if (ldbuf_w) begin
-      ldbuf_flushed_d[ldbuf_windex] = 1'b0;
-      ldbuf_valid_d[ldbuf_windex]   = 1'b1;
+      ldbuf_flushed_d[ldbuf_alloc_index] = 1'b0;
+      ldbuf_valid_d[ldbuf_alloc_index]   = 1'b1;
     end
     //  In case of flush, raise the flushed flag in all slots, including a slot
     //  allocated in the same cycle: this branch comes after ldbuf_w so that it
@@ -224,10 +243,10 @@ module load_unit
       ex_s1_held_trans_id_q <= ex_s1_held_trans_id_d;
       ex_s1_held_ex_q <= ex_s1_held_ex_d;
       if (ldbuf_w) begin
-        ldbuf_last_id_q                 <= ldbuf_windex;
-        ldbuf_q[ldbuf_windex].trans_id  <= lsu_ctrl_i.trans_id;
-        ldbuf_q[ldbuf_windex].vaddr     <= lsu_ctrl_i.vaddr;
-        ldbuf_q[ldbuf_windex].operation <= lsu_ctrl_i.operation;
+        ldbuf_last_id_q                      <= ldbuf_alloc_index;
+        ldbuf_q[ldbuf_alloc_index].trans_id  <= lsu_ctrl_i.trans_id;
+        ldbuf_q[ldbuf_alloc_index].vaddr     <= lsu_ctrl_i.vaddr;
+        ldbuf_q[ldbuf_alloc_index].operation <= lsu_ctrl_i.operation;
       end
       //  The load is in s1 the cycle after its write, where the MMU checks it
       //  with ld_st_v_i: keep that bit for a response error.
@@ -248,7 +267,7 @@ module load_unit
 
   // output address
   // we can now output the lower 12 bit as the index to the cache
-  assign ypb_load_req_o.vaddr = lsu_ctrl_i.vaddr;
+  assign ypb_load_req_o.vaddr = vreq_held ? vreq_vaddr_q : lsu_ctrl_i.vaddr;
 
   // directly forward exception fields (valid bit is set below)
   // A load address trigger reports its own cause and the faulting address.
@@ -380,7 +399,27 @@ module load_unit
     ex_s1_held_ex_d = ex_s1_held_ex_q;
 
     // REQUEST
-    if (valid_i) begin
+    if (vreq_stale) begin
+      // Keep the ungranted s0 request asserted until vgnt, then abort its s1 phase.
+      ypb_load_req_o.vreq = 1'b1;
+      translation_req_o   = valid_i;
+      if (ypb_load_rsp_i.vgnt) begin
+        kill_req_d = 1'b1;
+      end
+    end else if (vreq_held) begin
+      // Keep the ungranted s0 request asserted with stable payload until vgnt.
+      ypb_load_req_o.vreq = 1'b1;
+      translation_req_o   = valid_i;
+      if (ypb_load_rsp_i.vgnt) begin
+        if (!valid_i || page_offset_matches_i || stall_translation || stall_ni_mem ||
+            stall_ypb || ldbuf_full || flush_i || sdtrig_load_cancel_i || ex_s1_held_q) begin
+          kill_req_d = 1'b1;
+        end else begin
+          ldbuf_w  = 1'b1;
+          pop_ld_o = !ex_s1 && !sdtrig_load_match;
+        end
+      end
+    end else if (valid_i) begin
       translation_req_o = 1'b1;
       if (!page_offset_matches_i) begin
         ypb_load_req_o.vreq = !stall_translation && !stall_ni_mem;
@@ -450,11 +489,12 @@ module load_unit
   assign ypb_load_req_o.we = '0;
   // be, size and aid go with the first address phase (YPB 4.1): the first
   // phase with TwoPhaseReq, the physical phase without, held until it is granted.
-  assign ypb_load_req_o.be = (!CVA6Cfg.TwoPhaseReq && ypb_a_state_q == REGISTRED) ? be_q
-                                                                                : lsu_ctrl_i.be;
+  assign ypb_load_req_o.be = vreq_held ? vreq_be_q :
+      (!CVA6Cfg.TwoPhaseReq && ypb_a_state_q == REGISTRED) ? be_q : lsu_ctrl_i.be;
   assign ypb_load_req_o.size = ariane_pkg::size_gen(ypb_load_req_o.be);
   assign ypb_load_req_o.wdata = '0;
-  assign ypb_load_req_o.aid = (!CVA6Cfg.TwoPhaseReq && ypb_a_state_q == REGISTRED) ?
+  assign ypb_load_req_o.aid = vreq_held ? CVA6Cfg.IdWidth'(vreq_aid_q) :
+      (!CVA6Cfg.TwoPhaseReq && ypb_a_state_q == REGISTRED) ?
       CVA6Cfg.IdWidth'(aid_q) : CVA6Cfg.IdWidth'(ldbuf_windex);
   assign ypb_load_req_o.atop = ariane_pkg::AMO_NONE;
   assign ypb_load_req_o.cbo_op = ariane_pkg::CBO_NONE;
@@ -496,6 +536,18 @@ module load_unit
     endcase
   end
 
+  always_comb begin : p_vreq_fsm
+    if (!CVA6Cfg.TwoPhaseReq || !ypb_load_req_o.vreq || ypb_load_rsp_i.vgnt) begin
+      vreq_state_d = VREQ_NONE;
+    end else if (vreq_stale || flush_i || pop_ld_o || !valid_i || page_offset_matches_i ||
+                 stall_translation || stall_ni_mem || stall_ypb || ldbuf_full ||
+                 sdtrig_load_cancel_i || ex_s1_held_q) begin
+      vreq_state_d = VREQ_HELD_STALE;
+    end else begin
+      vreq_state_d = VREQ_HELD;
+    end
+  end
+
   // latch physical address for the tag cycle (one cycle after applying the index)
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (~rst_ni) begin
@@ -507,16 +559,27 @@ module load_unit
       ldbuf_windex_q <= '0;
       ldbuf_w_q <= '0;
       sdtrig_match_q <= 1'b0;
+      vreq_state_q <= VREQ_NONE;
+      vreq_vaddr_q <= '0;
+      vreq_be_q <= '0;
+      vreq_aid_q <= '0;
     end else begin
       if (ypb_a_state_q == TRANSPARENT) begin
         paddr_q <= paddr;
         aid_q   <= ldbuf_id_t'(ypb_load_req_o.aid);
         be_q    <= ypb_load_req_o.be;
       end
+      if (CVA6Cfg.TwoPhaseReq && vreq_state_q == VREQ_NONE &&
+          ypb_load_req_o.vreq && !ypb_load_rsp_i.vgnt) begin
+        vreq_vaddr_q <= lsu_ctrl_i.vaddr;
+        vreq_be_q    <= lsu_ctrl_i.be;
+        vreq_aid_q   <= ldbuf_windex;
+      end
       ypb_a_state_q <= ypb_a_state_d;
+      vreq_state_q <= vreq_state_d;
       kill_req_q <= kill_req_d;
       //if (!ex_s1) begin
-      ldbuf_windex_q <= ldbuf_windex;
+      ldbuf_windex_q <= ldbuf_alloc_index;
       ldbuf_w_q <= ldbuf_w;
       sdtrig_match_q <= sdtrig_load_match;
       //end
@@ -697,6 +760,38 @@ module load_unit
   assert property (@(posedge clk_i) disable iff (~rst_ni)
         ldbuf_w_q |->  (ldbuf_q[ldbuf_windex_q].operation inside {ariane_pkg::LB, ariane_pkg::LBU}) |-> ldbuf_q[ldbuf_windex_q].vaddr[CVA6Cfg.XLEN_ALIGN_BYTES-1:0] < 8)
   else `ASSERT_FATAL("invalid address offset used with {LB, LBU}");
+  if (CVA6Cfg.TwoPhaseReq) begin : gen_vreq_stable_assert
+    logic prev_vreq_ungranted_q;
+    logic [CVA6Cfg.VLEN-1:0] prev_vreq_vaddr_q;
+    logic [(CVA6Cfg.XLEN/8)-1:0] prev_vreq_be_q;
+    logic [1:0] prev_vreq_size_q;
+    logic [CVA6Cfg.IdWidth-1:0] prev_vreq_aid_q;
+
+    always_ff @(posedge clk_i or negedge rst_ni) begin
+      if (~rst_ni) begin
+        prev_vreq_ungranted_q <= 1'b0;
+        prev_vreq_vaddr_q     <= '0;
+        prev_vreq_be_q        <= '0;
+        prev_vreq_size_q      <= '0;
+        prev_vreq_aid_q       <= '0;
+      end else begin
+        prev_vreq_ungranted_q <= ypb_load_req_o.vreq && !ypb_load_rsp_i.vgnt;
+        prev_vreq_vaddr_q     <= ypb_load_req_o.vaddr;
+        prev_vreq_be_q        <= ypb_load_req_o.be;
+        prev_vreq_size_q      <= ypb_load_req_o.size;
+        prev_vreq_aid_q       <= ypb_load_req_o.aid;
+      end
+    end
+
+    vreq_stable_until_vgnt :
+    assert property (@(posedge clk_i) disable iff (~rst_ni)
+        prev_vreq_ungranted_q |-> (ypb_load_req_o.vreq &&
+                                   ypb_load_req_o.vaddr == prev_vreq_vaddr_q &&
+                                   ypb_load_req_o.be    == prev_vreq_be_q &&
+                                   ypb_load_req_o.size  == prev_vreq_size_q &&
+                                   ypb_load_req_o.aid   == prev_vreq_aid_q))
+    else `ASSERT_ERROR("[load_unit] ungranted vreq dropped or changed payload before vgnt");
+  end
   //pragma translate_on
 
 endmodule
