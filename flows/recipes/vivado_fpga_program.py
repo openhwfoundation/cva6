@@ -180,6 +180,15 @@ def vivado_fpga_program(
     # ==========================================================
     report.step("Check prerequisites")
 
+    # A board booted by its own scripts: programming its FPGA alone would
+    # not start the design.
+    if params.own_loader is not None:
+        report.error_exit(
+            f"Board '{board.value}' is not programmed by this recipe\n"
+            f"  Its own scripts program it and boot it: see {params.own_loader}",
+            env=True,
+        )
+
     # A board is programmable only once its JTAG device name is known:
     # guessing one would fail inside Vivado with nothing actionable.
     if params.hw_device is None:

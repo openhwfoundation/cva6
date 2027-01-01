@@ -235,11 +235,10 @@ def fpga_bootrom(
             env=True,
         )
 
-    # The Agilex board describes a different SoC (no Xilinx GPIO, no
-    # xps-spi, an HPS instead), so it has a template of its own. Both carry
-    # the same placeholders.
-    suffix = "_agilex" if params.bootrom_platform == "PLAT_AGILEX" else ""
-    dts_in = bootrom_dir / f"cv{xlen}a6{suffix}.dts.in"
+    # A board describing a different SoC has a template of its own: the
+    # Agilex (no Xilinx GPIO, no xps-spi, an HPS instead), the KR260 (no
+    # SPI, SD card or ethernet). All carry the same placeholders.
+    dts_in = bootrom_dir / f"cv{xlen}a6{params.dts_suffix}.dts.in"
     if not dts_in.exists():
         report.error_exit(f"Missing device tree template {dts_in}", env=True)
 
@@ -289,6 +288,7 @@ def fpga_bootrom(
             f"UART_BITRATE={defines['UART_BITRATE']}",
             f"XLEN={xlen}",
             params.bootrom_platform,
+            *params.bootrom_macros,
         ],
         benchmark_iterations=None,
         test_name=test_name,

@@ -1,0 +1,6 @@
+# Build products and the downloaded PMU firmware (firmware/fetch.sh)
+build/
+bridge/bridge.elf
+bridge/bridge.lst
+bridge/bridge.map
+firmware/pmufw.elf

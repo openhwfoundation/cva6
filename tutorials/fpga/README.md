@@ -14,6 +14,7 @@ licence: [Vivado prerequisites](../../flows/README.md#vivado-prerequisites).
 |---|---|---|---|
 | [Genesys 2](https://reference.digilentinc.com/reference/programmable-logic/genesys-2/reference-manual) | Xilinx Kintex-7 | `fpga_linux_cv32a6`, `fpga_linux_cv64a6` | `vivado-fpga-*` |
 | [Agilex 7 Development Kit](https://www.intel.la/content/www/xl/es/products/details/fpga/development-kits/agilex/agf014.html) | Intel/Altera | `fpga_linux_cv64a6` | `quartus-fpga-*` |
+| [Kria KR260](https://www.amd.com/en/products/system-on-modules/kria/k26/kr260-robotics-starter-kit.html) | AMD Zynq UltraScale+ | `fpga_linux_cv64a6` | `fpga-bootrom`, `vivado-fpga-build`, then [corev_apu/fpga/kr260](../../corev_apu/fpga/kr260/README.md) |
 
 `kc705`, `vc707` and `nexys_video` also build with `vivado-fpga-build
 --board`, but cannot be programmed by the recipes yet. Pre-built
@@ -28,6 +29,12 @@ bootloader and the device tree, a UART and GPIOs on the LEDs.
 The Agilex 7 design (`cva6_altera`, Quartus Prime Pro 24.1) contains a
 DDR4 controller, the JTAG debug port, the boot ROM, a JTAG UART and GPIOs
 on the LEDs.
+
+The KR260 design (`ariane_xilinx`, Vivado 2022.2) takes its DDR4, clock
+and reset from the Zynq UltraScale+ processing system, and sends its UART
+to the PS, which bridges it to the board's USB console. The PS loads the
+software into DDR over JTAG (no SD card), Linux included: see
+[corev_apu/fpga/kr260/README.md](../../corev_apu/fpga/kr260/README.md).
 
 ## The chain
 
