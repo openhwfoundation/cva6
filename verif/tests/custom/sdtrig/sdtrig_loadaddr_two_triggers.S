@@ -52,6 +52,7 @@ main:
     mv   s9, ra                 # main calls helpers, keep the return address
     la   t0, trap_handler
     csrw mtvec, t0
+    csrsi mstatus, 8            # MIE: an action 0 trigger does not fire in M-mode without it
 
     # ====================================================================
     # Round 1: trigger 0 watches word_a with action 0, trigger 1 watches
