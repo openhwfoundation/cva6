@@ -513,7 +513,7 @@ def git_dependencies(
         clone_cmd = ["git", "clone", "--branch", branch, repo_url, str(dest_path)]
 
         try:
-            result = run_cmd(
+            success = run_cmd(
                 cmd=clone_cmd,
                 cwd=repo_dir,
                 env=GIT_ENV,
@@ -523,15 +523,12 @@ def git_dependencies(
                 log_file=None,
                 timeout=300,  # 5 minutes timeout
                 check=False,
-                capture_output=True,
+                capture_output=False,
+                return_success=True,
                 report=report,
             )
 
-            if (
-                result is None
-                or "fatal:" in result.lower()
-                or "error:" in result.lower()
-            ):
+            if not success:
                 report.error(f"Failed to clone {dep_name}")
                 results.add_row(status="fail", dependency=dep_name)
                 all_success = False
@@ -550,7 +547,7 @@ def git_dependencies(
             checkout_cmd = ["git", "checkout", commit]
 
             try:
-                result = run_cmd(
+                success = run_cmd(
                     cmd=checkout_cmd,
                     cwd=dest_path,
                     env=GIT_ENV,
@@ -560,15 +557,12 @@ def git_dependencies(
                     log_file=None,
                     timeout=60,
                     check=False,
-                    capture_output=True,
+                    capture_output=False,
+                    return_success=True,
                     report=report,
                 )
 
-                if (
-                    result is None
-                    or "fatal:" in result.lower()
-                    or "error:" in result.lower()
-                ):
+                if not success:
                     report.error(f"Failed to checkout commit {commit}")
                     results.add_row(status="fail", dependency=dep_name)
                     all_success = False
