@@ -1434,6 +1434,11 @@ CVA6Cfg.NrCommitPorts
             end
             // dcsr.v is WARL: clear it without H or when the return is to M-mode
             if (!CVA6Cfg.RVH || dcsr_d.prv == riscv::PRIV_LVL_M) dcsr_d.v = 1'b0;
+            // ebreak bits of unsupported modes are hardwired to zero
+            if (!CVA6Cfg.RVS) dcsr_d.ebreaks = 1'b0;
+            if (!CVA6Cfg.RVU) dcsr_d.ebreaku = 1'b0;
+            if (!CVA6Cfg.RVH || !CVA6Cfg.RVS) dcsr_d.ebreakvs = 1'b0;
+            if (!CVA6Cfg.RVH || !CVA6Cfg.RVU) dcsr_d.ebreakvu = 1'b0;
             // dcsr.cause is written by hardware only, preserve on a software write
             dcsr_d.cause = dcsr_q.cause;
             // reserved fields are hardwired to zero
@@ -3584,7 +3589,7 @@ CVA6Cfg.NrCommitPorts
           .sdtrig_load_valid_i                (sdtrig_load_valid_i),
           .priv_lvl_i                         (priv_lvl_o),
           .v_i                                (v_o),
-          .debug_mode_i                       (debug_mode_q),
+          .debug_mode_i                       (debug_mode),
           .mret_i                             (mret),
           .sret_i                             (sret),
           .instr_count_d                      (instret_d[13:0]),
