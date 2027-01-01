@@ -75,6 +75,15 @@ testlist:
     iterations: 1
     asm_tests: <path_var>/custom/sdtrig/sdtrig_mcontrol6_load.S
 
+  - test: sdtrig_back_to_back_access
+    <<: *common_test_config
+    description: >
+      Address triggers on the second of two back-to-back memory accesses, the
+      first one missing in the TLB: the breakpoint is on the second access,
+      for store and load pairs in both orders.
+    iterations: 1
+    asm_tests: <path_var>/custom/sdtrig/sdtrig_back_to_back_access.S
+
   - test: sdtrig_mcontrol6_exec_data
     <<: *common_test_config
     description: >
