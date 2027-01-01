@@ -181,10 +181,15 @@ sources:
       - core/include/wt_cache_pkg.sv
 
       # Extension Interface
+      - core/cvxif_compressed_if_driver.sv
+      - core/cvxif_issue_register_if_driver.sv
+      - core/cvxif_commit_ctrl.sv
       - core/cvxif_example/include/cvxif_instr_pkg.sv
       - core/cvxif_fu.sv
       - core/cvxif_example/cvxif_example_coprocessor.sv
       - core/cvxif_example/instr_decoder.sv
+      - core/cvxif_example/compressed_instr_decoder.sv
+      - core/cvxif_example/copro_alu.sv
 
       # Tracing
       - core/cva6_rvfi_probes.sv

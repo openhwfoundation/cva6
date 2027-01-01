@@ -99,7 +99,11 @@ CVA6Cfg.NrCommitPorts
     // TO_BE_COMPLETED - CONTROLLER
     output logic hfence_vvma_o,
     // TO_BE_COMPLETED - CONTROLLER
-    output logic hfence_gvma_o
+    output logic hfence_gvma_o,
+    // A trigger will trap the head when it retires - CVXIF_COMMIT_CTRL
+    output logic head_trigger_pending_o,
+    // The head is an offloaded CV-X-IF instruction waiting for its commit - CVXIF_COMMIT_CTRL
+    input logic x_head_offloaded_i
 );
 
   // ila_0 i_ila_commit (
@@ -139,9 +143,22 @@ CVA6Cfg.NrCommitPorts
   exception_t ex_next_instr_d, ex_next_instr_q;
   // A deferred load data break is taken on the next valid instruction of port
   // 0: the scoreboard may still be empty the cycle after the load commits.
+  // The head of the scoreboard holds a real instruction. It is either written
+  // back (valid), or an offloaded CV-X-IF instruction that waits for its
+  // commit. The coprocessor only answers after that commit. So this head can
+  // also take a trap at commit.
+  logic head_present;
+  assign head_present = commit_instr_i[0].valid || (CVA6Cfg.CvxifEn && x_head_offloaded_i);
   logic sdtrig_load_data_break;
   assign sdtrig_load_data_break = CVA6Cfg.SdtrigMcontrol6LoadData && ex_next_instr_q.timing &&
-      commit_instr_i[0].valid && !commit_instr_i[0].ex.timing;
+      head_present && !commit_instr_i[0].ex.timing;
+  // A trigger will trap the head when it retires. Then the CV-X-IF commit of
+  // the head must not be sent. The flush of the trap kills it instead.
+  assign head_trigger_pending_o =
+      (CVA6Cfg.SdtrigIcount && sdtrig_commit_icount_valid_i
+       && sdtrig_commit_icount_nr_instr_i == '0)
+      || ((CVA6Cfg.SdtrigEtrigger || CVA6Cfg.SdtrigItrigger) && sdtrig_commit_std_exception_valid_i)
+      || (CVA6Cfg.SdtrigMcontrol6LoadData && ex_next_instr_q.timing);
   logic [CVA6Cfg.NrCommitPorts-1:0] commit_macro_ack;
   assign instr_0_is_amo = is_amo(commit_instr_i[0].op);
 
@@ -454,7 +471,8 @@ CVA6Cfg.NrCommitPorts
     // has run out, or an exception/interrupt trigger having swallowed the trap
     // it matched on.
     if ((CVA6Cfg.SdtrigIcount && sdtrig_commit_icount_valid_i && sdtrig_commit_icount_nr_instr_i == '0)
-    || ((CVA6Cfg.SdtrigEtrigger || CVA6Cfg.SdtrigItrigger) && sdtrig_commit_std_exception_valid_i && commit_instr_i[0].valid)) begin
+    || ((CVA6Cfg.SdtrigEtrigger || CVA6Cfg.SdtrigItrigger)
+        && sdtrig_commit_std_exception_valid_i && head_present)) begin
       exception_o.valid = 1'b1;
       exception_o.cause = sdtrig_commit_action_i;
       exception_o.tval  = (CVA6Cfg.TvalEn) ? commit_instr_i[0].pc : '0;
@@ -476,7 +494,7 @@ CVA6Cfg.NrCommitPorts
   assert property (@(posedge clk_i) disable iff (!rst_ni)
         (CVA6Cfg.SdtrigMcontrol6LoadData && exception_o.valid && ex_next_instr_q.timing
          && !commit_instr_i[0].ex.timing && !halt_i)
-        |-> commit_instr_i[0].valid)
+        |-> head_present)
   else `ASSERT_ERROR("[commit_stage] load data trigger break raised without a valid instruction");
   //pragma translate_on
 

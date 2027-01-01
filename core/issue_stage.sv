@@ -115,10 +115,14 @@ module issue_stage
     output logic x_register_valid_o,
     // CVXIF register interface - EX_STAGE
     output x_register_t x_register_o,
-    // CVXIF Commit interface - EX_STAGE
+    // CVXIF Commit interface valid - COPROCESSOR
     output logic x_commit_valid_o,
-    // CVXIF Commit interface - EX_STAGE
+    // CVXIF Commit interface - COPROCESSOR
     output x_commit_t x_commit_o,
+    // A trigger will trap the head when it retires - COMMIT_STAGE
+    input logic head_trigger_pending_i,
+    // The head is an offloaded CV-X-IF instruction waiting for its commit - COMMIT_STAGE
+    output logic x_head_offloaded_o,
     // Transaction ID - EX_STAGE
     input logic [CVA6Cfg.NrWbPorts-1:0][CVA6Cfg.TRANS_ID_BITS-1:0] trans_id_i,
     // Result from branch unit - EX_STAGE
@@ -180,9 +184,11 @@ module issue_stage
   logic              [CVA6Cfg.NrIssuePorts-1:0]       issue_instr_valid_sb_iro;
   logic              [CVA6Cfg.NrIssuePorts-1:0]       issue_ack_iro_sb;
 
-  logic x_transaction_accepted_iro_sb, x_issue_writeback_iro_sb;
+  logic x_transaction_accepted_iro_sb, x_issue_writeback_iro_sb, x_issue_rejected_iro;
   exception_t issue_ex_iro_sb;
   logic [CVA6Cfg.TRANS_ID_BITS-1:0] x_id_iro_sb;
+  logic x_cancel_sb;
+  logic [CVA6Cfg.TRANS_ID_BITS-1:0] x_cancel_id_sb;
 
   // ---------------------------------------------------------
   // 2. Manage instructions in a scoreboard
@@ -205,6 +211,8 @@ module issue_stage
       .x_issue_writeback_i     (x_issue_writeback_iro_sb),
       .x_id_i                  (x_id_iro_sb),
       .issue_ex_i              (issue_ex_iro_sb),
+      .x_cancel_o              (x_cancel_sb),
+      .x_cancel_id_o           (x_cancel_id_sb),
       .commit_instr_o,
       .commit_drop_o,
       .commit_ack_i,
@@ -243,7 +251,6 @@ module issue_stage
       .x_issue_req_t      (x_issue_req_t),
       .x_issue_resp_t     (x_issue_resp_t),
       .x_register_t       (x_register_t),
-      .x_commit_t         (x_commit_t),
       .regfile_inputs_t   (regfile_inputs_t)
   ) i_issue_read_operands (
       .clk_i,
@@ -286,9 +293,8 @@ module issue_stage
       .x_register_ready_i      (x_register_ready_i),
       .x_register_valid_o      (x_register_valid_o),
       .x_register_o            (x_register_o),
-      .x_commit_valid_o        (x_commit_valid_o),
-      .x_commit_o              (x_commit_o),
       .issue_ex_o              (issue_ex_iro_sb),
+      .x_issue_rejected_o      (x_issue_rejected_iro),
       .x_transaction_accepted_o(x_transaction_accepted_iro_sb),
       .x_issue_writeback_o     (x_issue_writeback_iro_sb),
       .x_id_o                  (x_id_iro_sb),
@@ -303,5 +309,41 @@ module issue_stage
       .dcls_common_regfile_data_i,
       .dcls_common_regfile_ctrl_o
   );
+
+  // ---------------------------------------------------------
+  // 4. CV-X-IF commit interface: commit at the head, kill on flush / cancel
+  // ---------------------------------------------------------
+  if (CVA6Cfg.CvxifEn) begin : gen_cvxif_commit
+    logic [CVA6Cfg.NrCommitPorts-1:0][CVA6Cfg.TRANS_ID_BITS-1:0] x_commit_id;
+    for (genvar i = 0; i < CVA6Cfg.NrCommitPorts; i++) begin : gen_x_commit_id
+      assign x_commit_id[i] = commit_instr_o[i].trans_id;
+    end
+    cvxif_commit_ctrl #(
+        .CVA6Cfg           (CVA6Cfg),
+        .scoreboard_entry_t(scoreboard_entry_t),
+        .x_commit_t        (x_commit_t)
+    ) i_cvxif_commit_ctrl (
+        .clk_i,
+        .rst_ni,
+        .flush_i               (flush_i),
+        .hart_id_i             (hart_id_i),
+        .x_accepted_i          (x_transaction_accepted_iro_sb),
+        .x_rejected_i          (x_issue_rejected_iro),
+        .x_id_i                (x_id_iro_sb),
+        .cancel_i              (x_cancel_sb),
+        .cancel_id_i           (x_cancel_id_sb),
+        .head_i                (commit_instr_o[0]),
+        .head_trigger_pending_i(head_trigger_pending_i),
+        .head_offloaded_o      (x_head_offloaded_o),
+        .commit_ack_i          (commit_ack_i),
+        .commit_id_i           (x_commit_id),
+        .commit_valid_o        (x_commit_valid_o),
+        .commit_o              (x_commit_o)
+    );
+  end else begin : gen_no_cvxif_commit
+    assign x_commit_valid_o   = 1'b0;
+    assign x_commit_o         = '0;
+    assign x_head_offloaded_o = 1'b0;
+  end
 
 endmodule
