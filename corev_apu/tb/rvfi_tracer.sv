@@ -71,18 +71,17 @@ module rvfi_tracer #(
     end
   end
 
-
-  final begin
-    $display("*** [rvfi_tracer] INFO: Simulation terminated after %d cycles!\n", cycles);
-    $fclose(f);
-  end
-
   logic [31:0] cycles;
   // Generate the trace based on RVFI
   logic [63:0] pc64;
   string cause;
   logic[31:0] end_of_test_q;
   logic[31:0] end_of_test_d;
+
+  final begin
+    $display("*** [rvfi_tracer] INFO: Simulation terminated after %d cycles!\n", cycles);
+    $fclose(f);
+  end
 
   function automatic logic fp_instr_writes_gpr(logic [31:0] insn);
     logic [6:0] opcode;
