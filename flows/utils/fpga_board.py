@@ -109,7 +109,7 @@ _BOARD_PARAMS = {
         cfgmem_size=256,
         uart_baudrate=115200,
         clock_hz=50000000,
-        dram_size={32: "0x08000000", 64: "0x40000000"},
+        dram_size={32: "0x40000000", 64: "0x40000000"},
         hw_device="xc7k325t_0",
     ),
     FpgaBoard.kc705: BoardParams(
